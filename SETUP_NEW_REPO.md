@@ -56,6 +56,8 @@ git push -u origin main
 3. Open the **Actions** tab → **Daily scan** → **Run workflow**.
 4. Wait a few minutes. A `data/` folder with `latest.csv` (now including the `Darvas_*` and `VCP_Base_*` / `VCP_Box_*` columns),
    `meta.json`, `shares.csv`, and `data/history/` should appear after a successful run.
+   The chart's **VCP pivot boxes** overlay is calculated from chart history in the browser session, so it can show
+   up to six VCPs from the last 12 months even before the saved scan columns are available.
 5. Open the **Actions** tab → **Weekly shortlist** → **Run workflow** once. This creates
    `data/weekly/weekly_shortlist.json` with the first top-20 snapshot. Afterwards it runs automatically every
    Sunday at 5 PM IST and keeps 13 lists.

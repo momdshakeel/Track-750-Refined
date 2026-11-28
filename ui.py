@@ -836,7 +836,7 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
  <button class="chip on" id="t_s200" style="--c:#2563eb" title="Simple moving average of the last 200 closes"><i></i>SMA 200</button>
  <button class="chip on" id="t_vol" style="--c:#10b981" title="Volume with its 50-day average"><i class="b"></i>Volume</button>
  <button class="chip on" id="t_rs" style="--c:#16a34a" title="Price relative to the benchmark index"><i></i>RS line</button>
- <button class="chip on" id="t_vcp" style="--c:#0891b2" title="Show the scanner VCP pivot box — final tightening leg with left/right boundaries and breakout marker"><i class="b"></i>VCP pivot box</button>
+ <button class="chip on" id="t_vcp" style="--c:#0891b2" title="Show scanner VCP pivot boxes from the last 12 months — left/right boundaries, bottom and breakout markers"><i class="b"></i>VCP pivot boxes</button>
  <button class="chip on" id="t_base" style="--c:#3b82f6" title="Show base markers — detected bases, numbered oldest first"><i class="b"></i>Base markers</button>
  <button class="chip on" id="t_darvas" style="--c:#8b5cf6" title="Show Darvas boxes — automatic box top, bottom / stop and breakout marker"><i class="b"></i>Darvas boxes</button>
 </div>
@@ -1115,16 +1115,18 @@ function drawBases(){
 function drawVcp(){
   try{chart.removeOverlay({groupId:'mpVcp'});}catch(e){}
   if(!on.vcp||!P.vcp||!P.vcp.length||!data.length)return;
-  const b=P.vcp[0],pivot=Number(b._pivot),bottom=Number(b._bottom);
-  if(!Number.isFinite(pivot)||!Number.isFinite(bottom)||bottom>=pivot)return;
-  const left=idxOfDate(b._left),low=idxOfDate(b._low),right=idxOfDate(b._right);
-  const mark=b._breakout?idxOfDate(b._breakout):right;
-  chart.createOverlay({name:'mpVcp',groupId:'mpVcp',lock:true,
-    points:[{timestamp:data[left].timestamp,value:pivot},
-            {timestamp:data[low].timestamp,value:bottom},
-            {timestamp:data[right].timestamp,value:pivot},
-            {timestamp:data[mark].timestamp,value:pivot}],
-    extendData:{n:'V1',breakout:!!b._breakout,vol:b._vol,pullbacks:b._pullbacks||''}});
+  P.vcp.forEach((b,i)=>{
+    const pivot=Number(b._pivot),bottom=Number(b._bottom);
+    if(!Number.isFinite(pivot)||!Number.isFinite(bottom)||bottom>=pivot)return;
+    const left=idxOfDate(b._left),low=idxOfDate(b._low),right=idxOfDate(b._right);
+    const mark=b._breakout?idxOfDate(b._breakout):right;
+    chart.createOverlay({name:'mpVcp',groupId:'mpVcp',lock:true,
+      points:[{timestamp:data[left].timestamp,value:pivot},
+              {timestamp:data[low].timestamp,value:bottom},
+              {timestamp:data[right].timestamp,value:pivot},
+              {timestamp:data[mark].timestamp,value:pivot}],
+      extendData:{n:b._n||('V'+(i+1)),breakout:!!b._breakout,vol:b._vol,pullbacks:b._pullbacks||''}});
+  });
 }
 /* --- VCP BOX END --- */
 
@@ -1248,7 +1250,7 @@ function start(){
         {type:'line',attrs:{coordinates:[{x:x0,y:ry},{x:x0,y:ry+rh}]},styles:{color:teal,size:1.4}},
         {type:'line',attrs:{coordinates:[{x:x1,y:ry},{x:x1,y:ry+rh}]},styles:{style:'dashed',color:teal,size:1.2,dashedValue:[4,3]}},
         {type:'circle',attrs:{x:x0+13,y:ry+14,r:9},styles:{style:'fill',color:teal,borderColor:teal}},
-        {type:'text',attrs:{x:x0+13,y:ry+14,text:'V1',align:'center',baseline:'middle'},styles:{color:'#fff',size:10,weight:'bold',backgroundColor:'transparent',borderSize:0}}];
+        {type:'text',attrs:{x:x0+13,y:ry+14,text:String(d.n||'V1'),align:'center',baseline:'middle'},styles:{color:'#fff',size:10,weight:'bold',backgroundColor:'transparent',borderSize:0}}];
       if(d.breakout){
         const bx=Math.max(30,Math.min(bw-30,xm));
         out.push({type:'line',attrs:{coordinates:[{x:bx,y:yt-3},{x:bx,y:yt-18}]},styles:{color:gold,size:1.7}});
@@ -1443,13 +1445,13 @@ def chart_explorer(bars, symbol: str, base_start: str, base_end: str, pivot: flo
                    base_history=None, vcp_history=None, darvas_history=None, visible_window="1Y", height: int = 760,
                    info=None, footer: str = "") -> None:
     """Render the transient stock chart: header, D/W/M, range buttons, indicator toggles,
-    numbered base boxes, the scanner VCP pivot box, Darvas boxes, volume and RS-line panes.
+    numbered base boxes, scanner VCP pivot boxes from the last 12 months, Darvas boxes, volume and RS-line panes.
     Everything is drawn in the browser from the bars passed in, so switching timeframe or range
     never reruns Streamlit.
 
     `base_start` / `base_end` / `pivot` draw an optional manual marker (pass "" / "" / 0 to skip).
-    `vcp_history` adds the scanner-style VCP box with true left/right boundaries and a breakout
-    marker; `darvas_history` adds an isolated Darvas overlay. Both have their own chips and the
+    `vcp_history` adds scanner-style VCP boxes with true left/right boundaries and breakout
+    markers; `darvas_history` adds an isolated Darvas overlay. Both have their own chips and the
     base markers stay independent.
     `info` fills the header (symbol, company, price, RS, stage...); omit it to hide the header.
     """

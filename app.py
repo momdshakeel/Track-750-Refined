@@ -1427,53 +1427,101 @@ def chart_darvas_history(history: pd.DataFrame) -> pd.DataFrame:
 
 # --- VCP BOX START (rollback-safe chart helper) ---
 def chart_vcp_history(history: pd.DataFrame) -> pd.DataFrame:
-    """Build the current scanner-style VCP box from the same chart history as the base markers.
+    """Build VCP pivot boxes from the last 12 months of the same chart history as the bases.
 
-    One box only: the final tightening pullback detected by the shared scanner helper. The
-    left edge is its pivot high, the right edge is the qualifying breakout (or the latest bar
-    while still building), and the bottom is the lowest low of that pullback.
+    A detector window rolls across the in-memory history and every qualifying contraction is
+    kept when its breakout falls inside the recent window. One still-building box is kept only
+    when it reaches the latest bar. Overlapping windows around the same pivot/breakout are
+    merged, then the newest boxes are numbered V1, V2, ... and shown newest first.
     """
     frame = history.dropna(subset=["High", "Low", "Close", "Volume"]).copy()
-    lookback = min(getattr(m, "VCP_LOOKBACK", 200), len(frame))
-    if lookback < 40:
+    n = len(frame)
+    window = min(getattr(m, "VCP_LOOKBACK", 200), n)
+    if window < 40:
         return pd.DataFrame()
-    frame = frame.iloc[-lookback:]
+    recent = min(getattr(m, "VCP_BOX_HISTORY_RECENT", 252), n)
+    max_boxes = int(getattr(m, "VCP_BOX_HISTORY_MAX", 6))
+    cluster_days = int(getattr(m, "VCP_BOX_CLUSTER_DAYS", 10))
+    cluster_pct = float(getattr(m, "VCP_BOX_CLUSTER_PCT", 5.0))
+
     close = frame["Close"].to_numpy(float)
     high = frame["High"].to_numpy(float)
     low = frame["Low"].to_numpy(float)
     volume = frame["Volume"].to_numpy(float)
+    dates = frame.index
     avg50 = pd.Series(volume).shift(1).rolling(50).mean().to_numpy(float)
     with np.errstate(divide="ignore", invalid="ignore"):
         vol_ratio = np.where(avg50 > 0, volume / avg50, 0.0)
-    box = m.find_vcp_box(close, high, volume, low=low, index=frame.index, vol_ratio=vol_ratio)
-    if box is None:
-        return pd.DataFrame()
-    pivot = float(box["pivot"])
-    now = float(close[-1])
-    pct = (now / pivot - 1) * 100 if pivot > 0 else 0.0
-    last_depth = box["depths"][-1] if box["depths"] else 0
-    breakout_date = box["breakout_date"]
-    vol_text = f"{box['breakout_vol']:.2f}×" if box["breakout_vol"] is not None else "—"
-    status = f"Breakout · now {pct:+.1f}%" if breakout_date else f"Building · now {pct:+.1f}%"
-    facts = [
-        f"Left edge {box['left_date']}: the final pullback's high ({_fmt_price(pivot)}) is the VCP pivot.",
-        f"Bottom {_fmt_price(box['box_low'])} on {box['low_date']}: the lowest low inside that final pullback "
-        f"({last_depth}% deep).",
-        f"Right edge {box['right_date']}: " + (
-            f"the first later close above the pivot on {vol_text} volume ({breakout_date})."
-            if breakout_date else "the latest bar because no qualifying close above the pivot has happened yet."),
-        f"Pullbacks {', '.join(str(x) + '%' for x in box['depths'])}; each one is tighter than the previous one.",
-    ]
-    return pd.DataFrame([{
-        "Box": "V1", "Left": box["left_date"], "Right": box["right_date"],
-        "Pivot": _fmt_price(pivot), "Bottom": _fmt_price(box["box_low"]),
-        "Depth": f"{last_depth}%", "Pullbacks": "→".join(map(str, box["depths"])),
-        "Breakout": breakout_date or "—", "Volume": vol_text, "Status": status,
-        "_left": box["left_date"], "_right": box["right_date"], "_low": box["low_date"],
-        "_pivot": pivot, "_bottom": float(box["box_low"]), "_breakout": breakout_date,
-        "_vol": box["breakout_vol"], "_breakout_flag": bool(breakout_date),
-        "_pullbacks": "→".join(map(str, box["depths"])), "_reason": facts,
-    }])
+
+    def stamp(i):
+        try:
+            return pd.Timestamp(dates[i]).strftime("%Y-%m-%d")
+        except (TypeError, ValueError, IndexError):
+            return str(dates[i]) if 0 <= i < n else ""
+
+    candidates = []
+    earliest = max(window - 1, n - recent)
+    for end in range(earliest, n):
+        start = end - window + 1
+        box = m.find_vcp_box(close[start:end + 1], high[start:end + 1], volume[start:end + 1],
+                             low=low[start:end + 1], index=dates[start:end + 1],
+                             vol_ratio=vol_ratio[start:end + 1])
+        if box is None:
+            continue
+        left_i, low_i, right_i = start + box["left_i"], start + box["low_i"], start + box["right_i"]
+        breakout_i = start + box["breakout_i"] if box["breakout_i"] is not None else None
+        if breakout_i is None:
+            if end != n - 1:      # only the current unfinished box is still useful
+                continue
+            anchor_i = right_i
+        else:
+            if n - 1 - breakout_i >= recent:
+                continue
+            anchor_i = breakout_i
+
+        pivot = float(box["pivot"])
+        bottom = float(box["box_low"])
+        now = float(close[-1])
+        pct = (now / pivot - 1) * 100 if pivot > 0 else 0.0
+        last_depth = box["depths"][-1] if box["depths"] else 0
+        left_date, low_date = stamp(left_i), stamp(low_i)
+        right_date, breakout_date = stamp(right_i), stamp(breakout_i) if breakout_i is not None else ""
+        vol_text = f"{box['breakout_vol']:.2f}×" if box["breakout_vol"] is not None else "—"
+        status = f"Breakout · now {pct:+.1f}%" if breakout_date else f"Building · now {pct:+.1f}%"
+        facts = [
+            f"Left edge {left_date}: the final pullback's high ({_fmt_price(pivot)}) is the VCP pivot.",
+            f"Bottom {_fmt_price(bottom)} on {low_date}: the lowest low inside that final pullback ({last_depth}% deep).",
+            f"Right edge {right_date}: " + (
+                f"the first later close above the pivot on {vol_text} volume ({breakout_date})."
+                if breakout_date else "the latest bar because no qualifying close above the pivot has happened yet."),
+            f"Pullbacks {', '.join(str(x) + '%' for x in box['depths'])}; each one is tighter than the previous one.",
+        ]
+        candidates.append({
+            "Left": left_date, "Right": right_date,
+            "Pivot": _fmt_price(pivot), "Bottom": _fmt_price(bottom),
+            "Depth": f"{last_depth}%", "Pullbacks": "→".join(map(str, box["depths"])),
+            "Breakout": breakout_date or "—", "Volume": vol_text, "Status": status,
+            "_left": left_date, "_right": right_date, "_low": low_date,
+            "_pivot": pivot, "_bottom": bottom, "_breakout": breakout_date,
+            "_vol": box["breakout_vol"], "_breakout_flag": bool(breakout_date),
+            "_pullbacks": "→".join(map(str, box["depths"])), "_reason": facts,
+            "_anchor_i": int(anchor_i), "_pullback_count": len(box["depths"]),
+        })
+
+    distinct = []
+    candidates.sort(key=lambda item: (item["_anchor_i"], item["_pullback_count"]), reverse=True)
+    for item in candidates:
+        duplicate = any(
+            abs(item["_anchor_i"] - old["_anchor_i"]) <= cluster_days
+            and abs(item["_pivot"] - old["_pivot"]) / max(old["_pivot"], 1e-9) * 100 <= cluster_pct
+            for old in distinct)
+        if not duplicate:
+            distinct.append(item)
+    for number, item in enumerate(distinct[:max_boxes], 1):
+        label = f"V{number}"
+        item["Box"] = label
+        item["_n"] = label
+    return pd.DataFrame(distinct[:max_boxes])
 # --- VCP BOX END ---
 
 
@@ -1695,7 +1743,7 @@ def _darvas_table_html(records) -> str:
 
 # --- VCP BOX START (rollback-safe details card) ---
 def _vcp_table_html(records) -> str:
-    """One-row VCP box card using the same detector as the VCP scanner."""
+    """VCP box card: newest boxes first, using the same detector as the VCP scanner."""
     rows = []
     for record in records or []:
         box = str(record.get("Box", "") or "")
@@ -1716,9 +1764,9 @@ def _vcp_table_html(records) -> str:
             f'<td data-l="Status">{_esc(str(record.get("Status", "")))} {info}</td></tr>')
     if not rows:
         return ""
-    head = ('<thead><tr><th>Box' + '<span class="i" tabindex="0">i<span class="tip">V1 is the current '
-            'VCP pullback detected by the same rule as the scanner. It is drawn on the chart with a '
-            'teal box.</span></span>' + '</th>'
+    head = ('<thead><tr><th>Box' + '<span class="i" tabindex="0">i<span class="tip">V1 is the newest '
+            'VCP pullback detected by the same rule as the scanner. Up to six boxes from the last '
+            '12 months are shown, newest first, each with a teal box on the chart.</span></span>' + '</th>'
             '<th>Left' + '<span class="i" tabindex="0">i<span class="tip">Left edge = the high where the final '
             'tightening pullback starts. That high is the VCP pivot.</span></span>' + '</th>'
             '<th>Right' + '<span class="i" tabindex="0">i<span class="tip">Right edge = the qualifying close above '
@@ -1728,12 +1776,12 @@ def _vcp_table_html(records) -> str:
             'above the pivot after the final low. The chart marks it with a labelled arrow.</span></span>' + '</th>'
             '<th>Status' + '<span class="i" tabindex="0">i<span class="tip">Click the i on the row for the exact '
             'left, bottom, right and breakout numbers.</span></span>' + '</th></tr></thead>')
-    return (_BASE_TABLE_CSS + '<div class="mp-bt"><h4>VCP pivot box<small>scanner rule · final contraction</small></h4>'
+    return (_BASE_TABLE_CSS + '<div class="mp-bt"><h4>VCP pivot boxes<small>last 12 months · newest first</small></h4>'
             f'<table>{head}<tbody>{"".join(rows)}</tbody></table>'
             '<p class="note"><b>Left</b> = final pullback high / VCP pivot. <b>Bottom</b> = lowest low of that '
-            'pullback. <b>Right</b> = breakout close or the latest bar while building. This is separate from the '
-            'broader <b>Base history</b> pivot and the <b>Darvas</b> top. The <b>VCP pivot box</b> chip toggles only '
-            'this teal overlay; Base markers and Darvas boxes stay independent.</p></div>')
+            'pullback. <b>Right</b> = breakout close or the latest bar while building. These boxes are separate '
+            'from the broader <b>Base history</b> pivots and the <b>Darvas</b> tops. The <b>VCP pivot boxes</b> '
+            'chip toggles only the teal boxes; Base markers and Darvas boxes stay independent.</p></div>')
 # --- VCP BOX END ---
 
 
@@ -1837,7 +1885,7 @@ def _show_symbol_chart_dialog(symbol: str) -> None:
     if vcp_table:
         st.markdown(vcp_table, unsafe_allow_html=True)
     else:
-        st.info("No VCP pivot box was found in the recent daily history.")
+        st.info("No VCP pivot box was found in the last 12 months of daily history.")
     # --- VCP BOX END ---
     # --- DARVAS BOX START (rollback-safe details) ---
     darvas_table = _darvas_table_html(payload.get("darvas_history", []))
@@ -2123,7 +2171,7 @@ elif active_screen == "chart":
         if vcp_page:
             st.markdown(vcp_page, unsafe_allow_html=True)
         else:
-            st.info("No VCP pivot box was found in this chart data.")
+            st.info("No VCP pivot box was found in the last 12 months of this chart data.")
         # --- VCP BOX END ---
         # --- DARVAS BOX START (rollback-safe details) ---
         darvas_page = _darvas_table_html(loaded.get("darvas_history", []))
@@ -2132,7 +2180,7 @@ elif active_screen == "chart":
         else:
             st.info("No confirmed Darvas boxes were found in this chart data.")
         # --- DARVAS BOX END ---
-        st.caption(f"{len(loaded['bars'])} daily candles · prices through {last_day:%d %b %Y} · source: Yahoo Finance. Chart history, RS series, base records, VCP pivot box and Darvas boxes are session-only and are not saved to project files.")
+        st.caption(f"{len(loaded['bars'])} daily candles · prices through {last_day:%d %b %Y} · source: Yahoo Finance. Chart history, RS series, base records, VCP pivot boxes and Darvas boxes are session-only and are not saved to project files.")
     elif loaded:
         st.info("Choose the loaded symbol and history range above, or load a new chart.")
 elif active_screen == "trend":
@@ -2583,7 +2631,7 @@ else:
         ("B", "RS Rating and RS Δ", "Prefer a high or improving RS Rating for leaders, then check the chart header’s RS Δ vs benchmark and whether the RS line is near a high. These are complementary signals, not guarantees."),
         ("C", "Trend Template (score / 8)", "Open the Trend Template tab or the stock’s ⓘ details. Review each condition, not just the total. A full 8/8 means all eight rules pass on the latest data; it does not mean the stock is automatically a buy."),
         ("D", "Trend, volume and setup", "Strong trend / Developing / Weakening are rule-based summaries. Volume pressure compares volume on up days with down days over 20 sessions; it is not delivery data. VCP, base and breakout labels are pattern candidates that need chart confirmation."),
-        ("E", "Confirm on the in-app chart", "Click the symbol to open the KLine chart. Auto-detected bases, the scanner VCP pivot box, Darvas boxes, sector strength and the Trend Template pill are all available; the small pencil opens optional drawing tools when you want to annotate."),
+        ("E", "Confirm on the in-app chart", "Click the symbol to open the KLine chart. Auto-detected bases, scanner VCP pivot boxes from the last 12 months, Darvas boxes, sector strength and the Trend Template pill are all available; the small pencil opens optional drawing tools when you want to annotate."),
     ]
     for letter, title, description in steps:
         st.markdown(f'<div class="guide-step"><b><span class="gl">{letter}</span> · {title}</b><p>{description}</p></div>',
@@ -2611,10 +2659,10 @@ else:
     s1, s2 = st.columns(2)
     with s1:
         st.markdown(f"""<div class="guide-card"><h4>VCP setups</h4><p>Switch between <b>Setups</b> and
-        <b>Recent breakouts</b> inside the tab. Auto-marked charts show the teal <b>VCP pivot box</b> with true
-        left/right boundaries and a labelled breakout arrow, separate from the broader <b>Base pivot</b> and the
-        purple <b>Darvas boxes</b>. The three chips are independent. A pivot is a level to watch; wait for chart
-        confirmation rather than treating proximity as a signal.</p></div>
+        <b>Recent breakouts</b> inside the tab. Auto-marked charts show teal <b>VCP pivot boxes</b> from the last
+        12 months with true left/right boundaries and labelled breakout arrows, separate from the broader
+        <b>Base pivots</b> and the purple <b>Darvas boxes</b>. The three chips are independent. A pivot is a level
+        to watch; wait for chart confirmation rather than treating proximity as a signal.</p></div>
         <div class="guide-card"><h4>Entry candidates</h4><p>A ranked shortlist combining RS, Trend Template, sector
         strength, a fresh pivot/breakout, volume and extension risk. Use <b>Strict</b>, <b>Balanced</b>,
         <b>Relaxed</b> or <b>Minervini Pro</b> to control selectivity; Balanced is the default.

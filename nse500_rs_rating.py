@@ -139,6 +139,12 @@ VCP_LAST_MAX = 0.10              # final contraction no deeper than 10%
 VOL_DRYUP_RATIO = 0.80           # last-10-day avg volume <= 80% of the 50-day avg
 VCP_NEAR_PIVOT = 5.0             # "setup" = price 0-5% below the pivot
 VCP_BREAKOUT_RECENT = 5          # a close above the VCP pivot stays "fresh" for this many sessions
+# --- VCP BOX START (rollback-safe: chart-history constants) ---
+VCP_BOX_HISTORY_RECENT = 252     # chart overlay shows VCP boxes from the last 12 months
+VCP_BOX_HISTORY_MAX = 6          # cap the chart/table so it stays readable
+VCP_BOX_CLUSTER_DAYS = 10        # rolling windows this close are the same VCP
+VCP_BOX_CLUSTER_PCT = 5.0        # ...when their pivots are within this %
+# --- VCP BOX END ---
 
 # ---- Volume breakout ----
 BREAKOUT_LOOKBACK = 60           # must close above the prior 60-session high
