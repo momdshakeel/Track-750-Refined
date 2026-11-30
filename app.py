@@ -37,6 +37,9 @@ import fundamentals_panel as fp  # noqa: E402
 # --- MF INFLOW PANEL START (rollback-safe) ---
 import mf_inflow_panel as mf  # noqa: E402
 # --- MF INFLOW PANEL END ---
+# --- QUANT MOMENTUM PANEL START (rollback-safe) ---
+import quant_momentum as qm  # noqa: E402
+# --- QUANT MOMENTUM PANEL END ---
 
 CACHE_HOURS = 6
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -196,6 +199,14 @@ def compute(meta: pd.DataFrame, shares: pd.Series):
 def load_chart_history(symbol: str, period: str):
     """Cache on-demand chart downloads so reopening the same stock is instant."""
     return m.download_chart_history(symbol, period)
+
+
+# --- QUANT MOMENTUM PANEL START (rollback-safe cached engine) ---
+@st.cache_data(ttl=12 * 3600, show_spinner=False, max_entries=8)
+def compute_quant_momentum_scores(tickers: tuple):
+    """Compute the book's 12-1 + FIP shortlist; results are cached in memory for 12 hours."""
+    return qm.compute_scores(list(tickers))
+# --- QUANT MOMENTUM PANEL END ---
 
 
 saved = None
@@ -1951,6 +1962,9 @@ SCREEN_TABS = {
     # --- WEEKLY SHORTLIST START (rollback-safe screen) ---
     "Weekly Shortlist": "weekly",
     # --- WEEKLY SHORTLIST END ---
+    # --- QUANT MOMENTUM PANEL START (rollback-safe screen) ---
+    "Quant Momentum": "quant",
+    # --- QUANT MOMENTUM PANEL END ---
     "Breadth & Sectors": "market",
     "All Stocks": "all",
     "How to Use This Scanner": "guide",
@@ -1976,6 +1990,9 @@ SCREEN_DESCRIPTIONS = {
     # --- WEEKLY SHORTLIST START (rollback-safe screen) ---
     "weekly": "Sunday 5 PM snapshot of the top 20 names from all 11 scanner filters, with price gain since selection and added / removed changes.",
     # --- WEEKLY SHORTLIST END ---
+    # --- QUANT MOMENTUM PANEL START (rollback-safe screen) ---
+    "quant": "Book-style Quantitative Momentum: 12-1 return, top momentum decile, then the smoothest FIP half (max 50 names).",
+    # --- QUANT MOMENTUM PANEL END ---
     "market": "Market participation, group strength, and the new rotation map.",
     "chart": "Search a stock and inspect daily candles, volume, moving averages, auto-detected bases and optional drawing tools.",
     "all": "The full rated universe, with the current Filters applied.",
@@ -2515,6 +2532,91 @@ elif active_screen == "weekly":
                                file_name=f"totalmarket_weekly_removed_{selected_week}.csv",
                                mime="text/csv", key="dl_weekly_removed")
 # --- WEEKLY SHORTLIST END ---
+# --- QUANT MOMENTUM PANEL START (rollback-safe screen) ---
+elif active_screen == "quant":
+    qm_source = result.copy()
+    if "Ticker" not in qm_source.columns and "Symbol" in qm_source.columns:
+        # Older saved scans store only the NSE symbol; Yahoo uses the .NS suffix.
+        qm_source["Ticker"] = qm_source["Symbol"].astype(str).str.strip() + ".NS"
+    if "Ticker" not in qm_source.columns:
+        st.error("The current scan has no symbol or Yahoo ticker column, so the Quant Momentum screen "
+                 "cannot run. Run a fresh Daily scan and reload the data.")
+    else:
+        qm_universe = qm_source.dropna(subset=["Ticker"]).drop_duplicates("Ticker")
+        qm_tickers = tuple(qm_universe["Ticker"].astype(str).tolist())
+
+        qm_run = st.button("🚀 Run Quant Momentum screen", type="primary",
+                           use_container_width=True, key="qm_run_screen")
+
+        if qm_run:
+            with st.spinner(f"Downloading adjusted prices for {len(qm_tickers)} Nifty Total Market stocks…"):
+                try:
+                    qm_scores = compute_quant_momentum_scores(qm_tickers)
+                    st.session_state["qm_frame"] = qm.attach_metadata(qm_scores, qm_universe)
+                    st.session_state["qm_error"] = ""
+                except Exception as exc:
+                    st.session_state["qm_error"] = str(exc)
+            st.rerun()
+
+        if st.session_state.get("qm_error"):
+            st.error(f"Quant Momentum could not be calculated: {st.session_state['qm_error']}")
+
+        if "qm_frame" not in st.session_state:
+            st.info(
+                "This screen is run on demand so it never slows down the rest of the app. "
+                "It uses the full Nifty Total Market universe from the current scan and Yahoo Finance "
+                "adjusted closes. Click **Run Quant Momentum screen** to calculate the book model: "
+                "12-month return skipping the latest month, top momentum decile, then the smoothest "
+                "half by FIP (maximum 50 names). Results are cached in memory for 12 hours, so repeat "
+                "clicks do not fetch Yahoo again. Price history is not saved — no CSV, JSON, cache "
+                "folder or GitHub data file is written."
+            )
+        else:
+            qm_frame = st.session_state["qm_frame"]
+            if qm_frame is None or qm_frame.empty:
+                st.info("No stocks had enough clean Yahoo history for a 12-1 momentum score. "
+                        "Try again after the 12-hour cache expires.")
+            else:
+                def _qm_pct(value):
+                    try:
+                        return f"{float(value):+.1f}%"
+                    except (TypeError, ValueError):
+                        return "–"
+
+                leader = qm_frame.iloc[0]
+                best_fip = pd.to_numeric(qm_frame.get("FIP"), errors="coerce").min()
+                qm_dates = pd.to_datetime(qm_frame.get("QM_As_Of"), errors="coerce").dropna()
+                qm_as_of = qm_dates.max().strftime("%Y-%m-%d") if not qm_dates.empty else "–"
+                ui.kpis([
+                    ("QM names", len(qm_frame), f"from {len(qm_tickers)} Nifty Total Market stocks", "", "📈"),
+                    ("Top 12-1", f"{leader.get('Symbol', '–')}", _qm_pct(leader.get("QM_12_1_%")), "", "⚡"),
+                    ("Smoothest FIP", f"{best_fip:.3f}" if pd.notna(best_fip) else "–",
+                     "lower is smoother", "", "🧊"),
+                    ("QM prices as of", qm_as_of, "Yahoo adjusted close", "", "🗓️"),
+                ])
+                st.caption(
+                    "Book rebalance months are February, May, August and November. This table shows the "
+                    "current signal; it is not a trade schedule. Global Filters do not change this "
+                    "book-faithful universe."
+                )
+                show(
+                    qm_frame, "quant_momentum",
+                    "<b>Quantitative Momentum</b> follows Gray &amp; Vogel: rank the full Nifty Total "
+                    "Market by <b>12-month adjusted return skipping the latest month</b>, keep the "
+                    "<b>top 10%</b>, then calculate <b>FIP = sign(return) × (% down days − % up days)</b> "
+                    "over the last 252 sessions. Keep the <b>smoothest half</b> (maximum 50 names); "
+                    "lower FIP is better. Yahoo history stays in this session only.",
+                    ui.COLS_QUANT_MOMENTUM, ("QM_Rank", 1),
+                    titles={
+                        "QM_Rank": "QM #", "QM_12_1_%": "12-1 momentum %",
+                        "FIP": "FIP (lower = smoother)", "Momentum_Rank": "Momentum #",
+                        "FIP_Rank": "FIP #", "QM_Quality": "QM quality",
+                        "QM_Pos_Days_%": "Up days %", "QM_Neg_Days_%": "Down days %",
+                        "QM_History": "Price days", "QM_As_Of": "QM as of",
+                    },
+                    scan_date=None,
+                )
+# --- QUANT MOMENTUM PANEL END ---
 elif active_screen == "market":
     show_breadth_and_sectors()
 elif active_screen == "all":

@@ -15,6 +15,8 @@ for relative strength, momentum, and classic trend / pattern setups. Educational
   stocks above the 50 / 150 / 200-day averages, Stage 2 and Trend Template shares, and a sector ranking.
 - **Weekly Shortlist** tab: Sunday 5 PM IST snapshots of the top 20 Master List names, with price gain since
   selection and added / removed changes; 13 weekly lists are retained.
+- **Quant Momentum** tab: optional on-demand book-faithful screen (12-1 return, top momentum decile,
+  FIP smoothness, maximum 50 holdings) using Yahoo adjusted closes held only in the browser session.
 - Sortable, responsive tables, font choice, light / dark mode, CSV downloads.
 - The classic left sidebar holds **Appearance**, stock filters, the custom screen builder, data status and refresh control.
 - **Momentum Candidates:** a staged screen requiring a supportive benchmark (above its 10- and 20-day averages),
@@ -33,7 +35,9 @@ GitHub Actions (Sunday ~5 pm IST)    ->  weekly_shortlist.py ->  13 weekly top-2
 ```
 
 The heavy work (downloading prices from Yahoo Finance and calculating everything) happens once a day in a free
-GitHub job. The app only reads the saved results, so visitors never wait and Yahoo is never called from the web server.
+GitHub job. The app only reads the saved results, so visitors never wait. The one exception is the **Quant Momentum**
+tab: it calls Yahoo only when its Run button is pressed; a 12-hour in-memory cache prevents repeat downloads and no
+raw price history is saved.
 Darvas boxes are computed in that same job from the OHLCV already downloaded for the other scans, and the resulting
 `Darvas_*` columns are saved directly in `data/latest.csv`. Older saved scans without those columns still use the
 one-click on-demand fallback in the app.
@@ -50,6 +54,19 @@ Every Sunday at 5 pm IST, `weekly_shortlist.py` reads `latest.csv`, rebuilds the
 saves the top 20 names with their selection close to `data/weekly/weekly_shortlist.json`. The app compares each
 name with the latest scan to show gain since selection and with the previous Sunday to show added / removed names.
 
+### Quant Momentum (optional, on demand)
+
+The **Quant Momentum** tab implements the core model from *Quantitative Momentum* by Wesley R. Gray and
+Jack R. Vogel without changing any other screen. It uses the full Nifty Total Market universe from the current
+scan, downloads adjusted daily closes from Yahoo Finance only when **Run Quant Momentum screen** is clicked,
+calculates the 12-month return skipping the latest month, keeps the top decile by that signal, then keeps the
+smoother half by the frog-in-the-pan (FIP) measure, capped at 50 names (`FIP = sign(return) × (% down − % up)`
+over the last 252 sessions; lower is better). Nothing is written to `data/`, any cache folder or GitHub.
+The computed score table is cached in Streamlit memory for 12 hours, so repeat Run clicks do not fetch Yahoo again;
+there is deliberately no manual Refresh button.
+The book's suggested rebalance months are February, May, August and November; the tab shows the current signal,
+not a trade schedule.
+
 ## Repository layout
 
 ```
@@ -59,6 +76,7 @@ nse500_rs_rating.py            all calculations
 build_data.py                  the daily job
 master_engine.py               shared 11-filter Master List logic used by app + weekly job
 weekly_shortlist.py            the Sunday top-20 job
+quant_momentum.py              on-demand 12-1 + FIP screen (session-only Yahoo data)
 archive_scan.py                save a dated snapshot and prune history to 30 days
 requirements.txt               Python packages for the app
 .github/workflows/daily_scan.yml     the weekday schedule (GitHub Actions)

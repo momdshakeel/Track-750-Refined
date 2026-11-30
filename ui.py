@@ -476,6 +476,18 @@ SPEC = {
     "Change": dict(t="Added / Removed", type="text", pri=1, left=True),
     "Weeks_Held": dict(t="Weeks held", type="n0", pri=2),
     # --- WEEKLY SHORTLIST END ---
+    # --- QUANT MOMENTUM PANEL START (rollback-safe columns) ---
+    "QM_Rank": dict(t="QM #", type="n0", pri=1),
+    "QM_12_1_%": dict(t="QM 12-1 %", type="spct", pri=1),
+    "FIP": dict(t="FIP", type="n2", pri=1),
+    "Momentum_Rank": dict(t="Momentum #", type="n0", pri=2),
+    "FIP_Rank": dict(t="FIP #", type="n0", pri=2),
+    "QM_Quality": dict(t="QM quality", type="text", pri=1, left=True),
+    "QM_Pos_Days_%": dict(t="Up days %", type="pct0", pri=3),
+    "QM_Neg_Days_%": dict(t="Down days %", type="pct0", pri=3),
+    "QM_History": dict(t="Price days", type="n0", pri=3),
+    "QM_As_Of": dict(t="QM as of", type="text", pri=3, left=True),
+    # --- QUANT MOMENTUM PANEL END ---
     "Stop_Distance_%": dict(t="Stop distance", type="pct", pri=2),
     "Pivot": dict(t="Pivot", type="n2", pri=2),
     "Pct_To_Pivot": dict(t="To pivot", type="pct", pri=1),
@@ -547,6 +559,12 @@ COLS_WEEKLY = ["Symbol", "Confluence_Score", "Tier", "Filter_Count", "In_Filters
                "Change", "Selection_Date", "Weeks_Held", "Selected_Close", "Close",
                "Gain_Since_Selection_%", "RS_Rating", "TT_Score", "Stage", "Sector", "Company Name"]
 # --- WEEKLY SHORTLIST END ---
+# --- QUANT MOMENTUM PANEL START (rollback-safe defaults) ---
+COLS_QUANT_MOMENTUM = ["Symbol", "QM_Rank", "QM_12_1_%", "FIP", "QM_Quality",
+                       "Momentum_Rank", "FIP_Rank", "Close", "RS_Rating", "TT_Score",
+                       "Stage", "QM_Pos_Days_%", "QM_Neg_Days_%", "QM_History",
+                       "QM_As_Of", "Sector", "Company Name"]
+# --- QUANT MOMENTUM PANEL END ---
 COLS_SECTOR_STRENGTH = ["Rank", "Group", "Sector_Score", "Stocks", "Median_RS", "Avg_RS", "Avg_RS_Change",
                         "Pct_RS80", "Pct_TT_Pass", "Pct_Above_200", "Pct_Stage2", "TT_Pass_Count", "Blue_Dots",
                         "Avg_Weighted_Return_%", "Top_Stocks"]
