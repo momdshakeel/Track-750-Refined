@@ -403,9 +403,7 @@ def note(text: str) -> None:
 # pri: 1 always shown | 2 hidden on small phones | 3 hidden on phones (tables scroll sideways otherwise)
 SPEC = {
     "Symbol": dict(t="Symbol", type="sym", pri=1, left=True),
-    # --- STRENGTH COLOURS START (rollback-safe) ---
-    "Trend_State": dict(t="Trend", type="power", pri=1, left=True),
-    # --- STRENGTH COLOURS END ---
+    "Trend_State": dict(t="Trend", type="text", pri=1, left=True),
     "Company Name": dict(t="Company", type="txt", pri=3, left=True),
     "Sector": dict(t="Sector", type="txt", pri=3, left=True),
     "Sector_Rank": dict(t="Sector #", type="n0", pri=3),
@@ -610,15 +608,6 @@ background:var(--soft);color:var(--accent);font:700 11px/18px var(--ff);cursor:p
 .info-btn:hover{background:var(--accent);color:#fff}
 .ell{display:inline-block;max-width:210px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;
 color:color-mix(in srgb,var(--fg) 70%,var(--bg))}
-/* --- STRENGTH COLOURS START (rollback-safe) --- */
-.pw{display:inline-block;padding:2px 9px;border-radius:999px;font-weight:400;font-size:.78rem;white-space:nowrap}
-.pw.pv5{background:#0B6E3F;color:#fff}
-.pw.pv4{background:#1E9E5A;color:#fff}
-.pw.pv3{background:#8BD49C;color:#123322}
-.pw.pv2{background:#E0A23C;color:#3d2a00}
-.pw.pv1{background:#C9444A;color:#fff}
-.pw.pv0{background:#8C95A3;color:#fff}
-/* --- STRENGTH COLOURS END --- */
 .badge{display:inline-block;min-width:38px;text-align:center;padding:2px 9px;border-radius:999px;font-weight:700}
 .c1{background:#059669;color:#fff}
 .c2{background:color-mix(in srgb,#10b981 22%,var(--bg));color:var(--g)}
@@ -688,17 +677,6 @@ function cell(c,r){
     case 'cr':return k+(v==null?'<span class="faint">–</span>':Number(v).toLocaleString('en-IN',{maximumFractionDigits:1}))+'</td>';
     case 'txt':return k+'<span class="ell" title="'+esc(v)+'">'+esc(v)+'</span></td>';
     case 'text':return k+(v?'<span class="txt">'+esc(v)+'</span>':'<span class="faint">–</span>')+'</td>';
-    /* --- STRENGTH COLOURS START (rollback-safe) --- */
-    case 'power':{if(!v)return k+'<span class="faint">–</span></td>';const s=String(v);
-      let n=null;
-      for(const f of ['Strength','Sector_Strength','Sector_Score','RS_Rating','Power_Score']){
-        const x=Number(r[f]);
-        if(r[f]!=null&&r[f]!==''&&Number.isFinite(x)){n=x;break;}
-      }
-      const cl=n!=null?(n>=90?'pv5':n>=80?'pv4':n>=70?'pv3':n>=50?'pv2':'pv1')
-        :s==='Strong trend'||s==='Leading'?'pv5':s==='Developing'||s==='Improving'?'pv3':s==='Mixed'?'pv2':s==='Weakening'||s==='Lagging'?'pv1':'pv0';
-      return k+'<span class="pw '+cl+'" title="Colour follows strength: 90+ dark green · 80–89 green · 70–79 light green · 50–69 amber · &lt;50 red">'+esc(s)+'</span></td>';}
-    /* --- STRENGTH COLOURS END --- */
     case 'rs':{if(v==null)return k+'–</td>';const q=v>=90?'c1':v>=80?'c2':v>=70?'c3':v>=50?'c4':'c5';return k+'<span class="badge '+q+'">'+v+'</span></td>';}
     case 'chg':return k+(v>0?'<span class="up">▲ '+v+'</span>':v<0?'<span class="dn">▼ '+Math.abs(v)+'</span>':'<span class="faint">0</span>')+'</td>';
     case 'sgn1':return k+sg(v,1,'')+'</td>';
