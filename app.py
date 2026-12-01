@@ -45,6 +45,18 @@ CACHE_HOURS = 6
 IST = timezone(timedelta(hours=5, minutes=30))
 LIQ_TEXT = f"avg {m.LIQUIDITY_DAYS}-day traded value ≥ ₹{m.MIN_TRADED_VALUE_CR:.0f} crore"
 
+# --- STRENGTH COLOURS START (rollback-safe) ---
+# Darker green = more power; amber/red = weak. Colour only, no extra markers.
+POWER_VERY = "#0B6E3F"
+POWER_STRONG = "#1E9E5A"
+POWER_MODERATE = "#8BD49C"
+POWER_MIXED = "#E0A23C"
+POWER_WEAK = "#C9444A"
+POWER_NEUTRAL = "#8C95A3"
+TREND_POWER_RANGE = [POWER_VERY, POWER_MODERATE, POWER_MIXED, POWER_WEAK]
+ROTATION_POWER_RANGE = [POWER_VERY, POWER_MODERATE, POWER_MIXED, POWER_WEAK]
+# --- STRENGTH COLOURS END ---
+
 st.set_page_config(page_title="MarketPulse 750", page_icon="📈", layout="wide")
 
 # Inject a stylesheet early so loading messages are themed too. The user-selected
@@ -1026,7 +1038,7 @@ def stock_strength_map(frame, key):
         color=alt.Color("Trend_State:N", title="Trend",
                         scale=alt.Scale(
                             domain=["Strong trend", "Developing", "Mixed", "Weakening"],
-                            range=["#16a36a", "#3b82f6", "#9299a6", "#dc4c5a"],
+                            range=TREND_POWER_RANGE,
                         )),
         tooltip=[
             alt.Tooltip("Symbol:N", title="Symbol"),
@@ -1035,7 +1047,7 @@ def stock_strength_map(frame, key):
             alt.Tooltip("RS_Excess_3M_%:Q", title="RS vs benchmark · 3M (%)", format="+.1f"),
             alt.Tooltip("Trend_State:N", title="Trend"),
             alt.Tooltip("Stage:N", title="Stage") if "Stage" in chart_data else alt.Tooltip("Trend_State:N", title="Trend"),
-            alt.Tooltip("Chart_Volume:Q", title="Volume / 50-day avg", format=".1f×"),
+            alt.Tooltip("Chart_Volume:Q", title="Volume / 50-day avg (×)", format=".1f"),
         ],
     )
     label_data = chart_data.nlargest(min(6, len(chart_data)), "RS_Rating")
@@ -1045,7 +1057,7 @@ def stock_strength_map(frame, key):
         text=alt.Text("Symbol:N"),
         color=alt.Color("Trend_State:N", scale=alt.Scale(
             domain=["Strong trend", "Developing", "Mixed", "Weakening"],
-            range=["#16a36a", "#3b82f6", "#9299a6", "#dc4c5a"],
+            range=TREND_POWER_RANGE,
         ), legend=None),
     )
     zero_line = alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(
@@ -1145,7 +1157,7 @@ def rotation_chart(rotation, group_title):
     )
     colors = alt.Scale(
         domain=["Leading", "Improving", "Weakening", "Lagging"],
-        range=["#16a36a", "#3b82f6", "#e6a323", "#dc4c5a"],
+        range=ROTATION_POWER_RANGE,
     )
     x_extent = max(1.0, float(rotation["Median_RS_3M"].abs().max())) * 1.08
     x_enc = alt.X(
@@ -1241,10 +1253,10 @@ def show_breadth_and_sectors():
         rotation = rotation_chart(rotation, "Sector")
         quadrant_counts = rotation["Quadrant"].value_counts()
         ui.kpis([
-            ("Leading", int(quadrant_counts.get("Leading", 0)), "positive RS · most members improving", "#16a36a"),
-            ("Improving", int(quadrant_counts.get("Improving", 0)), "negative RS · most members improving", "#3b82f6"),
-            ("Weakening", int(quadrant_counts.get("Weakening", 0)), "positive RS · fewer members improving", "#e6a323"),
-            ("Lagging", int(quadrant_counts.get("Lagging", 0)), "negative RS · fewer members improving", "#dc4c5a"),
+            ("Leading", int(quadrant_counts.get("Leading", 0)), "positive RS · most members improving", POWER_VERY),
+            ("Improving", int(quadrant_counts.get("Improving", 0)), "negative RS · most members improving", POWER_MODERATE),
+            ("Weakening", int(quadrant_counts.get("Weakening", 0)), "positive RS · fewer members improving", POWER_MIXED),
+            ("Lagging", int(quadrant_counts.get("Lagging", 0)), "negative RS · fewer members improving", POWER_WEAK),
         ])
     ui.note(f"<b>{len(groups)}</b> sectors · Ranked by a blend of <b>median RS Rating (50%)</b>, "
             f"<b>share of stocks with RS ≥ 80 (25%)</b> "
