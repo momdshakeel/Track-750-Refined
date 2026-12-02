@@ -1,0 +1,441 @@
+{
+  "start_capital": 1000000.0,
+  "inception": "2026-12-02",
+  "cash": 71530.3,
+  "holdings": [
+    {
+      "symbol": "AARTIPHARM",
+      "company": "Aarti Pharmalabs Ltd.",
+      "sector": "Healthcare",
+      "units": 48,
+      "avg_price": 1038.5,
+      "cost": 49848.0,
+      "buy_date": "2026-12-02",
+      "last_price": 1038.5,
+      "last_price_date": "2026-12-01"
+    },
+    {
+      "symbol": "ACE",
+      "company": "Action Construction Equipment Ltd.",
+      "sector": "Capital Goods",
+      "units": 36,
+      "avg_price": 1356.8,
+      "cost": 48844.8,
+      "buy_date": "2026-12-02",
+      "last_price": 1356.8,
+      "last_price_date": "2026-12-01"
+    },
+    {
+      "symbol": "ANTHEM",
+      "company": "Anthem Biosciences Ltd.",
+      "sector": "Healthcare",
+      "units": 48,
+      "avg_price": 1037.1,
+      "cost": 49780.8,
+      "buy_date": "2026-12-02",
+      "last_price": 1037.1,
+      "last_price_date": "2026-12-01"
+    },
+    {
+      "symbol": "ATHERENERG",
+      "company": "Ather Energy Ltd.",
+      "sector": "Automobile and Auto Components",
+      "units": 25,
+      "avg_price": 1955.0,
+      "cost": 48875.0,
+      "buy_date": "2026-12-02",
+      "last_price": 1955.0,
+      "last_price_date": "2026-12-01"
+    },
+    {
+      "symbol": "AUROPHARMA",
+      "company": "Aurobindo Pharma Ltd.",
+      "sector": "Healthcare",
+      "units": 26,
+      "avg_price": 1852.1,
+      "cost": 48154.6,
+      "buy_date": "2026-12-02",
+      "last_price": 1852.1,
+      "last_price_date": "2026-12-01"
+    },
+    {
+      "symbol": "CRAFTSMAN",
+      "company": "Craftsman Automation Ltd.",
+      "sector": "Automobile and Auto Components",
+      "units": 4,
+      "avg_price": 12210.0,
+      "cost": 48840.0,
+      "buy_date": "2026-12-02",
+      "last_price": 12210.0,
+      "last_price_date": "2026-12-01"
+    },
+    {
+      "symbol": "DIVISLAB",
+      "company": "Divi's Laboratories Ltd.",
+      "sector": "Healthcare",
+      "units": 4,
+      "avg_price": 12134.0,
+      "cost": 48536.0,
+      "buy_date": "2026-12-02",
+      "last_price": 12134.0,
+      "last_price_date": "2026-12-01"
+    },
+    {
+      "symbol": "DYNAMATECH",
+      "company": "Dynamatic Technologies Ltd.",
+      "sector": "Capital Goods",
+      "units": 3,
+      "avg_price": 14688.0,
+      "cost": 44064.0,
+      "buy_date": "2026-12-02",
+      "last_price": 14688.0,
+      "last_price_date": "2026-12-01"
+    },
+    {
+      "symbol": "EMCURE",
+      "company": "Emcure Pharmaceuticals Ltd.",
+      "sector": "Healthcare",
+      "units": 21,
+      "avg_price": 2352.3,
+      "cost": 49398.3,
+      "buy_date": "2026-12-02",
+      "last_price": 2352.3,
+      "last_price_date": "2026-12-01"
+    },
+    {
+      "symbol": "GLAND",
+      "company": "Gland Pharma Ltd.",
+      "sector": "Healthcare",
+      "units": 14,
+      "avg_price": 3506.8,
+      "cost": 49095.2,
+      "buy_date": "2026-12-02",
+      "last_price": 3506.8,
+      "last_price_date": "2026-12-01"
+    },
+    {
+      "symbol": "IGIL",
+      "company": "International Gemological Institute Ltd.",
+      "sector": "Services",
+      "units": 106,
+      "avg_price": 470.95,
+      "cost": 49920.7,
+      "buy_date": "2026-12-02",
+      "last_price": 470.95,
+      "last_price_date": "2026-12-01"
+    },
+    {
+      "symbol": "LUMAXTECH",
+      "company": "Lumax Auto Technologies Ltd.",
+      "sector": "Automobile and Auto Components",
+      "units": 20,
+      "avg_price": 2429.2,
+      "cost": 48584.0,
+      "buy_date": "2026-12-02",
+      "last_price": 2429.2,
+      "last_price_date": "2026-12-01"
+    },
+    {
+      "symbol": "PARAS",
+      "company": "Paras Defence and Space Technologies Ltd.",
+      "sector": "Capital Goods",
+      "units": 34,
+      "avg_price": 1430.5,
+      "cost": 48637.0,
+      "buy_date": "2026-12-02",
+      "last_price": 1430.5,
+      "last_price_date": "2026-12-01"
+    },
+    {
+      "symbol": "PDSL",
+      "company": "PDS Ltd.",
+      "sector": "Textiles",
+      "units": 108,
+      "avg_price": 459.4,
+      "cost": 49615.2,
+      "buy_date": "2026-12-02",
+      "last_price": 459.4,
+      "last_price_date": "2026-12-01"
+    },
+    {
+      "symbol": "SANSERA",
+      "company": "Sansera Engineering Ltd.",
+      "sector": "Automobile and Auto Components",
+      "units": 10,
+      "avg_price": 4966.2,
+      "cost": 49662.0,
+      "buy_date": "2026-12-02",
+      "last_price": 4966.2,
+      "last_price_date": "2026-12-01"
+    },
+    {
+      "symbol": "SHREEJISPG",
+      "company": "Shreeji Shipping Global Ltd.",
+      "sector": "Services",
+      "units": 54,
+      "avg_price": 924.45,
+      "cost": 49920.3,
+      "buy_date": "2026-12-02",
+      "last_price": 924.45,
+      "last_price_date": "2026-12-01"
+    },
+    {
+      "symbol": "SHYAMMETL",
+      "company": "Shyam Metalics and Energy Ltd.",
+      "sector": "Capital Goods",
+      "units": 35,
+      "avg_price": 1390.2,
+      "cost": 48657.0,
+      "buy_date": "2026-12-02",
+      "last_price": 1390.2,
+      "last_price_date": "2026-12-01"
+    },
+    {
+      "symbol": "SIGMAADV",
+      "company": "SIGMA ADVANCED SYSTEMS LTD.",
+      "sector": "Capital Goods",
+      "units": 48,
+      "avg_price": 1023.6,
+      "cost": 49132.8,
+      "buy_date": "2026-12-02",
+      "last_price": 1023.6,
+      "last_price_date": "2026-12-01"
+    },
+    {
+      "symbol": "WOCKPHARMA",
+      "company": "Wockhardt Ltd.",
+      "sector": "Healthcare",
+      "units": 20,
+      "avg_price": 2445.2,
+      "cost": 48904.0,
+      "buy_date": "2026-12-02",
+      "last_price": 2445.2,
+      "last_price_date": "2026-12-01"
+    }
+  ],
+  "trades": [
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "SHREEJISPG",
+      "company": "Shreeji Shipping Global Ltd.",
+      "units": 54,
+      "price": 924.45,
+      "value": 49920.3,
+      "reason": "New monthly entry",
+      "cash_after": 950079.7
+    },
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "DIVISLAB",
+      "company": "Divi's Laboratories Ltd.",
+      "units": 4,
+      "price": 12134.0,
+      "value": 48536.0,
+      "reason": "New monthly entry",
+      "cash_after": 901543.7
+    },
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "SIGMAADV",
+      "company": "SIGMA ADVANCED SYSTEMS LTD.",
+      "units": 48,
+      "price": 1023.6,
+      "value": 49132.8,
+      "reason": "New monthly entry",
+      "cash_after": 852410.9
+    },
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "ATHERENERG",
+      "company": "Ather Energy Ltd.",
+      "units": 25,
+      "price": 1955.0,
+      "value": 48875.0,
+      "reason": "New monthly entry",
+      "cash_after": 803535.9
+    },
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "SANSERA",
+      "company": "Sansera Engineering Ltd.",
+      "units": 10,
+      "price": 4966.2,
+      "value": 49662.0,
+      "reason": "New monthly entry",
+      "cash_after": 753873.9
+    },
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "GLAND",
+      "company": "Gland Pharma Ltd.",
+      "units": 14,
+      "price": 3506.8,
+      "value": 49095.2,
+      "reason": "New monthly entry",
+      "cash_after": 704778.7
+    },
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "WOCKPHARMA",
+      "company": "Wockhardt Ltd.",
+      "units": 20,
+      "price": 2445.2,
+      "value": 48904.0,
+      "reason": "New monthly entry",
+      "cash_after": 655874.7
+    },
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "EMCURE",
+      "company": "Emcure Pharmaceuticals Ltd.",
+      "units": 21,
+      "price": 2352.3,
+      "value": 49398.3,
+      "reason": "New monthly entry",
+      "cash_after": 606476.4
+    },
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "PDSL",
+      "company": "PDS Ltd.",
+      "units": 108,
+      "price": 459.4,
+      "value": 49615.2,
+      "reason": "New monthly entry",
+      "cash_after": 556861.2
+    },
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "PARAS",
+      "company": "Paras Defence and Space Technologies Ltd.",
+      "units": 34,
+      "price": 1430.5,
+      "value": 48637.0,
+      "reason": "New monthly entry",
+      "cash_after": 508224.2
+    },
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "AARTIPHARM",
+      "company": "Aarti Pharmalabs Ltd.",
+      "units": 48,
+      "price": 1038.5,
+      "value": 49848.0,
+      "reason": "New monthly entry",
+      "cash_after": 458376.2
+    },
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "IGIL",
+      "company": "International Gemological Institute Ltd.",
+      "units": 106,
+      "price": 470.95,
+      "value": 49920.7,
+      "reason": "New monthly entry",
+      "cash_after": 408455.5
+    },
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "ANTHEM",
+      "company": "Anthem Biosciences Ltd.",
+      "units": 48,
+      "price": 1037.1,
+      "value": 49780.8,
+      "reason": "New monthly entry",
+      "cash_after": 358674.7
+    },
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "SHYAMMETL",
+      "company": "Shyam Metalics and Energy Ltd.",
+      "units": 35,
+      "price": 1390.2,
+      "value": 48657.0,
+      "reason": "New monthly entry",
+      "cash_after": 310017.7
+    },
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "DYNAMATECH",
+      "company": "Dynamatic Technologies Ltd.",
+      "units": 3,
+      "price": 14688.0,
+      "value": 44064.0,
+      "reason": "New monthly entry",
+      "cash_after": 265953.7
+    },
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "ACE",
+      "company": "Action Construction Equipment Ltd.",
+      "units": 36,
+      "price": 1356.8,
+      "value": 48844.8,
+      "reason": "New monthly entry",
+      "cash_after": 217108.9
+    },
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "CRAFTSMAN",
+      "company": "Craftsman Automation Ltd.",
+      "units": 4,
+      "price": 12210.0,
+      "value": 48840.0,
+      "reason": "New monthly entry",
+      "cash_after": 168268.9
+    },
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "LUMAXTECH",
+      "company": "Lumax Auto Technologies Ltd.",
+      "units": 20,
+      "price": 2429.2,
+      "value": 48584.0,
+      "reason": "New monthly entry",
+      "cash_after": 119684.9
+    },
+    {
+      "date": "2026-12-02",
+      "action": "BUY",
+      "symbol": "AUROPHARMA",
+      "company": "Aurobindo Pharma Ltd.",
+      "units": 26,
+      "price": 1852.1,
+      "value": 48154.6,
+      "reason": "New monthly entry",
+      "cash_after": 71530.3
+    }
+  ],
+  "snapshots": [
+    {
+      "date": "2026-12-02",
+      "month": "2026-12",
+      "nav": 1000000.0,
+      "cash": 71530.3,
+      "holdings_value": 928469.7,
+      "return_pct": -0.0,
+      "names": 19,
+      "scan_date": "2026-12-01"
+    }
+  ],
+  "last_rebalance": "2026-12-02",
+  "last_rebalance_month": "2026-12"
+}
