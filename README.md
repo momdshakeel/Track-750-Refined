@@ -15,6 +15,8 @@ for relative strength, momentum, and classic trend / pattern setups. Educational
   stocks above the 50 / 150 / 200-day averages, Stage 2 and Trend Template shares, and a sector ranking.
 - **Weekly Shortlist** tab: Sunday 5 PM IST snapshots of the top 20 Master List names, with price gain since
   selection and added / removed changes; 13 weekly lists are retained.
+- **Monthly Shortlist** tab: first-of-month 5 PM IST snapshots of the same top 20 Master List names, with price
+  gain since selection and added / removed changes; 13 monthly lists are retained.
 - **Quant Momentum** tab: optional on-demand book-faithful screen (12-1 return, top momentum decile,
   FIP smoothness, maximum 50 holdings) using Yahoo adjusted closes held only in the browser session.
 - Sortable, responsive tables, font choice, light / dark mode, CSV downloads.
@@ -30,6 +32,7 @@ for relative strength, momentum, and classic trend / pattern setups. Educational
 ```
 GitHub Actions (weekdays ~5 pm IST)  ->  build_data.py  ->  latest scan + 30-day setup history
 GitHub Actions (Sunday ~5 pm IST)    ->  weekly_shortlist.py ->  13 weekly top-20 snapshots
+GitHub Actions (1st of month ~5 pm IST) -> monthly_shortlist.py -> 13 monthly top-20 snapshots
                                                                   |
                                       Streamlit app (app.py) reads data/  ->  opens in seconds
 ```
@@ -53,6 +56,9 @@ sidebar filters to the chosen snapshot; the dashboard header and summary cards c
 Every Sunday at 5 pm IST, `weekly_shortlist.py` reads `latest.csv`, rebuilds the same 11-filter Master List and
 saves the top 20 names with their selection close to `data/weekly/weekly_shortlist.json`. The app compares each
 name with the latest scan to show gain since selection and with the previous Sunday to show added / removed names.
+On the 1st of every month at 5 pm IST, `monthly_shortlist.py` performs the same selection and writes it to
+`data/monthly/monthly_shortlist.json`. The Monthly Shortlist tab compares with the latest scan and the previous
+month, and keeps thirteen monthly snapshots.
 
 ### Quant Momentum (optional, on demand)
 
@@ -74,17 +80,20 @@ app.py                         the Streamlit app
 ui.py                          look and feel (fonts, cards, tables)
 nse500_rs_rating.py            all calculations
 build_data.py                  the daily job
-master_engine.py               shared 11-filter Master List logic used by app + weekly job
+master_engine.py               shared 11-filter Master List logic used by app + shortlist jobs
 weekly_shortlist.py            the Sunday top-20 job
+monthly_shortlist.py           the first-of-month top-20 job
 quant_momentum.py              on-demand 12-1 + FIP screen (session-only Yahoo data)
 archive_scan.py                save a dated snapshot and prune history to 30 days
 requirements.txt               Python packages for the app
 .github/workflows/daily_scan.yml     the weekday schedule (GitHub Actions)
 .github/workflows/weekly_shortlist.yml   the Sunday schedule (GitHub Actions)
+.github/workflows/monthly_shortlist.yml  the first-of-month schedule (GitHub Actions)
 .streamlit/config.toml         optional theme colour
 data/                          created by the daily job - do not edit by hand
 data/history/                  dated scan snapshots used by VCP / Breakouts history
 data/weekly/                   13 Sunday shortlist snapshots used by the Weekly Shortlist tab
+data/monthly/                  13 first-of-month snapshots used by the Monthly Shortlist tab
 ```
 
 ## Setup (first time)
@@ -93,13 +102,14 @@ data/weekly/                   13 Sunday shortlist snapshots used by the Weekly 
 2. Repository **Settings -> Actions -> General -> Workflow permissions -> Read and write permissions -> Save**.
 3. **Actions** tab -> **Daily scan** -> **Run workflow**. After 5-20 minutes a `data/` folder appears.
 4. **Actions** tab -> **Weekly shortlist** -> **Run workflow** once to create the first Sunday snapshot.
-5. On share.streamlit.io choose **New app**, pick the repository, branch `main`, main file `app.py`, then **Deploy**.
+5. **Actions** tab -> **Monthly shortlist** -> **Run workflow** once to create the first monthly snapshot.
+6. On share.streamlit.io choose **New app**, pick the repository, branch `main`, main file `app.py`, then **Deploy**.
 
 ## Running it
 
-- The daily job runs every weekday at 11:30 UTC (5:00 pm IST); the weekly job runs every Sunday at the same time.
-  Both can be started by hand from the Actions tab.
-- The weekly job uses the existing saved scan, so it needs no Yahoo download and finishes quickly.
+- The daily job runs every weekday at 11:30 UTC (5:00 pm IST); the weekly job runs every Sunday at the same time;
+  the monthly job runs on the 1st of every month at the same time. All can be started by hand from the Actions tab.
+- The weekly and monthly jobs use the existing saved scan, so they need no Yahoo download and finish quickly.
 - If a run fails, the previous good data stays in place and GitHub emails you.
 - The app shows a warning when the data is more than 4 days old.
 - GitHub can pause scheduled jobs in a repository with no activity for 60 days; click **Enable** in the Actions tab.

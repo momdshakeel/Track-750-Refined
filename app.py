@@ -173,6 +173,26 @@ def load_weekly_shortlist(refresh_token="initial"):
 # --- WEEKLY SHORTLIST END ---
 
 
+# --- MONTHLY SHORTLIST START (rollback-safe loader) ---
+@st.cache_data(ttl=300, max_entries=30, show_spinner=False)
+def load_monthly_shortlist(refresh_token="initial"):
+    """Read the first-of-month shortlist history from local data/ or the configured data URL."""
+    if DATA_URL:
+        response = requests.get(
+            f"{DATA_URL}/monthly/monthly_shortlist.json", params={"_": refresh_token}, timeout=20
+        )
+        if response.status_code == 404:
+            return {"snapshots": []}
+        response.raise_for_status()
+        return response.json()
+    path = os.path.join(DATA_DIR, "monthly", "monthly_shortlist.json")
+    if not os.path.exists(path):
+        return {"snapshots": []}
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+# --- MONTHLY SHORTLIST END ---
+
+
 @st.cache_data(ttl=24 * 3600, show_spinner=False)
 def fetch_universe():
     """Live fallback: Nifty Total Market list from NSE -> local copy -> Nifty 500 + Microcap 250."""
@@ -1962,6 +1982,9 @@ SCREEN_TABS = {
     # --- WEEKLY SHORTLIST START (rollback-safe screen) ---
     "Weekly Shortlist": "weekly",
     # --- WEEKLY SHORTLIST END ---
+    # --- MONTHLY SHORTLIST START (rollback-safe screen) ---
+    "Monthly Shortlist": "monthly",
+    # --- MONTHLY SHORTLIST END ---
     # --- QUANT MOMENTUM PANEL START (rollback-safe screen) ---
     "Quant Momentum": "quant",
     # --- QUANT MOMENTUM PANEL END ---
@@ -1990,6 +2013,9 @@ SCREEN_DESCRIPTIONS = {
     # --- WEEKLY SHORTLIST START (rollback-safe screen) ---
     "weekly": "Sunday 5 PM snapshot of the top 20 names from all 11 scanner filters, with price gain since selection and added / removed changes.",
     # --- WEEKLY SHORTLIST END ---
+    # --- MONTHLY SHORTLIST START (rollback-safe screen) ---
+    "monthly": "First-of-month 5 PM snapshot of the top 20 names from all 11 scanner filters, with price gain since selection and added / removed changes.",
+    # --- MONTHLY SHORTLIST END ---
     # --- QUANT MOMENTUM PANEL START (rollback-safe screen) ---
     "quant": "Book-style Quantitative Momentum: 12-1 return, top momentum decile, then the smoothest FIP half (max 50 names).",
     # --- QUANT MOMENTUM PANEL END ---
@@ -2532,6 +2558,135 @@ elif active_screen == "weekly":
                                file_name=f"totalmarket_weekly_removed_{selected_week}.csv",
                                mime="text/csv", key="dl_weekly_removed")
 # --- WEEKLY SHORTLIST END ---
+# --- MONTHLY SHORTLIST START (rollback-safe screen) ---
+elif active_screen == "monthly":
+    refresh_token = st.session_state.get("data_refresh_token", "initial")
+    try:
+        monthly_data = load_monthly_shortlist(refresh_token)
+    except Exception as error:
+        st.warning(f"Could not load the Monthly Shortlist ({error}). Run the first-of-month workflow once to create it.")
+        monthly_data = {"snapshots": []}
+    snapshots = [s for s in monthly_data.get("snapshots", []) if str(s.get("date", ""))[:10]]
+    if not snapshots:
+        st.info("No Monthly Shortlist yet. The first-of-month 5 PM IST job creates the first snapshot after a "
+                "successful Daily scan. You can also run **Actions → Monthly shortlist → Run workflow** now.")
+    else:
+        month_dates = [str(s["date"])[:10] for s in snapshots]
+        selected_month = st.selectbox(
+            "Monthly list", month_dates, index=0,
+            format_func=lambda value: datetime.fromisoformat(value).strftime("%d %b %Y"),
+            key="monthly_shortlist_date",
+        )
+        month_index = month_dates.index(selected_month)
+        snap = snapshots[month_index]
+        previous = snapshots[month_index + 1] if month_index + 1 < len(snapshots) else None
+        previous_rows = previous.get("rows", []) if previous else []
+        previous_symbols = {str(r.get("Symbol", "")) for r in previous_rows}
+
+        current_close = {}
+        if {"Symbol", "Close"}.issubset(result.columns):
+            for _, row in result.iterrows():
+                current_close[str(row["Symbol"])] = pd.to_numeric(row["Close"], errors="coerce")
+
+        def _gain(row):
+            selected = pd.to_numeric(row.get("Close_At_Selection", row.get("Close")), errors="coerce")
+            now = current_close.get(str(row.get("Symbol", "")))
+            if pd.isna(selected) or pd.isna(now) or float(selected) <= 0:
+                return None
+            return round((float(now) / float(selected) - 1) * 100, 2)
+
+        def _months_held(symbol):
+            held = 1
+            for older in snapshots[month_index + 1:]:
+                if symbol in {str(r.get("Symbol", "")) for r in older.get("rows", [])}:
+                    held += 1
+                else:
+                    break
+            return held
+
+        def _monthly_frame(rows, removed=False):
+            records = []
+            for row in rows:
+                symbol = str(row.get("Symbol", ""))
+                if removed:
+                    change = "Removed"
+                elif previous is None:
+                    change = "Added"
+                elif symbol in previous_symbols:
+                    change = "Held"
+                else:
+                    change = "Added"
+                records.append({
+                    "Symbol": symbol,
+                    "Company Name": row.get("Company Name", ""),
+                    "Sector": row.get("Sector", ""),
+                    "Confluence_Score": row.get("Confluence_Score"),
+                    "Tier": row.get("Tier", ""),
+                    "Filter_Count": row.get("Filter_Count"),
+                    "In_Filters": row.get("In_Filters", ""),
+                    "RS_Rating": row.get("RS_Rating"),
+                    "RS_Excess_3M_%": row.get("RS_Excess_3M_%"),
+                    "Vol_x_50d": row.get("Vol_x_50d"),
+                    "TT_Score": row.get("TT_Score"),
+                    "Stage": row.get("Stage", ""),
+                    "Close": current_close.get(symbol, row.get("Close")),
+                    "Selected_Close": row.get("Close_At_Selection", row.get("Close")),
+                    "Gain_Since_Selection_%": _gain(row),
+                    "Selection_Date": str(row.get("Selection_Date", snap.get("date", "")))[:10],
+                    "Months_Held": _months_held(symbol),
+                    "Change": change,
+                })
+            return pd.DataFrame(records)
+
+        monthly_frame = _monthly_frame(snap.get("rows", []))
+        removed_symbols = [s for s in previous_symbols
+                           if s not in set(monthly_frame["Symbol"].astype(str))] if previous else []
+        removed_by_symbol = {str(r.get("Symbol", "")): r for r in previous_rows}
+        removed_frame = _monthly_frame([removed_by_symbol[s] for s in removed_symbols], removed=True)
+
+        monthly_gains = pd.to_numeric(monthly_frame["Gain_Since_Selection_%"], errors="coerce").dropna() \
+            if not monthly_frame.empty else pd.Series(dtype=float)
+        added_count = int((monthly_frame["Change"] == "Added").sum()) if not monthly_frame.empty else 0
+        ui.kpis([
+            ("Monthly lists", len(snapshots), "≈ 1 year retained", ""),
+            ("Names this month", len(monthly_frame), selected_month, ""),
+            ("Added this month", added_count, "vs previous month", ""),
+            ("Average gain", f"{monthly_gains.mean():+.1f}%" if not monthly_gains.empty else "–",
+             "vs latest scan", ""),
+        ])
+        st.caption(f"Selected from the {snap.get('scan_date', as_of.date())} scan · "
+                   f"generated {str(snap.get('generated_at', ''))[:19].replace('T', ' ')} IST · "
+                   f"stored in data/monthly (13 monthly snapshots max).")
+
+        show(monthly_frame, "monthly_shortlist",
+             "<b>Monthly Shortlist</b> is created on the 1st of every month at 5 PM IST from the saved daily scan. "
+             "It ranks the same <b>Master List</b> built from all 11 scanner filters by Confluence Score, "
+             "RS Rating and # filters, then stores the top 20 with their selection close. "
+             "<b>Gain since selection</b> compares that close with the latest scan. "
+             "<b>Added / Removed</b> compares this month with the previous month. "
+             "Thirteen snapshots (about one year) are kept.",
+             ui.COLS_MONTHLY, ("Confluence_Score", -1),
+             titles={"Confluence_Score": "Confluence", "In_Filters": "In filters",
+                     "Filter_Count": "# filters", "Tier": "Tier",
+                     "Change": "Added / Removed", "Gain_Since_Selection_%": "Gain since selection",
+                     "Selected_Close": "Close at selection", "Months_Held": "Months held"},
+             scan_date=None)
+
+        if not removed_frame.empty:
+            st.markdown("#### Removed from this month's list")
+            st.caption("These names were on the previous month's list but not on the selected list.")
+            ui.table(removed_frame, [c for c in ui.COLS_MONTHLY if c in removed_frame.columns],
+                     ("Change", 1), font, density,
+                     titles={"Confluence_Score": "Confluence", "In_Filters": "In filters",
+                             "Filter_Count": "# filters", "Tier": "Tier",
+                             "Change": "Added / Removed", "Gain_Since_Selection_%": "Gain since selection",
+                             "Selected_Close": "Close at selection", "Months_Held": "Months held"},
+                     search_keys=["Symbol", "Company Name"])
+            st.download_button("⬇️ Download removed CSV",
+                               removed_frame.to_csv(index=False).encode("utf-8"),
+                               file_name=f"totalmarket_monthly_removed_{selected_month}.csv",
+                               mime="text/csv", key="dl_monthly_removed")
+# --- MONTHLY SHORTLIST END ---
 # --- QUANT MOMENTUM PANEL START (rollback-safe screen) ---
 elif active_screen == "quant":
     qm_source = result.copy()
@@ -2777,6 +2932,10 @@ else:
         <div class="guide-card"><h4>Weekly Shortlist</h4><p>Every Sunday at 5 PM IST the job saves the top 20 names from
         the 11-filter Master List, their price at selection and the added / removed changes versus the previous Sunday.
         Gain since selection is recalculated from the latest saved scan. Thirteen weekly lists are retained.</p></div>
+        <div class="guide-card"><h4>Monthly Shortlist</h4><p>On the 1st of every month at 5 PM IST the job saves the top
+        20 names from the same 11-filter Master List, their price at selection and the added / removed changes versus
+        the previous month. Gain since selection is recalculated from the latest saved scan. Thirteen monthly lists
+        are retained.</p></div>
         <div class="guide-card"><h4>Stage 1 bases</h4><p>Stocks around a flat 150-day average with a sideways base.
         These are early watch-list candidates; the scanner does not call a base a confirmed uptrend.</p></div>""",
                     unsafe_allow_html=True)

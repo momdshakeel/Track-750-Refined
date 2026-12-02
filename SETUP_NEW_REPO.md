@@ -49,7 +49,7 @@ git push -u origin main
 
 ---
 
-## 3. Enable the daily and weekly jobs in the new repository
+## 3. Enable the daily, weekly and monthly jobs in the new repository
 
 1. In the new repository go to **Settings → Actions → General → Workflow permissions**.
 2. Select **Read and write permissions** and save. (The job commits `data/` back to the repo.)
@@ -61,6 +61,9 @@ git push -u origin main
 5. Open the **Actions** tab → **Weekly shortlist** → **Run workflow** once. This creates
    `data/weekly/weekly_shortlist.json` with the first top-20 snapshot. Afterwards it runs automatically every
    Sunday at 5 PM IST and keeps 13 lists.
+6. Open the **Actions** tab → **Monthly shortlist** → **Run workflow** once. This creates
+   `data/monthly/monthly_shortlist.json` with the first top-20 monthly snapshot. Afterwards it runs automatically
+   on the 1st of every month at 5 PM IST and keeps 13 lists.
 
 Your old repository's Actions and data are completely separate.
 

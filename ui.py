@@ -476,6 +476,9 @@ SPEC = {
     "Change": dict(t="Added / Removed", type="text", pri=1, left=True),
     "Weeks_Held": dict(t="Weeks held", type="n0", pri=2),
     # --- WEEKLY SHORTLIST END ---
+    # --- MONTHLY SHORTLIST START (rollback-safe) ---
+    "Months_Held": dict(t="Months held", type="n0", pri=2),
+    # --- MONTHLY SHORTLIST END ---
     # --- QUANT MOMENTUM PANEL START (rollback-safe columns) ---
     "QM_Rank": dict(t="QM #", type="n0", pri=1),
     "QM_12_1_%": dict(t="QM 12-1 %", type="spct", pri=1),
@@ -559,6 +562,11 @@ COLS_WEEKLY = ["Symbol", "Confluence_Score", "Tier", "Filter_Count", "In_Filters
                "Change", "Selection_Date", "Weeks_Held", "Selected_Close", "Close",
                "Gain_Since_Selection_%", "RS_Rating", "TT_Score", "Stage", "Sector", "Company Name"]
 # --- WEEKLY SHORTLIST END ---
+# --- MONTHLY SHORTLIST START (rollback-safe) ---
+COLS_MONTHLY = ["Symbol", "Confluence_Score", "Tier", "Filter_Count", "In_Filters",
+                "Change", "Selection_Date", "Months_Held", "Selected_Close", "Close",
+                "Gain_Since_Selection_%", "RS_Rating", "TT_Score", "Stage", "Sector", "Company Name"]
+# --- MONTHLY SHORTLIST END ---
 # --- QUANT MOMENTUM PANEL START (rollback-safe defaults) ---
 COLS_QUANT_MOMENTUM = ["Symbol", "QM_Rank", "QM_12_1_%", "FIP", "QM_Quality",
                        "Momentum_Rank", "FIP_Rank", "Close", "RS_Rating", "TT_Score",
