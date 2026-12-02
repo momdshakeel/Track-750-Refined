@@ -40,6 +40,9 @@ import mf_inflow_panel as mf  # noqa: E402
 # --- QUANT MOMENTUM PANEL START (rollback-safe) ---
 import quant_momentum as qm  # noqa: E402
 # --- QUANT MOMENTUM PANEL END ---
+# --- MODEL PORTFOLIO START (rollback-safe) ---
+import model_portfolio as portfolio  # noqa: E402
+# --- MODEL PORTFOLIO END ---
 
 CACHE_HOURS = 6
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -191,6 +194,26 @@ def load_monthly_shortlist(refresh_token="initial"):
     with open(path, encoding="utf-8") as handle:
         return json.load(handle)
 # --- MONTHLY SHORTLIST END ---
+
+
+# --- MODEL PORTFOLIO START (rollback-safe loader) ---
+@st.cache_data(ttl=300, max_entries=20, show_spinner=False)
+def load_model_portfolio(refresh_token="initial"):
+    """Read the paper model portfolio state from local data/ or the configured data URL."""
+    if DATA_URL:
+        response = requests.get(
+            f"{DATA_URL}/portfolio/model_portfolio.json", params={"_": refresh_token}, timeout=20
+        )
+        if response.status_code == 404:
+            return {}
+        response.raise_for_status()
+        return response.json()
+    path = os.path.join(DATA_DIR, "portfolio", "model_portfolio.json")
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+# --- MODEL PORTFOLIO END ---
 
 
 @st.cache_data(ttl=24 * 3600, show_spinner=False)
@@ -1985,6 +2008,9 @@ SCREEN_TABS = {
     # --- MONTHLY SHORTLIST START (rollback-safe screen) ---
     "Monthly Shortlist": "monthly",
     # --- MONTHLY SHORTLIST END ---
+    # --- MODEL PORTFOLIO START (rollback-safe screen) ---
+    "Model Portfolio": "portfolio",
+    # --- MODEL PORTFOLIO END ---
     # --- QUANT MOMENTUM PANEL START (rollback-safe screen) ---
     "Quant Momentum": "quant",
     # --- QUANT MOMENTUM PANEL END ---
@@ -2016,6 +2042,9 @@ SCREEN_DESCRIPTIONS = {
     # --- MONTHLY SHORTLIST START (rollback-safe screen) ---
     "monthly": "First-of-month 5 PM snapshot of the top 20 names from all 11 scanner filters, with price gain since selection and added / removed changes.",
     # --- MONTHLY SHORTLIST END ---
+    # --- MODEL PORTFOLIO START (rollback-safe screen) ---
+    "portfolio": "A paper 20-stock equal-weight portfolio rebalanced from the Monthly Shortlist, with holdings, trade log and monthly NAV history.",
+    # --- MODEL PORTFOLIO END ---
     # --- QUANT MOMENTUM PANEL START (rollback-safe screen) ---
     "quant": "Book-style Quantitative Momentum: 12-1 return, top momentum decile, then the smoothest FIP half (max 50 names).",
     # --- QUANT MOMENTUM PANEL END ---
@@ -2687,6 +2716,89 @@ elif active_screen == "monthly":
                                file_name=f"totalmarket_monthly_removed_{selected_month}.csv",
                                mime="text/csv", key="dl_monthly_removed")
 # --- MONTHLY SHORTLIST END ---
+# --- MODEL PORTFOLIO START (rollback-safe screen) ---
+elif active_screen == "portfolio":
+    refresh_token = st.session_state.get("data_refresh_token", "initial")
+    try:
+        model_state = load_model_portfolio(refresh_token)
+    except Exception as error:
+        st.warning(f"Could not load the Model Portfolio ({error}).")
+        model_state = {}
+    if not model_state or not model_state.get("holdings"):
+        st.info("No Model Portfolio yet. Run **Actions → Model portfolio → Run workflow** once. "
+                "It buys the current Monthly Shortlist in equal weight using the latest saved scan. "
+                "After that it rebalances automatically in the first week of each month.")
+    else:
+        prices = portfolio.price_map(result)
+        totals = portfolio.summary(model_state, prices)
+        holdings = portfolio.holdings_frame(model_state, prices)
+        trades = portfolio.trades_frame(model_state)
+        history = portfolio.nav_frame(model_state)
+        start_capital = totals["start_capital"]
+        inception = str(model_state.get("inception", ""))[:10]
+        last_rebalance = str(model_state.get("last_rebalance", ""))[:10]
+        last_snapshot = (model_state.get("snapshots") or [{}])[-1]
+        scan_date = str(last_snapshot.get("scan_date", ""))[:10] or as_of.date().isoformat()
+
+        ui.kpis([
+            ("Portfolio value", portfolio.inr(totals['nav']), f"paper · started {inception}", ""),
+            ("Total return", f"{totals['return_pct']:+.1f}%", f"vs {portfolio.inr(start_capital)}", ""),
+            ("Invested", f"{totals['invested_pct']:.1f}%", f"{portfolio.inr(totals['holdings_value'])} in stocks", ""),
+            ("Cash", portfolio.inr(totals['cash']), "rounding residual", ""),
+            ("Holdings", f"{totals['names']} / {portfolio.MAX_HOLDINGS}", f"rebalanced {last_rebalance}", ""),
+        ])
+        st.caption(f"Paper portfolio, no real money · equal weight at each rebalance · latest rebalance {last_rebalance} · "
+                   f"prices from the {scan_date} scan · no brokerage, slippage or taxes.")
+
+        if len(history) >= 2:
+            chart_data = history.dropna(subset=["Return_%"])
+            line = alt.Chart(chart_data).mark_line(point=True, color="#3b82f6").encode(
+                x=alt.X("Date:T", title=None),
+                y=alt.Y("Return_%:Q", title="Return %"),
+                tooltip=[alt.Tooltip("Date:T", title="Date"),
+                         alt.Tooltip("Return_%:Q", title="Return %", format="+.1f"),
+                         alt.Tooltip("Portfolio_Value:Q", title="Value", format=",.0f")],
+            ).properties(height=220)
+            st.altair_chart(line, use_container_width=True)
+        else:
+            st.caption("The NAV chart appears after the second monthly rebalance.")
+
+        st.markdown("#### Current holdings")
+        ui.table(holdings, ui.COLS_PORTFOLIO, ("Position_Value", -1), font, density,
+                 titles={"Avg_Price": "Avg price", "Position_Value": "Position value",
+                         "Weight_%": "Weight", "P&L_%": "P&L", "Days_Held": "Days held"},
+                 search_keys=["Symbol", "Company Name"])
+        st.download_button("⬇️ Download holdings CSV",
+                           holdings.to_csv(index=False).encode("utf-8"),
+                           file_name=f"model_portfolio_holdings_{last_rebalance}.csv",
+                           mime="text/csv", key="dl_portfolio_holdings")
+
+        st.markdown("#### Trade log")
+        trade_months = sorted({str(d)[:7] for d in trades.get("Trade_Date", [])}) if not trades.empty else []
+        month_choice = st.selectbox(
+            "Trade log month", ["All months"] + list(reversed(trade_months)),
+            format_func=lambda value: value if value == "All months"
+            else datetime.strptime(value, "%Y-%m").strftime("%b %Y"),
+            key="portfolio_trade_month",
+        )
+        trade_view = trades if month_choice == "All months" else \
+            trades[trades["Trade_Date"].astype(str).str[:7] == month_choice]
+        ui.table(trade_view, ui.COLS_TRADES, ("Trade_Date", -1), font, density,
+                 empty="No trades in this month.",
+                 titles={"Trade_Date": "Date", "Trade_Price": "Price", "Trade_Value": "Value",
+                         "Cash_After": "Cash after"},
+                 search_keys=["Symbol", "Company Name"])
+        st.download_button("⬇️ Download trade log CSV",
+                           trades.to_csv(index=False).encode("utf-8"),
+                           file_name="model_portfolio_trades.csv",
+                           mime="text/csv", key="dl_portfolio_trades")
+
+        st.markdown("#### Monthly NAV history")
+        ui.table(history, ui.COLS_PORTFOLIO_HISTORY, ("Date", -1), font, density,
+                 titles={"Portfolio_Value": "Portfolio value", "Return_%": "Return",
+                         "Names": "Holdings", "Scan_Date": "Price scan"},
+                 search_keys=["Date"])
+# --- MODEL PORTFOLIO END ---
 # --- QUANT MOMENTUM PANEL START (rollback-safe screen) ---
 elif active_screen == "quant":
     qm_source = result.copy()
@@ -2936,6 +3048,11 @@ else:
         20 names from the same 11-filter Master List, their price at selection and the added / removed changes versus
         the previous month. Gain since selection is recalculated from the latest saved scan. Thirteen monthly lists
         are retained.</p></div>
+        <div class="guide-card"><h4>Model Portfolio</h4><p>A paper portfolio that buys the Monthly Shortlist in equal
+        weight (20 names, about 5% each) and rebalances in the first week of each month. Prices come from the saved
+        scan, whole shares are used, and the leftover cash stays in the portfolio. The tab shows holdings, the
+        BUY / SELL trade log and the monthly NAV history. It is a learning record, not a real money account, and no
+        brokerage, slippage or taxes are applied.</p></div>
         <div class="guide-card"><h4>Stage 1 bases</h4><p>Stocks around a flat 150-day average with a sideways base.
         These are early watch-list candidates; the scanner does not call a base a confirmed uptrend.</p></div>""",
                     unsafe_allow_html=True)

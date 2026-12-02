@@ -49,7 +49,7 @@ git push -u origin main
 
 ---
 
-## 3. Enable the daily, weekly and monthly jobs in the new repository
+## 3. Enable the daily, weekly, monthly and portfolio jobs in the new repository
 
 1. In the new repository go to **Settings → Actions → General → Workflow permissions**.
 2. Select **Read and write permissions** and save. (The job commits `data/` back to the repo.)
@@ -64,6 +64,9 @@ git push -u origin main
 6. Open the **Actions** tab → **Monthly shortlist** → **Run workflow** once. This creates
    `data/monthly/monthly_shortlist.json` with the first top-20 monthly snapshot. Afterwards it runs automatically
    on the 1st of every month at 5 PM IST and keeps 13 lists.
+7. Open the **Actions** tab → **Model portfolio** → **Run workflow** once. This creates
+   `data/portfolio/model_portfolio.json` with the first paper 20-stock equal-weight portfolio and its trade log.
+   Afterwards it rebalances in the first week of each month at 6:30 PM IST.
 
 Your old repository's Actions and data are completely separate.
 
@@ -109,5 +112,7 @@ Leave it unset to stay local-first. The old hard-coded `momdshakeel/Track500` UR
   snap, and iOS safe-area bottom padding is respected.
 - **New UX:** a **Reset filters** button next to **Reload data** in the Filters panel.
 - **New-repo ready:** data source is local-first and configurable; history snapshots also load locally.
+- **Monthly Shortlist + Model Portfolio:** a first-of-month top-20 list and a paper equal-weight portfolio that
+  rebalances from it, with holdings, a BUY / SELL trade log and monthly NAV history.
 
 Your original GitHub repository and live app are untouched by these local file edits.

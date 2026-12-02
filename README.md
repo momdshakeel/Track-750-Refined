@@ -17,6 +17,8 @@ for relative strength, momentum, and classic trend / pattern setups. Educational
   selection and added / removed changes; 13 weekly lists are retained.
 - **Monthly Shortlist** tab: first-of-month 5 PM IST snapshots of the same top 20 Master List names, with price
   gain since selection and added / removed changes; 13 monthly lists are retained.
+- **Model Portfolio** tab: a paper 20-stock equal-weight portfolio rebalanced from the Monthly Shortlist in the
+  first week of each month, with holdings, a BUY / SELL trade log and monthly NAV history.
 - **Quant Momentum** tab: optional on-demand book-faithful screen (12-1 return, top momentum decile,
   FIP smoothness, maximum 50 holdings) using Yahoo adjusted closes held only in the browser session.
 - Sortable, responsive tables, font choice, light / dark mode, CSV downloads.
@@ -33,6 +35,7 @@ for relative strength, momentum, and classic trend / pattern setups. Educational
 GitHub Actions (weekdays ~5 pm IST)  ->  build_data.py  ->  latest scan + 30-day setup history
 GitHub Actions (Sunday ~5 pm IST)    ->  weekly_shortlist.py ->  13 weekly top-20 snapshots
 GitHub Actions (1st of month ~5 pm IST) -> monthly_shortlist.py -> 13 monthly top-20 snapshots
+GitHub Actions (first week ~6:30 pm IST) -> model_portfolio.py -> paper portfolio + trade log
                                                                   |
                                       Streamlit app (app.py) reads data/  ->  opens in seconds
 ```
@@ -59,6 +62,10 @@ name with the latest scan to show gain since selection and with the previous Sun
 On the 1st of every month at 5 pm IST, `monthly_shortlist.py` performs the same selection and writes it to
 `data/monthly/monthly_shortlist.json`. The Monthly Shortlist tab compares with the latest scan and the previous
 month, and keeps thirteen monthly snapshots.
+`model_portfolio.py` reads that monthly list and the saved scan, then rebalances a paper portfolio to equal weight
+(20 names, about 5% each) using whole shares. Trades, leftover cash and the monthly NAV history are written to
+`data/portfolio/model_portfolio.json`. It runs in the first week of each month at 6:30 pm IST, after the daily scan,
+and a manual run on any day creates the first portfolio. No brokerage, slippage or taxes are applied.
 
 ### Quant Momentum (optional, on demand)
 
@@ -83,12 +90,15 @@ build_data.py                  the daily job
 master_engine.py               shared 11-filter Master List logic used by app + shortlist jobs
 weekly_shortlist.py            the Sunday top-20 job
 monthly_shortlist.py           the first-of-month top-20 job
+model_portfolio.py             paper equal-weight portfolio + trade log from the monthly list
 quant_momentum.py              on-demand 12-1 + FIP screen (session-only Yahoo data)
 archive_scan.py                save a dated snapshot and prune history to 30 days
 requirements.txt               Python packages for the app
 .github/workflows/daily_scan.yml     the weekday schedule (GitHub Actions)
 .github/workflows/weekly_shortlist.yml   the Sunday schedule (GitHub Actions)
 .github/workflows/monthly_shortlist.yml  the first-of-month schedule (GitHub Actions)
+.github/workflows/model_portfolio.yml    the paper portfolio schedule (GitHub Actions)
+data/portfolio/                paper portfolio state and trade log used by the Model Portfolio tab
 .streamlit/config.toml         optional theme colour
 data/                          created by the daily job - do not edit by hand
 data/history/                  dated scan snapshots used by VCP / Breakouts history
@@ -103,13 +113,16 @@ data/monthly/                  13 first-of-month snapshots used by the Monthly S
 3. **Actions** tab -> **Daily scan** -> **Run workflow**. After 5-20 minutes a `data/` folder appears.
 4. **Actions** tab -> **Weekly shortlist** -> **Run workflow** once to create the first Sunday snapshot.
 5. **Actions** tab -> **Monthly shortlist** -> **Run workflow** once to create the first monthly snapshot.
-6. On share.streamlit.io choose **New app**, pick the repository, branch `main`, main file `app.py`, then **Deploy**.
+6. **Actions** tab -> **Model portfolio** -> **Run workflow** once to create the first paper portfolio (any day works).
+7. On share.streamlit.io choose **New app**, pick the repository, branch `main`, main file `app.py`, then **Deploy**.
 
 ## Running it
 
 - The daily job runs every weekday at 11:30 UTC (5:00 pm IST); the weekly job runs every Sunday at the same time;
   the monthly job runs on the 1st of every month at the same time. All can be started by hand from the Actions tab.
-- The weekly and monthly jobs use the existing saved scan, so they need no Yahoo download and finish quickly.
+- The portfolio job runs on days 1-3 of each month at 13:00 UTC (6:30 pm IST), after the daily scan, but only acts
+  in the first week. A manual run bootstraps the first portfolio on any day; later months skip a repeat rebalance.
+- The weekly, monthly and portfolio jobs use the existing saved scan, so they need no Yahoo download and finish quickly.
 - If a run fails, the previous good data stays in place and GitHub emails you.
 - The app shows a warning when the data is more than 4 days old.
 - GitHub can pause scheduled jobs in a repository with no activity for 60 days; click **Enable** in the Actions tab.

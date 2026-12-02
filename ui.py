@@ -479,6 +479,25 @@ SPEC = {
     # --- MONTHLY SHORTLIST START (rollback-safe) ---
     "Months_Held": dict(t="Months held", type="n0", pri=2),
     # --- MONTHLY SHORTLIST END ---
+    # --- MODEL PORTFOLIO START (rollback-safe) ---
+    "Units": dict(t="Units", type="n0", pri=1),
+    "Avg_Price": dict(t="Avg price", type="n2", pri=2),
+    "Position_Value": dict(t="Position value", type="money", pri=1),
+    "Weight_%": dict(t="Weight", type="pct", pri=1),
+    "P&L_%": dict(t="P&L", type="spct", pri=1),
+    "Days_Held": dict(t="Days held", type="n0", pri=2),
+    "Trade_Date": dict(t="Trade date", type="text", pri=1, left=True),
+    "Action": dict(t="Action", type="text", pri=1, left=True),
+    "Trade_Price": dict(t="Trade price", type="n2", pri=2),
+    "Trade_Value": dict(t="Trade value", type="money", pri=1),
+    "Reason": dict(t="Reason", type="txt", pri=2, left=True),
+    "Cash_After": dict(t="Cash after", type="money", pri=3),
+    "Portfolio_Value": dict(t="Portfolio value", type="money", pri=1),
+    "Return_%": dict(t="Return", type="spct", pri=1),
+    "Date": dict(t="Date", type="text", pri=1, left=True),
+    "Scan_Date": dict(t="Price scan", type="text", pri=2, left=True),
+    "Names": dict(t="Holdings", type="n0", pri=1),
+    # --- MODEL PORTFOLIO END ---
     # --- QUANT MOMENTUM PANEL START (rollback-safe columns) ---
     "QM_Rank": dict(t="QM #", type="n0", pri=1),
     "QM_12_1_%": dict(t="QM 12-1 %", type="spct", pri=1),
@@ -567,6 +586,13 @@ COLS_MONTHLY = ["Symbol", "Confluence_Score", "Tier", "Filter_Count", "In_Filter
                 "Change", "Selection_Date", "Months_Held", "Selected_Close", "Close",
                 "Gain_Since_Selection_%", "RS_Rating", "TT_Score", "Stage", "Sector", "Company Name"]
 # --- MONTHLY SHORTLIST END ---
+# --- MODEL PORTFOLIO START (rollback-safe) ---
+COLS_PORTFOLIO = ["Symbol", "Company Name", "Sector", "Units", "Avg_Price", "Close",
+                  "Position_Value", "Weight_%", "P&L_%", "Days_Held"]
+COLS_TRADES = ["Trade_Date", "Action", "Symbol", "Company Name", "Units", "Trade_Price",
+               "Trade_Value", "Reason", "Cash_After"]
+COLS_PORTFOLIO_HISTORY = ["Date", "Portfolio_Value", "Return_%", "Cash", "Names", "Scan_Date"]
+# --- MODEL PORTFOLIO END ---
 # --- QUANT MOMENTUM PANEL START (rollback-safe defaults) ---
 COLS_QUANT_MOMENTUM = ["Symbol", "QM_Rank", "QM_12_1_%", "FIP", "QM_Quality",
                        "Momentum_Rank", "FIP_Rank", "Close", "RS_Rating", "TT_Score",
@@ -706,6 +732,9 @@ function cell(c,r){
     case 'tier':{const q=String(v||'').toUpperCase(),cl=q==='A'?'ta':q==='B'?'tb':'tc';return k+'<span class="tierbadge '+cl+'">'+esc(q||'–')+'</span></td>';}
     case 'chips':{const parts=String(v||'').split(' · ').filter(Boolean);return k+'<span class="chipsx">'+parts.map((p,i)=>'<span class="chipx2'+(i===0?' key':'')+'">'+esc(p)+'</span>').join('')+'</span></td>';}
     /* --- MASTER LIST END --- */
+    /* --- MODEL PORTFOLIO START (rollback-safe) --- */
+    case 'money':return k+(v==null?'<span class="faint">–</span>':'₹'+Number(v).toLocaleString('en-IN',{maximumFractionDigits:0}))+'</td>';
+    /* --- MODEL PORTFOLIO END --- */
   }
   return k+esc(v)+'</td>';
 }
