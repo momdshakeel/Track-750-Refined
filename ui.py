@@ -299,54 +299,6 @@ z-index:90;box-shadow:0 8px 24px rgba(0,0,0,.3);cursor:default}
   .st-key-screen-tabs [role="tablist"]>{flex:none!important;scroll-snap-align:start}
 }
 /* --- DESKTOP FILTER STRIP SCROLL END --- */
-/* --- COMPACT DESKTOP START (rollback-safe) --- */
-/* Only wide screens get the denser layout. Phones/tablets keep the existing
-   comfortable tap sizes and wrapping rules unchanged. */
-@media (min-width:1024px){
-  .block-container{padding-top:.85rem!important;padding-bottom:1.6rem!important}
-  [data-testid="stMainBlockContainer"]>[data-testid="stVerticalBlock"]{gap:.65rem}
-  .mp-brand{padding:9px 13px;border-radius:13px;margin-bottom:6px}
-  .mp-brand h1{font-size:1.25rem;gap:8px}
-  .mp-brand h1 .mp-mark{width:27px;height:27px;border-radius:9px}
-  .mp-brand .tag{font-size:.58rem;margin:2px 0 1px}
-  .mp-brand p{font-size:.72rem;line-height:1.25}
-  .hero{margin:0 0 8px;padding:10px 13px;border-radius:13px}
-  .title{font-size:clamp(1.25rem,1.8vw,1.6rem)}
-  .sub{font-size:.73rem;line-height:1.25}
-  .chip{padding:3px 8px;font-size:.63rem}
-  .pillrow{gap:5px;padding:0}
-  .pillrow span{padding:4px 9px;font-size:.7rem}
-  .kpis{gap:7px}
-  .kpi{padding:7px 9px 7px 12px;border-radius:11px;min-height:56px}
-  .kpi .ic{width:21px;height:21px;right:7px;top:7px;border-radius:7px;font-size:.76rem}
-  .kpi .l{font-size:.58rem;padding-right:21px;letter-spacing:.05em}
-  .kpi .v{font-size:1.22rem;margin-top:3px}
-  .kpi .s{font-size:.61rem;margin-top:2px;line-height:1.15}
-  .st-key-screen-tabs [role="radiogroup"]{padding:3px!important;gap:4px!important}
-  .st-key-screen-tabs button{padding:5px 10px!important;border-radius:8px!important}
-  .st-key-screen-tabs button p{font-size:.75rem!important}
-  [role="tablist"] [role="tab"]{padding:5px 11px!important;border-radius:9px!important}
-  [role="tablist"] [role="tab"] p{font-size:.75rem}
-  .screen-info{min-height:52px}
-  .screen-info .heading{font-size:.92rem;margin:2px 0}
-  .screen-info .description{font-size:.75rem;line-height:1.3}
-  .viewhead>b{font-size:.92rem}
-  .viewhead .cnt{font-size:.68rem;padding:1px 8px;margin-left:6px}
-  .viewhead .vd{font-size:.74rem;margin-left:6px}
-  .tabnote{font-size:.77rem;line-height:1.35;margin:1px 0 4px}
-  .stCaption,[data-testid="stCaptionContainer"],.stCaption p,[data-testid="stCaptionContainer"] p{font-size:.72rem!important;line-height:1.3!important}
-  .meter{padding:8px 11px 7px;border-radius:10px}
-  .meter .mh{font-size:.73rem}.meter .mh b{font-size:1.05rem}
-  .meter .mt{height:6px;margin-top:5px}.meter .mn{font-size:.65rem;margin-top:3px}
-  section[data-testid="stSidebar"] h2,section[data-testid="stSidebar"] h3{font-size:.9rem}
-  section[data-testid="stSidebar"] .stButton>button,
-  section[data-testid="stSidebar"] .stDownloadButton>button{min-height:30px!important;padding:.15rem .5rem!important;font-size:.76rem!important}
-  div[data-testid="stSelectbox"] label{font-size:.7rem!important}
-  div[data-testid="stSelectbox"] [data-baseweb="select"]>div{min-height:32px!important}
-  .st-key-view-row button{min-height:30px!important;padding:.1rem .5rem!important;font-size:.74rem!important}
-  .st-key-view-row button p{font-size:.74rem!important}
-}
-/* --- COMPACT DESKTOP END --- */
 </style>
 """
 
@@ -738,26 +690,6 @@ background:var(--bg);color:var(--fg);font:inherit;outline:none}
 .count{font-size:.82rem;opacity:.65;white-space:nowrap}
 @media (max-width:620px){td,th{padding:0 8px}html,body{font-size:12.5px}}
 @media (max-width:420px){.searchbar{gap:6px}.searchbar input{font-size:16px;padding:9px}.count{font-size:.72rem}}
-/* --- COMPACT DESKTOP TABLE START (rollback-safe) --- */
-/* The iframe is wide on desktop and narrow on phones, so this only tightens
-   desktop rows; the density selector still drives --rowh on both. */
-@media (min-width:900px){
-  html,body{font-size:12.5px}
-  .wrap{border-radius:11px}
-  th{height:33px;padding:0 9px;font-size:9.5px;letter-spacing:.04em}
-  td{height:calc(var(--rowh) * .78);padding:0 9px}
-  .info-btn{width:17px;height:17px;font-size:9px;line-height:15px}
-  .ell{max-width:185px}
-  .chipx{font-size:10px;padding:1px 7px}
-  .chipx2{font-size:9.5px;padding:1px 5px}
-  .tierbadge{font-size:9.5px;padding:1px 6px;min-width:20px}
-  .badge{min-width:32px;padding:1px 7px;font-size:9.5px}
-  .bar .t{height:6px}
-  .searchbar{margin-bottom:6px}
-  .searchbar input{padding:6px 10px}
-  .count{font-size:10px}
-}
-/* --- COMPACT DESKTOP TABLE END --- */
 </style></head><body>
 <div class="searchbar" id="searchbar" style="display:none"><input id="search" type="search" autocomplete="off">
 <span class="count" id="count"></span></div>
