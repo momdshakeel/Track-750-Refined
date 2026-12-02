@@ -1,0 +1,47 @@
+# First week of every month at 6:30 PM IST (13:00 UTC), after the daily scan.
+# Manual runs bootstrap the first paper portfolio on any day.
+name: Model portfolio
+
+on:
+  schedule:
+    - cron: "0 13 1-3 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: model-portfolio
+  cancel-in-progress: false
+
+jobs:
+  rebalance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUNBUFFERED: "1"
+      MODEL_PORTFOLIO_CAPITAL: "1000000"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install packages
+        run: pip install yfinance pandas numpy requests
+
+      - name: Rebalance the paper model portfolio
+        run: python model_portfolio.py
+
+      - name: Save the portfolio history to the repository
+        run: |
+          git config user.name "scanner-bot"
+          git config user.email "scanner-bot@users.noreply.github.com"
+          git add data/portfolio/model_portfolio.json
+          if git diff --cached --quiet; then
+            echo "No portfolio changes to commit."
+          else
+            git commit -m "Model portfolio $(date -u +%F)"
+            git push
+          fi
