@@ -1,16 +1,16 @@
-# Every Sunday at 5:00 PM IST (11:30 UTC). Uses the saved daily scan, no Yahoo fetch.
-name: Weekly shortlist
+# First day of every month at 5:00 PM IST (11:30 UTC). Uses the saved daily scan, no Yahoo fetch.
+name: Monthly shortlist
 
 on:
   schedule:
-    - cron: "30 11 * * 0"
+    - cron: "30 11 1 * *"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: weekly-shortlist
+  group: monthly-shortlist
   cancel-in-progress: false
 
 jobs:
@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 15
     env:
       PYTHONUNBUFFERED: "1"
-      WEEKLY_SHORTLIST_SIZE: "20"
+      MONTHLY_SHORTLIST_SIZE: "20"
     steps:
       - uses: actions/checkout@v4
 
@@ -30,17 +30,17 @@ jobs:
       - name: Install packages
         run: pip install yfinance pandas numpy requests
 
-      - name: Build the weekly shortlist
-        run: python weekly_shortlist.py
+      - name: Build the monthly shortlist
+        run: python monthly_shortlist.py
 
       - name: Save the shortlist history to the repository
         run: |
           git config user.name "scanner-bot"
           git config user.email "scanner-bot@users.noreply.github.com"
-          git add data/weekly/weekly_shortlist.json
+          git add data/monthly/monthly_shortlist.json
           if git diff --cached --quiet; then
             echo "No shortlist changes to commit."
           else
-            git commit -m "Weekly shortlist $(date -u +%F)"
+            git commit -m "Monthly shortlist $(date -u +%F)"
             git push
           fi
