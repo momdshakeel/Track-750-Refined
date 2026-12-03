@@ -94,7 +94,7 @@ div[data-baseweb="select"]>div,.stTextInput input,.stNumberInput input,.stTextAr
  color:#fff!important;border:0!important}
 .stDivider{border-color:var(--mp-line)!important}
 .st-key-theme-toggle button{padding:.1rem .5rem!important;min-height:32px!important;font-size:.85rem!important}
-.block-container{width:100%;padding:1.4rem clamp(.8rem,2.2vw,2rem) 3rem!important;max-width:1600px}
+.block-container{width:100%;padding:3.75rem clamp(.8rem,2.2vw,2rem) 3rem!important;max-width:1600px}
 header[data-testid="stHeader"]{background:transparent}
 footer{visibility:hidden}
 [data-testid="stAppDeployButton"],.stAppDeployButton{display:none!important}
@@ -252,7 +252,7 @@ z-index:90;box-shadow:0 8px 24px rgba(0,0,0,.3);cursor:default}
   .st-key-view-row div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]{flex:1 1 calc(50% - .4rem)!important}
   .st-key-view-row div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:first-child,
   .st-key-view-row div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(2){flex-basis:100%!important}
-  .block-container{padding-top:2.8rem!important;padding-bottom:calc(2rem + env(safe-area-inset-bottom))!important;padding-left:.7rem!important;padding-right:.7rem!important}
+  .block-container{padding-top:3.25rem!important;padding-bottom:calc(2rem + env(safe-area-inset-bottom))!important;padding-left:.7rem!important;padding-right:.7rem!important}
   .hero{align-items:flex-start;gap:7px;margin-bottom:8px;padding:10px 10px;border-radius:12px}.title{font-size:clamp(1.28rem,5.2vw,1.6rem)}
   .sub{font-size:.76rem;line-height:1.32}.chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:4px}
   .chip{font-size:.62rem;white-space:normal;overflow-wrap:anywhere;padding:3px 6px;text-align:center}
