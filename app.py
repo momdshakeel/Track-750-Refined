@@ -328,7 +328,7 @@ def reload_latest_data():
 
 with slot_header:
     with st.container(key="top-controls"):
-        head_theme, head_right = st.columns([.62, 1.38], gap="small", vertical_alignment="center")
+        head_theme, head_right = st.columns([1, 7], gap="small", vertical_alignment="center")
         with head_theme:
             with st.container(key="theme-toggle"):
                 _theme_label = lambda value: "☀️" if value == "light" else "🌙"
@@ -363,15 +363,15 @@ if st.session_state.get("screen_tab") is None:
 SIDEBAR_SCREEN_GROUPS = (
     ("Screens · Scans", (
         ("Top Picks", "★"), ("Momentum Leader", "↗"), ("Trend Template", "✓"),
-        ("VCP Setup", "V"), ("Darvas Box", "▣"), ("Entry Candidates", "E"),
-        ("Volume Breakout", "↥"), ("Stage 1 Bases", "1"), ("RS Blue Dot", "●"),
+        ("VCP Setup", ""), ("Darvas Box", "▣"), ("Entry Candidates", ""),
+        ("Volume Breakout", "↥"), ("Stage 1 Bases", ""), ("RS Blue Dot", "●"),
     )),
     ("Screens · Lists & Portfolio", (
-        ("Master List", "M"), ("MF Inflow", "₹"), ("Weekly Shortlist", "W"),
-        ("Monthly Shortlist", "S"), ("Monthly Model Portfolio", "P"),
+        ("Master List", ""), ("MF Inflow", "₹"), ("Weekly Shortlist", ""),
+        ("Monthly Shortlist", ""), ("Monthly Model Portfolio", ""),
     )),
     ("Screens · Research & Help", (
-        ("Quant Momentum", "Q"), ("Breadth & Sectors", "B"), ("All Stocks", "A"),
+        ("Quant Momentum", ""), ("Breadth & Sectors", ""), ("All Stocks", ""),
         ("How to Use This Scanner", "?"),
     )),
 )
@@ -410,30 +410,19 @@ with st.sidebar:
         '<div class="side-brand-sub">Nifty Total Market · Scanner</div></div></div>',
         unsafe_allow_html=True,
     )
-    with st.container(key="side-screen-search"):
-        screen_query = st.text_input("Find a screen", key="screen_filter",
-                                     placeholder="⌕ Find a screen…", label_visibility="collapsed")
     _current_sidebar_screen = (st.session_state.get("screen_tab")
                                or st.session_state.get("_last_screen_tab", "Top Picks"))
-    _screen_query = str(screen_query or "").strip().lower()
     with st.container(key="screen-nav"):
-        _nav_matches = 0
         for _group_title, _entries in SIDEBAR_SCREEN_GROUPS:
-            _visible = [(label, icon) for label, icon in _entries
-                        if not _screen_query or _screen_query in label.lower()]
-            if not _visible:
-                continue
-            _nav_matches += len(_visible)
             st.markdown(f'<div class="side-group-title">{_group_title}</div>',
                         unsafe_allow_html=True)
-            for _label, _icon in _visible:
+            for _label, _icon in _entries:
                 _slug = re.sub(r"[^a-z0-9]+", "_", _label.lower()).strip("_")
-                st.button(f"{_icon}  {_label}", key=f"side_nav_{_slug}",
+                _nav_text = f"{_icon}  {_label}" if _icon else _label
+                st.button(_nav_text, key=f"side_nav_{_slug}",
                           on_click=_pick_sidebar_screen, args=(_label,),
                           use_container_width=True,
                           type="primary" if _label == _current_sidebar_screen else "secondary")
-        if not _nav_matches:
-            st.caption("No screens match that search.")
 
     st.markdown('<div class="side-section-title">Scan filters</div>', unsafe_allow_html=True)
 
