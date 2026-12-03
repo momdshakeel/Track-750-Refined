@@ -67,7 +67,7 @@ slot_tabs = st.container()
 slot_view = st.container()
 with slot_view:
     with st.container(key="view-row"):
-        v_title, v_view, v_filters, v_columns = st.columns([5, 1.7, 1.2, 1.9], gap="small", vertical_alignment="center")
+        v_title, v_view, v_columns = st.columns([5.4, 1.8, 1.9], gap="small", vertical_alignment="center")
 
 
 _view_row_columns = {"used": False}   # only the first table on a screen takes the button in the view row
@@ -327,26 +327,24 @@ def reload_latest_data():
 
 
 with slot_header:
-    head_left, head_theme, head_right = st.columns([3, .62, 1.15], gap="small", vertical_alignment="center")
-    with head_left:
-        ui.brand("MarketPulse 750", "Nifty Total Market · Momentum &amp; relative strength",
-                 "RS, trend, VCP and breakout scans across the Nifty Total Market (Nifty 500 + Microcap 250).")
-    with head_theme:
-        with st.container(key="theme-toggle"):
-            _theme_label = lambda value: "☀️" if value == "light" else "🌙"
-            try:
-                st.segmented_control("Theme", ["light", "dark"], format_func=_theme_label,
-                                     key="appearance_theme", label_visibility="collapsed",
-                                     help="Switch the whole app between light and dark theme")
-            except (TypeError, AttributeError):  # older Streamlit versions
-                st.radio("Theme", ["light", "dark"], format_func=_theme_label,
-                         key="appearance_theme", horizontal=True, label_visibility="collapsed")
-    with head_right:
-        _names = result["Company Name"].fillna("").astype(str)
-        search_labels = sorted(f"{sym} · {name}" if name else str(sym)
-                               for sym, name in zip(result["Symbol"].astype(str), _names))
-        st.selectbox("Search any stock", search_labels, index=None, placeholder="Search any stock…",
-                     key="top_stock_search", label_visibility="collapsed", on_change=_open_stock_search)
+    with st.container(key="top-controls"):
+        head_theme, head_right = st.columns([.62, 1.38], gap="small", vertical_alignment="center")
+        with head_theme:
+            with st.container(key="theme-toggle"):
+                _theme_label = lambda value: "☀️" if value == "light" else "🌙"
+                try:
+                    st.segmented_control("Theme", ["light", "dark"], format_func=_theme_label,
+                                         key="appearance_theme", label_visibility="collapsed",
+                                         help="Switch the whole app between light and dark theme")
+                except (TypeError, AttributeError):  # older Streamlit versions
+                    st.radio("Theme", ["light", "dark"], format_func=_theme_label,
+                             key="appearance_theme", horizontal=True, label_visibility="collapsed")
+        with head_right:
+            _names = result["Company Name"].fillna("").astype(str)
+            search_labels = sorted(f"{sym} · {name}" if name else str(sym)
+                                   for sym, name in zip(result["Symbol"].astype(str), _names))
+            st.selectbox("Search any stock", search_labels, index=None, placeholder="Search any stock…",
+                         key="top_stock_search", label_visibility="collapsed", on_change=_open_stock_search)
 with slot_pills:
     ui.pills([f"<b>As of</b> {as_of:%d %b %Y}", f"<b>Updated</b> {fetched_at:%d %b, %H:%M} IST",
               f"<b>{len(result)}</b> of {n_universe} stocks rated", f"<b>{n_liquid}</b> liquid",
@@ -357,51 +355,125 @@ if mode == "saved" and age_days > 4:
         st.warning(f"⚠️ This data is from {as_of:%d %b %Y} ({age_days} days ago). The daily job may have "
                    f"stopped - open your GitHub repository's **Actions** tab to check.")
 
-# ---------------- Appearance and filters ----------------
+# ---------------- Appearance, grouped sidebar and filters ----------------
 custom_rules = []
+if st.session_state.get("screen_tab") is None:
+    st.session_state["screen_tab"] = st.session_state.get("_last_screen_tab", "Top Picks")
+
+SIDEBAR_SCREEN_GROUPS = (
+    ("Screens · Scans", (
+        ("Top Picks", "★"), ("Momentum Leader", "↗"), ("Trend Template", "✓"),
+        ("VCP Setup", "V"), ("Darvas Box", "▣"), ("Entry Candidates", "E"),
+        ("Volume Breakout", "↥"), ("Stage 1 Bases", "1"), ("RS Blue Dot", "●"),
+    )),
+    ("Screens · Lists & Portfolio", (
+        ("Master List", "M"), ("MF Inflow", "₹"), ("Weekly Shortlist", "W"),
+        ("Monthly Shortlist", "S"), ("Monthly Model Portfolio", "P"),
+    )),
+    ("Screens · Research & Help", (
+        ("Quant Momentum", "Q"), ("Breadth & Sectors", "B"), ("All Stocks", "A"),
+        ("How to Use This Scanner", "?"),
+    )),
+)
+
+
+def _pick_sidebar_screen(label: str) -> None:
+    """Set the same screen key used by the hidden top tab strip."""
+    st.session_state["screen_tab"] = label
 
 
 def reset_filters():
-    """Return every filter widget to its default on the next rerun."""
-    keys = ["filter_liquid_only", "filter_min_cap", "filter_include_unknown",
-            "filter_min_rs", "filter_pref_rs", "filter_rsi_min", "filter_sector",
-            "filter_search", "custom_screen_metrics"]
-    for key in keys:
-        st.session_state.pop(key, None)
+    """Return every filter widget to its default (runs as an on_click callback)."""
+    defaults = {
+        "filter_liquid_only": False,
+        "filter_min_cap": 500,
+        "filter_include_unknown": False,
+        "filter_min_rs": 1,
+        "filter_pref_rs": m.PREFERRED_RS,
+        "filter_rsi_min": 50,
+        "filter_sector": [],
+        "filter_search": "",
+        "custom_screen_metrics": [],
+    }
+    for key, value in defaults.items():
+        st.session_state[key] = value
     for key in list(st.session_state):
         if key.startswith(("custom_operator_", "custom_value_",
                            "custom_lower_", "custom_upper_")):
             st.session_state.pop(key, None)
 
 
-filters_pop = _popover(v_filters, "Filters", icon=":material/tune:")
-with filters_pop:
-    st.markdown("##### Filters")
-    liquid_only = st.toggle("Liquid stocks only", value=False, key="filter_liquid_only",
-                            help=f"Liquid = {LIQ_TEXT}. Applies to the stock lists. Breadth and sector "
-                                 f"figures always use liquid stocks.")
-    cap_ok = bool(result["Market_Cap_Cr"].notna().mean() >= 0.5)
-    min_cap = st.number_input("Market cap above (₹ crore)", min_value=0, value=500, step=100,
-                              key="filter_min_cap",
-                              disabled=not cap_ok,
-                              help="Market cap = shares outstanding × latest close (Yahoo Finance). "
-                                   "Set 0 to switch the filter off. Applies to the stock lists; breadth, "
-                                   "sector figures don't use it.")
-    incl_unknown = st.checkbox("Include unknown market cap", value=False, key="filter_include_unknown",
-                               disabled=not cap_ok,
-                               help="Stocks for which Yahoo has no share count.")
-    if cap_ok:
-        n_cap = int((result["Market_Cap_Cr"] > min_cap).sum())
-        n_unk = int(result["Market_Cap_Cr"].isna().sum())
-        st.caption(f"{n_cap} stocks above ₹{min_cap:,} cr · {n_unk} with unknown market cap")
-    else:
-        st.caption("⚠️ Market cap data is missing from the current data, so this filter is off. "
-                   "It is usually back after the next daily update.")
-    min_rs = st.slider("Minimum RS Rating", 1, 99, 1, key="filter_min_rs")
-    pref_rs = st.slider("RS for 'Top picks'", 50, 99, m.PREFERRED_RS, key="filter_pref_rs")
-    rsi_min = st.slider("RSI above (Top picks)", 0, 80, 50, key="filter_rsi_min")
-    pick_sector = st.multiselect("Sector", sorted(result["Sector"].dropna().unique()), key="filter_sector")
-    q = st.text_input("Search symbol / company", key="filter_search")
+with st.sidebar:
+    st.markdown(
+        '<div class="side-brand"><div class="side-logo">MP</div><div>'
+        '<div class="side-brand-title">MarketPulse 750</div>'
+        '<div class="side-brand-sub">Nifty Total Market · Scanner</div></div></div>',
+        unsafe_allow_html=True,
+    )
+    with st.container(key="side-screen-search"):
+        screen_query = st.text_input("Find a screen", key="screen_filter",
+                                     placeholder="⌕ Find a screen…", label_visibility="collapsed")
+    _current_sidebar_screen = (st.session_state.get("screen_tab")
+                               or st.session_state.get("_last_screen_tab", "Top Picks"))
+    _screen_query = str(screen_query or "").strip().lower()
+    with st.container(key="screen-nav"):
+        _nav_matches = 0
+        for _group_title, _entries in SIDEBAR_SCREEN_GROUPS:
+            _visible = [(label, icon) for label, icon in _entries
+                        if not _screen_query or _screen_query in label.lower()]
+            if not _visible:
+                continue
+            _nav_matches += len(_visible)
+            st.markdown(f'<div class="side-group-title">{_group_title}</div>',
+                        unsafe_allow_html=True)
+            for _label, _icon in _visible:
+                _slug = re.sub(r"[^a-z0-9]+", "_", _label.lower()).strip("_")
+                st.button(f"{_icon}  {_label}", key=f"side_nav_{_slug}",
+                          on_click=_pick_sidebar_screen, args=(_label,),
+                          use_container_width=True,
+                          type="primary" if _label == _current_sidebar_screen else "secondary")
+        if not _nav_matches:
+            st.caption("No screens match that search.")
+
+    st.markdown('<div class="side-section-title">Scan filters</div>', unsafe_allow_html=True)
+
+    with st.container(key="side-filter-universe"):
+        st.markdown('<div class="side-group-title">Universe &amp; liquidity</div>',
+                    unsafe_allow_html=True)
+        liquid_only = st.toggle("Liquid stocks only", value=False, key="filter_liquid_only",
+                                help=f"Liquid = {LIQ_TEXT}. Applies to the stock lists. Breadth and sector "
+                                     f"figures always use liquid stocks.")
+        cap_ok = bool(result["Market_Cap_Cr"].notna().mean() >= 0.5)
+        min_cap = st.number_input("Market cap above (₹ crore)", min_value=0, value=500, step=100,
+                                  key="filter_min_cap",
+                                  disabled=not cap_ok,
+                                  help="Market cap = shares outstanding × latest close (Yahoo Finance). "
+                                       "Set 0 to switch the filter off. Applies to the stock lists; breadth, "
+                                       "sector figures don't use it.")
+        incl_unknown = st.checkbox("Include unknown market cap", value=False, key="filter_include_unknown",
+                                   disabled=not cap_ok,
+                                   help="Stocks for which Yahoo has no share count.")
+        if cap_ok:
+            n_cap = int((result["Market_Cap_Cr"] > min_cap).sum())
+            n_unk = int(result["Market_Cap_Cr"].isna().sum())
+            st.caption(f"{n_cap} stocks above ₹{min_cap:,} cr · {n_unk} with unknown market cap")
+        else:
+            st.caption("⚠️ Market cap data is missing from the current data, so this filter is off. "
+                       "It is usually back after the next daily update.")
+
+    with st.container(key="side-filter-rating"):
+        st.markdown('<div class="side-group-title">Rating &amp; momentum</div>',
+                    unsafe_allow_html=True)
+        min_rs = st.slider("Minimum RS Rating", 1, 99, 1, key="filter_min_rs")
+        pref_rs = st.slider("RS for 'Top picks'", 50, 99, m.PREFERRED_RS, key="filter_pref_rs")
+        rsi_min = st.slider("RSI above (Top picks)", 0, 80, 50, key="filter_rsi_min")
+
+    with st.container(key="side-filter-sector"):
+        st.markdown('<div class="side-group-title">Sector &amp; search</div>',
+                    unsafe_allow_html=True)
+        pick_sector = st.multiselect("Sector", sorted(result["Sector"].dropna().unique()), key="filter_sector")
+        q = st.text_input("Search symbol / company", key="filter_search")
+
     custom_metric_fields = [
         "RS_Rating", "RS_Change", "RS_Excess_3M_%", "RS_Excess_6M_%", "Weighted_Return_%",
         "TT_Score", "RSI14", "Pct_Above_50SMA", "Pct_From_52W_High", "Vol_x_50d",
@@ -415,57 +487,64 @@ with filters_pop:
         and pd.api.types.is_numeric_dtype(result[field].dtype)
         and not pd.api.types.is_bool_dtype(result[field].dtype)
     }
-    with st.expander("🧰 Custom screen builder", expanded=False):
-        picked_metrics = st.multiselect(
-            "Add numeric conditions",
-            list(metric_options),
-            max_selections=3,
-            key="custom_screen_metrics",
-            help="Choose up to three numeric fields. Conditions combine with AND.",
-        )
-        if picked_metrics:
-            st.caption("All selected conditions must match. These rules affect stock-list screens only.")
-        for option in picked_metrics:
-            field = metric_options[option]
-            values = pd.to_numeric(result[field], errors="coerce").dropna()
-            if values.empty:
-                continue
-            low, high = float(values.min()), float(values.max())
-            step = max(0.1, (high - low) / 100)
-            middle = float(values.median())
-            q25, q75 = float(values.quantile(.25)), float(values.quantile(.75))
-            st.markdown(f"**{ui.SPEC[field]['t']}**")
-            operator = st.selectbox(
-                "Condition", ["At least", "At most", "Between"],
-                key=f"custom_operator_{field}",
+
+    with st.container(key="side-filter-builder"):
+        with st.expander("🧰 Custom screen builder", expanded=False):
+            picked_metrics = st.multiselect(
+                "Add numeric conditions",
+                list(metric_options),
+                max_selections=3,
+                key="custom_screen_metrics",
+                help="Choose up to three numeric fields. Conditions combine with AND.",
             )
-            if operator == "Between":
-                lower = st.number_input("From", value=q25, step=step, format="%.2f",
-                                        key=f"custom_lower_{field}")
-                upper = st.number_input("To", value=q75, step=step, format="%.2f",
-                                        key=f"custom_upper_{field}")
-                custom_rules.append((field, operator, lower, upper))
-            else:
-                threshold = st.number_input("Value", value=middle, step=step, format="%.2f",
-                                            key=f"custom_value_{field}")
-                custom_rules.append((field, operator, threshold, None))
-    with st.expander("🎨 Appearance", expanded=False):
-        font = st.selectbox("Font", list(ui.FONTS), index=0, key="appearance_font")
-        density = st.radio("Table density", ["Comfortable", "Compact"], horizontal=True,
-                           key="appearance_density")
-        st.caption("Use the ☀️ / 🌙 switch in the header to change the whole app's "
-                   "theme instantly — including charts and tables.")
-    st.divider()
-    st.caption(f"Prices as of **{as_of.date()}**  \nUpdated {fetched_at:%d %b %Y, %H:%M} IST  \n" +
-               ("Refreshed automatically every weekday evening (~5 pm IST)" if mode == "saved"
-                else f"Live calculation - refreshes every {CACHE_HOURS} hours"))
-    c_reset, c_reload = st.columns(2)
-    with c_reset:
-        if st.button("🧹 Reset filters", use_container_width=True, key="reset_filters"):
-            reset_filters()
-    with c_reload:
-        if st.button("🔄 Reload data", use_container_width=True, key="reload_filters"):
-            reload_latest_data()
+            if picked_metrics:
+                st.caption("All selected conditions must match. These rules affect stock-list screens only.")
+            for option in picked_metrics:
+                field = metric_options[option]
+                values = pd.to_numeric(result[field], errors="coerce").dropna()
+                if values.empty:
+                    continue
+                low, high = float(values.min()), float(values.max())
+                step = max(0.1, (high - low) / 100)
+                middle = float(values.median())
+                q25, q75 = float(values.quantile(.25)), float(values.quantile(.75))
+                st.markdown(f"**{ui.SPEC[field]['t']}**")
+                operator = st.selectbox(
+                    "Condition", ["At least", "At most", "Between"],
+                    key=f"custom_operator_{field}",
+                )
+                if operator == "Between":
+                    lower = st.number_input("From", value=q25, step=step, format="%.2f",
+                                            key=f"custom_lower_{field}")
+                    upper = st.number_input("To", value=q75, step=step, format="%.2f",
+                                            key=f"custom_upper_{field}")
+                    custom_rules.append((field, operator, lower, upper))
+                else:
+                    threshold = st.number_input("Value", value=middle, step=step, format="%.2f",
+                                                key=f"custom_value_{field}")
+                    custom_rules.append((field, operator, threshold, None))
+
+    with st.container(key="side-filter-appearance"):
+        with st.expander("🎨 Appearance", expanded=False):
+            font = st.selectbox("Font", list(ui.FONTS), index=0, key="appearance_font")
+            density = st.radio("Table density", ["Comfortable", "Compact"], horizontal=True,
+                               key="appearance_density")
+            st.caption("Use the ☀️ / 🌙 switch in the header to change the whole app's "
+                       "theme instantly — including charts and tables.")
+
+    with st.container(key="side-filter-data"):
+        st.markdown('<div class="side-group-title">Data status &amp; reset</div>',
+                    unsafe_allow_html=True)
+        st.caption(f"Prices as of **{as_of.date()}**  \nUpdated {fetched_at:%d %b %Y, %H:%M} IST  \n" +
+                   ("Refreshed automatically every weekday evening (~5 pm IST)" if mode == "saved"
+                    else f"Live calculation - refreshes every {CACHE_HOURS} hours"))
+        c_reset, c_reload = st.columns(2)
+        with c_reset:
+            st.button("🧹 Reset filters", use_container_width=True, key="reset_filters",
+                      on_click=reset_filters)
+        with c_reload:
+            if st.button("🔄 Reload data", use_container_width=True, key="reload_filters"):
+                reload_latest_data()
 
 if st.session_state.pop("latest_data_refresh_notice", False):
     if remote_data_error is None and mode == "saved":
@@ -2061,7 +2140,7 @@ def _keep_screen_tab():
 
 with slot_tabs:
     with st.container(key="screen-tabs"):
-        tab_args = dict(key="screen_tab", default="Top Picks", label_visibility="collapsed", on_change=_keep_screen_tab)
+        tab_args = dict(key="screen_tab", label_visibility="collapsed", on_change=_keep_screen_tab)
         try:
             picked_tab = st.segmented_control("Screens", list(SCREEN_TABS), required=True, **tab_args)
         except TypeError:  # older Streamlit: no `required`; the callback above keeps one tab selected
