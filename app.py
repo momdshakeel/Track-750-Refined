@@ -2009,7 +2009,7 @@ SCREEN_TABS = {
     "Monthly Shortlist": "monthly",
     # --- MONTHLY SHORTLIST END ---
     # --- MODEL PORTFOLIO START (rollback-safe screen) ---
-    "Model Portfolio": "portfolio",
+    "Monthly Model Portfolio": "portfolio",
     # --- MODEL PORTFOLIO END ---
     # --- QUANT MOMENTUM PANEL START (rollback-safe screen) ---
     "Quant Momentum": "quant",
@@ -2722,10 +2722,10 @@ elif active_screen == "portfolio":
     try:
         model_state = load_model_portfolio(refresh_token)
     except Exception as error:
-        st.warning(f"Could not load the Model Portfolio ({error}).")
+        st.warning(f"Could not load the Monthly Model Portfolio ({error}).")
         model_state = {}
     if not model_state or not model_state.get("holdings"):
-        st.info("No Model Portfolio yet. Run **Actions → Model portfolio → Run workflow** once. "
+        st.info("No Monthly Model Portfolio yet. Run **Actions → Model portfolio → Run workflow** once. "
                 "It buys the current Monthly Shortlist in equal weight using the latest saved scan. "
                 "After that it rebalances automatically in the first week of each month.")
     else:
@@ -3048,7 +3048,7 @@ else:
         20 names from the same 11-filter Master List, their price at selection and the added / removed changes versus
         the previous month. Gain since selection is recalculated from the latest saved scan. Thirteen monthly lists
         are retained.</p></div>
-        <div class="guide-card"><h4>Model Portfolio</h4><p>A paper portfolio that buys the Monthly Shortlist in equal
+        <div class="guide-card"><h4>Monthly Model Portfolio</h4><p>A paper portfolio that buys the Monthly Shortlist in equal
         weight (20 names, about 5% each) and rebalances in the first week of each month. Prices come from the saved
         scan, whole shares are used, and the leftover cash stays in the portfolio. The tab shows holdings, the
         BUY / SELL trade log and the monthly NAV history. It is a learning record, not a real money account, and no

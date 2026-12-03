@@ -112,7 +112,7 @@ Leave it unset to stay local-first. The old hard-coded `momdshakeel/Track500` UR
   snap, and iOS safe-area bottom padding is respected.
 - **New UX:** a **Reset filters** button next to **Reload data** in the Filters panel.
 - **New-repo ready:** data source is local-first and configurable; history snapshots also load locally.
-- **Monthly Shortlist + Model Portfolio:** a first-of-month top-20 list and a paper equal-weight portfolio that
+- **Monthly Shortlist + Monthly Model Portfolio:** a first-of-month top-20 list and a paper equal-weight portfolio that
   rebalances from it, with holdings, a BUY / SELL trade log and monthly NAV history.
 
 Your original GitHub repository and live app are untouched by these local file edits.

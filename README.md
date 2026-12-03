@@ -17,7 +17,7 @@ for relative strength, momentum, and classic trend / pattern setups. Educational
   selection and added / removed changes; 13 weekly lists are retained.
 - **Monthly Shortlist** tab: first-of-month 5 PM IST snapshots of the same top 20 Master List names, with price
   gain since selection and added / removed changes; 13 monthly lists are retained.
-- **Model Portfolio** tab: a paper 20-stock equal-weight portfolio rebalanced from the Monthly Shortlist in the
+- **Monthly Model Portfolio** tab: a paper 20-stock equal-weight portfolio rebalanced from the Monthly Shortlist in the
   first week of each month, with holdings, a BUY / SELL trade log and monthly NAV history.
 - **Quant Momentum** tab: optional on-demand book-faithful screen (12-1 return, top momentum decile,
   FIP smoothness, maximum 50 holdings) using Yahoo adjusted closes held only in the browser session.
@@ -98,7 +98,7 @@ requirements.txt               Python packages for the app
 .github/workflows/weekly_shortlist.yml   the Sunday schedule (GitHub Actions)
 .github/workflows/monthly_shortlist.yml  the first-of-month schedule (GitHub Actions)
 .github/workflows/model_portfolio.yml    the paper portfolio schedule (GitHub Actions)
-data/portfolio/                paper portfolio state and trade log used by the Model Portfolio tab
+data/portfolio/                paper portfolio state and trade log used by the Monthly Model Portfolio tab
 .streamlit/config.toml         optional theme colour
 data/                          created by the daily job - do not edit by hand
 data/history/                  dated scan snapshots used by VCP / Breakouts history
