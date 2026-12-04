@@ -50,6 +50,26 @@ LIQ_TEXT = f"avg {m.LIQUIDITY_DAYS}-day traded value ≥ ₹{m.MIN_TRADED_VALUE_
 
 st.set_page_config(page_title="MarketPulse 750", page_icon="📈", layout="wide")
 
+# --- View routing state ---
+if "mp_view" not in st.session_state:
+    st.session_state["mp_view"] = "overview"
+
+# --- View meta for routing ---
+VIEW_META = {
+    "overview": {
+        "title": "All Scans overview",
+        "desc": "Six headline cards · breadth below",
+        "group": "scans",
+        "table_key": None,
+    },
+}
+
+# --- show_view function ---
+def show_view(key: str):
+    """Set the selected view and rerun. Only the selected view's table is shown."""
+    st.session_state["mp_view"] = key
+    st.rerun()
+
 # Inject a stylesheet early so loading messages are themed too. The user-selected
 # font and density are restored from session state and controls appear in Settings.
 font = st.session_state.get("appearance_font", list(ui.FONTS)[0])
@@ -340,6 +360,29 @@ with slot_header:
                     st.radio("Theme", ["light", "dark"], format_func=_theme_label,
                              key="appearance_theme", horizontal=True, label_visibility="collapsed")
         with head_right:
+            # --- Section navigation ---
+            _current_section = st.session_state.get("mp_section", "scans")
+            section = st.segmented_control("Section", ["scans", "lists", "settings"],
+                                           label_visibility="collapsed",
+                                           format_func=lambda s: {"scans": "All Scans", "lists": "List & Portfolio", "settings": "Settings"}[s],
+                                           key="mp_section")
+            # --- View selection ---
+            _view_map = {
+                "scans": ["overview", "scan-top-picks", "scan-momentum", "scan-trend", "scan-vcp",
+                          "scan-darvas", "scan-entry", "scan-volume", "scan-stage1", "scan-bluedot"],
+                "lists": ["overview", "list-top20", "list-master", "portfolio", "list-weekly", "list-monthly", "list-mf"],
+                "settings": ["overview", "settings-universe", "settings-rating", "settings-sector", "settings-data", "settings-appearance"],
+            }
+            # Determine default view based on section
+            default_view = st.session_state.get("mp_view", "overview")
+            if default_view not in _view_map[section]:
+                default_view = _view_map[section][0]
+            view = st.selectbox("View", _view_map[section], index=_view_map[section].index(default_view),
+                                key="mp_view_select", label_visibility="collapsed")
+            # Sync session state: if section or view changed, show that view
+            if section != _current_section or st.session_state.get("mp_view") != view:
+                show_view(view)
+            # --- Search ---
             _names = result["Company Name"].fillna("").astype(str)
             search_labels = sorted(f"{sym} · {name}" if name else str(sym)
                                    for sym, name in zip(result["Symbol"].astype(str), _names))
@@ -1213,6 +1256,80 @@ def show(frame, name, text, keys=None, sort=("RS_Rating", -1), titles=None, scan
         st.download_button("⬇️ Download CSV", frame.to_csv(index=False).encode("utf-8"),
                            file_name=f"totalmarket_{name}_{scan_date or as_of.date()}.csv", mime="text/csv",
                            key=f"dl_{name}")
+    
+
+# --- Render only a selected view's table, hiding the home dashboard ---
+def _render_view_only(key: str):
+    """Render the table for the given view key; hide KPIs, breadth, sectors."""
+    # Map view key to its data and column config
+    # All scan views use the full result data; lists/portfolio use their own pre-built frames
+    from ui import COLS_DEFAULT, table as ui_table
+
+    # Build a minimal frame with the columns each view typically shows
+    view_map = {
+        "overview": {"frame": None, "title": "All Scans overview", "desc": "Six headline cards · breadth below"},
+        "scan-top-picks": {"title": "Top Picks", "desc": "RS ≥ 80 · trend · RS line"},
+        "scan-momentum": {"title": "Momentum Leader", "desc": "Market gate · RS · near pivot"},
+        "scan-trend": {"title": "Trend Template", "desc": "All 8 Minervini rules pass"},
+        "scan-vcp": {"title": "VCP Setup", "desc": "Tight base · near pivot"},
+        "scan-darvas": {"title": "Darvas Box", "desc": "Box breakout · defined risk"},
+        "scan-entry": {"title": "Entry Candidates", "desc": "Ranked shortlist · RS + trend"},
+        "scan-volume": {"title": "Volume Breakout", "desc": "Last 3 days · above average"},
+        "scan-stage1": {"title": "Stage 1 Bases", "desc": "Early setups · flat 30-week average"},
+        "scan-bluedot": {"title": "RS Blue Dot", "desc": "RS line at a new high"},
+        "list-top20": {"title": "Top 20", "desc": "Weekly & monthly shortlist · 20 names"},
+        "list-master": {"title": "Master List", "desc": "11 confluence tags · ranked"},
+        "portfolio": {"title": "Monthly Model Portfolio", "desc": "20 equal-weight holdings · ₹10L"},
+        "list-weekly": {"title": "Weekly Shortlist", "desc": "This week's filtered names"},
+        "list-monthly": {"title": "Monthly Shortlist", "desc": "Monthly rotation candidates"},
+        "list-mf": {"title": "MF Inflow", "desc": "Sector flows · mutual fund activity"},
+        "settings-universe": {"title": "Universe & liquidity", "desc": "The pond you fish in"},
+        "settings-rating": {"title": "Rating & momentum", "desc": "Relative strength, trend and momentum window"},
+        "settings-sector": {"title": "Sector & search", "desc": "Narrow by group, then jump to a stock"},
+        "settings-data": {"title": "Data status & reset", "desc": "Know how fresh the numbers are"},
+        "settings-appearance": {"title": "Custom screens & Appearance", "desc": "Your saved ideas, theme, density and type"},
+    }
+
+    v = view_map.get(key)
+    if not v:
+        # Unknown key: fall back to overview
+        show_view("overview")
+        return
+
+    # If this view has pre-computed data in session state, use it; otherwise show overview
+    frame = st.session_state.get(f"_frame_{key}")
+    if frame is None or frame.empty:
+        show_view("overview")
+        return
+
+    # Render the table only
+    st.title(v["title"])
+    st.markdown(f'<div class="viewhead"><b>{v["title"]}</b><span class="vd">{v["desc"]}</span></div>',
+                unsafe_allow_html=True)
+
+    # Default columns for this view type
+    defaults = COLS_DEFAULT
+    if key.startswith("scan-"):
+        defaults = ["Symbol", "Trend_State", "Company Name", "Sector", "RS_Rating"]
+    elif key.startswith("list-"):
+        defaults = ["Symbol", "Trend_State", "Company Name", "Sector", "RS_Rating"]
+    elif key.startswith("portfolio"):
+        defaults = ["Symbol", "Company Name", "Sector", "Units", "Avg_Price", "Close"]
+    elif key.startswith("settings-"):
+        # settings tables use their own column defaults from ui.COLS_SECTOR_STRENGTH etc.
+        defaults = ["Rank", "Group", "Sector_Score", "Stocks"]
+
+    visible = choose_table_columns(frame, defaults, key)
+    if visible:
+        ui_table(frame, visible, ("RS_Rating", -1), font, density,
+                 search_keys=["Symbol", "Company Name"],
+                 market_context=market_context)
+    else:
+        st.info("Select at least one column to display this table.")
+
+    # Back to overview button
+    if st.button("← Back to overview", type="secondary", use_container_width=True):
+        show_view("overview")
 
 
 def select_setup_scan(screen_key):
@@ -2139,6 +2256,13 @@ if selected_screen not in SCREEN_TABS:  # e.g. a session that still remembers th
     selected_screen = "Top Picks"
 st.session_state["_last_screen_tab"] = selected_screen
 active_screen = SCREEN_TABS[selected_screen]
+
+# --- View routing: if mp_view is set, show only that view's table ---
+if st.session_state["mp_view"] != "overview":
+    # Hide the home dashboard and render only the selected view
+    _render_view_only(st.session_state["mp_view"])
+    st.stop()
+
 if active_screen != "chart":
     # Chart candles and derived bases are discarded when the user leaves this view.
     st.session_state.pop("chart_explorer_data", None)
