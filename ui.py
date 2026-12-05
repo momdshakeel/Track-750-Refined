@@ -355,6 +355,89 @@ section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p{
  .st-key-top-controls [data-testid="stHorizontalBlock"]{max-width:100%;margin-left:0}
 }
 /* --- GROUPED WORKSPACE SIDEBAR END --- */
+/* --- TOP NAV / ALL SCANS GUI START (presentation only) --- */
+.st-key-top-controls{padding:1px 0 3px}
+.mp-topbrand{display:flex;align-items:center;gap:10px;min-width:0}
+.mp-toplogo{width:38px;height:38px;flex:none;border-radius:12px;display:grid;place-items:center;color:#fff;
+ background:linear-gradient(135deg,var(--mp-accent),var(--mp-accent2));box-shadow:0 6px 16px var(--mp-shadow)}
+.mp-topname{display:flex;flex-direction:column;line-height:1.06;min-width:0}
+.mp-topname b{font-size:1.04rem;font-weight:800;letter-spacing:-.025em;color:var(--mp-text);white-space:nowrap}
+.mp-topname .mp-pulse{color:var(--mp-accent)}
+.mp-topname .num{font-size:.72rem;font-weight:800;color:var(--mp-accent);letter-spacing:.08em}
+.mp-topname small{font-size:.62rem;font-weight:650;color:var(--mp-muted);margin-top:3px;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-key-mp-topnav [data-testid="stHorizontalBlock"]{gap:4px!important}
+.st-key-mp-topnav [data-testid="stPopover"]{min-width:0}
+.st-key-mp-topnav [data-testid="stPopoverButton"]{
+ justify-content:center!important;background:transparent!important;border:1px solid transparent!important;
+ border-radius:10px!important;color:var(--mp-muted)!important;font-weight:750!important;
+ min-height:38px;padding:.15rem .35rem!important;box-shadow:none!important;width:100%;white-space:nowrap}
+.st-key-mp-topnav [data-testid="stPopoverButton"]:hover{
+ color:var(--mp-accent)!important;background:var(--mp-surface2)!important;border-color:var(--mp-line)!important}
+.st-key-mp-topnav [data-testid="stPopoverButton"] p{font-size:.8rem!important;font-weight:750!important}
+[data-testid="stPopoverBody"]:has(.mp-menu-head){
+ padding:6px!important;border:1px solid var(--mp-line)!important;border-radius:13px!important;
+ background:var(--mp-surface)!important;box-shadow:0 18px 44px var(--mp-shadow)!important;
+ min-width:250px!important;max-height:min(72vh,620px)!important;overflow:auto!important}
+[data-testid="stPopoverBody"]:has(.mp-menu-head) .stButton>button{
+ justify-content:flex-start!important;text-align:left!important;border:0!important;background:transparent!important;
+ box-shadow:none!important;padding:.32rem .5rem!important;min-height:32px!important;border-radius:8px!important;
+ width:100%!important}
+[data-testid="stPopoverBody"]:has(.mp-menu-head) .stButton>button p{
+ font-size:.8rem!important;font-weight:650!important;text-align:left!important}
+[data-testid="stPopoverBody"]:has(.mp-menu-head) .stButton>button:hover{
+ background:var(--mp-surface2)!important;color:var(--mp-accent)!important}
+[data-testid="stPopoverBody"]:has(.mp-menu-head) .stButton>button[kind="primary"]{
+ background:var(--mp-glow)!important;color:var(--mp-accent)!important}
+.mp-menu-head{font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:var(--mp-muted);
+ font-weight:800;padding:7px 7px 3px}
+.st-key-mp-scan-grid [data-testid="stHorizontalBlock"]{gap:8px!important}
+.st-key-mp-scan-grid .stButton>button{
+ justify-content:flex-start!important;text-align:left!important;min-height:54px;border-radius:13px!important;
+ border:1px solid var(--mp-line)!important;background:linear-gradient(155deg,var(--mp-surface),var(--mp-surface2))!important;
+ box-shadow:0 4px 12px var(--mp-shadow)!important;padding:.4rem .7rem!important;transition:transform .15s,border-color .15s}
+.st-key-mp-scan-grid .stButton>button p{font-size:.82rem!important;font-weight:700!important;text-align:left!important}
+.st-key-mp-scan-grid .stButton>button:hover{
+ border-color:var(--mp-accent)!important;color:var(--mp-accent)!important;transform:translateY(-1px)}
+.mp-scan-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+ font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--mp-muted);font-weight:800;
+ margin:4px 2px 7px}
+.mp-scan-head span{font-size:.66rem;letter-spacing:0;text-transform:none;font-weight:600;opacity:.8}
+.st-key-mp-back{padding:2px 0 0}
+.st-key-mp-back button{background:transparent!important;border:1px solid var(--mp-line)!important;
+ border-radius:9px!important;min-height:31px!important;padding:.1rem .55rem!important}
+.st-key-mp-back button p{font-size:.77rem!important;font-weight:650!important}
+.st-key-mp-back button:hover{border-color:var(--mp-accent)!important;color:var(--mp-accent)!important}
+.mp-set-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin:4px 0 12px}
+.mp-set-card{border:1px solid var(--mp-line);border-radius:15px;padding:14px 16px;
+ background:linear-gradient(155deg,var(--mp-surface),var(--mp-surface2));box-shadow:0 5px 16px var(--mp-shadow)}
+.mp-set-title{font-size:1rem;font-weight:800;letter-spacing:-.01em;color:var(--mp-text)}
+.mp-set-sub{font-size:.78rem;line-height:1.45;color:var(--mp-muted);margin:3px 0 10px}
+.mp-set-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+ padding:8px 0;border-top:1px solid var(--mp-line);font-size:.82rem}
+.mp-set-row span{color:var(--mp-muted);font-weight:600}
+.mp-set-row b{color:var(--mp-text);font-weight:750;text-align:right;overflow-wrap:anywhere}
+@media (max-width:1200px){
+ .st-key-mp-topnav [data-testid="stPopoverButton"]{padding:.1rem .2rem!important}
+ .st-key-mp-topnav [data-testid="stPopoverButton"] p{font-size:.74rem!important}
+ .st-key-mp-topnav [data-testid="stPopoverButton"] [data-testid="stIconMaterial"]{display:none!important}
+}
+@media (max-width:640px){
+ .mp-topbrand{padding:0}
+ .mp-topname b{font-size:.97rem}
+ .mp-topname small{display:none}
+ .st-key-mp-topnav [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;gap:2px!important}
+ .st-key-mp-topnav [data-testid="stHorizontalBlock"]>div[data-testid="stColumn"]{
+  flex:1 1 0!important;width:auto!important;min-width:0!important}
+ .st-key-mp-topnav [data-testid="stPopoverButton"]{min-height:34px;padding:.1rem .15rem!important}
+ .st-key-mp-topnav [data-testid="stPopoverButton"] p{font-size:.71rem!important}
+ .st-key-mp-scan-grid [data-testid="stHorizontalBlock"]{flex-wrap:wrap!important}
+ .st-key-mp-scan-grid [data-testid="stHorizontalBlock"]>div[data-testid="stColumn"]{
+  flex:1 1 calc(50% - .5rem)!important;width:auto!important;min-width:0!important}
+ .st-key-mp-scan-grid .stButton>button{min-height:48px;padding:.35rem .5rem!important}
+ .st-key-mp-scan-grid .stButton>button p{font-size:.75rem!important}
+}
+/* --- TOP NAV / ALL SCANS GUI END --- */
 </style>
 """
 

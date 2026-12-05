@@ -50,6 +50,71 @@ LIQ_TEXT = f"avg {m.LIQUIDITY_DAYS}-day traded value ≥ ₹{m.MIN_TRADED_VALUE_
 
 st.set_page_config(page_title="MarketPulse 750", page_icon="📈", layout="wide")
 
+# --- View routing state (GUI-only navigation) ---
+if "mp_view" not in st.session_state:
+    st.session_state["mp_view"] = "overview"
+_MP_VIEW = st.session_state.get("mp_view", "overview")
+_MP_DRILL = _MP_VIEW != "overview"
+
+
+def show_view(key: str):
+    """Set the selected view. Navigation is presentation only; data is unchanged."""
+    st.session_state["mp_view"] = key
+    # Remount the top menus so an open dropdown closes as soon as it is used.
+    st.session_state["mp_nav_epoch"] = int(st.session_state.get("mp_nav_epoch", 0)) + 1
+    st.rerun()
+
+
+# Top-bar menus. Each entry is (label, glyph, view key). View keys reuse the
+# existing screens and tables; nothing here changes filters or calculations.
+MP_SCAN_VIEWS = (
+    ("All Scans overview", "▦", "overview"),
+    ("Top Picks", "★", "scan-top-picks"),
+    ("Momentum Leader", "↗", "scan-momentum"),
+    ("Trend Template", "✓", "scan-trend"),
+    ("VCP Setup", "◧", "scan-vcp"),
+    ("Darvas Box", "▣", "scan-darvas"),
+    ("Entry Candidates", "✦", "scan-entry"),
+    ("Volume Breakout", "↥", "scan-volume"),
+    ("Stage 1 Bases", "🌱", "scan-stage1"),
+    ("RS Blue Dot", "●", "scan-bluedot"),
+)
+MP_RANKED_VIEWS = (
+    ("Top 20", "◎", "list-top20"),
+)
+MP_LIST_VIEWS = (
+    ("Master List", "▣", "list-master"),
+    ("Monthly Model Portfolio", "◫", "portfolio"),
+    ("Weekly Shortlist", "✓", "list-weekly"),
+    ("Monthly Shortlist", "★", "list-monthly"),
+    ("MF Inflow", "₹", "list-mf"),
+)
+MP_SETTINGS_VIEWS = (
+    ("Universe & liquidity", "◎", "settings-universe"),
+    ("Rating & momentum", "↗", "settings-rating"),
+    ("Sector & search", "⌕", "settings-sector"),
+    ("Data status & reset", "↻", "settings-data"),
+    ("Custom screens & Appearance", "✦", "settings-appearance"),
+)
+# Drill-down view key -> existing screen label. The screen branches then render
+# their own table exactly as before, so table data and behaviour stay untouched.
+MP_VIEW_SCREENS = {
+    "scan-top-picks": "Top Picks",
+    "scan-momentum": "Momentum Leader",
+    "scan-trend": "Trend Template",
+    "scan-vcp": "VCP Setup",
+    "scan-darvas": "Darvas Box",
+    "scan-entry": "Entry Candidates",
+    "scan-volume": "Volume Breakout",
+    "scan-stage1": "Stage 1 Bases",
+    "scan-bluedot": "RS Blue Dot",
+    "list-master": "Master List",
+    "portfolio": "Monthly Model Portfolio",
+    "list-weekly": "Weekly Shortlist",
+    "list-monthly": "Monthly Shortlist",
+    "list-mf": "MF Inflow",
+}
+
 # Inject a stylesheet early so loading messages are themed too. The user-selected
 # font and density are restored from session state and controls appear in Settings.
 font = st.session_state.get("appearance_font", list(ui.FONTS)[0])
@@ -63,9 +128,14 @@ slot_notice = st.container()
 slot_header = st.container()
 slot_pills = st.container()
 slot_stats = st.container()
+slot_scans = st.container()
 slot_tabs = st.container()
 slot_view = st.container()
 with slot_view:
+    if _MP_DRILL:
+        with st.container(key="mp-back"):
+            st.button("← All Scans", key="mp_back_button", on_click=show_view,
+                      args=("overview",), use_container_width=False)
     with st.container(key="view-row"):
         v_title, v_view, v_columns = st.columns([5.4, 1.8, 1.9], gap="small", vertical_alignment="center")
 
@@ -328,27 +398,76 @@ def reload_latest_data():
 
 with slot_header:
     with st.container(key="top-controls"):
-        head_theme, head_right = st.columns([1, 7], gap="small", vertical_alignment="center")
-        with head_theme:
-            with st.container(key="theme-toggle"):
-                _theme_label = lambda value: "☀️" if value == "light" else "🌙"
-                try:
-                    st.segmented_control("Theme", ["light", "dark"], format_func=_theme_label,
-                                         key="appearance_theme", label_visibility="collapsed",
-                                         help="Switch the whole app between light and dark theme")
-                except (TypeError, AttributeError):  # older Streamlit versions
-                    st.radio("Theme", ["light", "dark"], format_func=_theme_label,
-                             key="appearance_theme", horizontal=True, label_visibility="collapsed")
-        with head_right:
-            _names = result["Company Name"].fillna("").astype(str)
-            search_labels = sorted(f"{sym} · {name}" if name else str(sym)
-                                   for sym, name in zip(result["Symbol"].astype(str), _names))
-            st.selectbox("Search any stock", search_labels, index=None, placeholder="Search any stock…",
-                         key="top_stock_search", label_visibility="collapsed", on_change=_open_stock_search)
+        brand_col, nav_col, actions_col = st.columns(
+            [2.3, 4.9, 3.0], gap="small", vertical_alignment="center")
+        with brand_col:
+            st.markdown(
+                '<div class="mp-topbrand">'
+                '<span class="mp-toplogo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" '
+                'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20">'
+                '<path d="M2 13h4l3-7 4 13 3-6h6"/></svg></span>'
+                '<span class="mp-topname"><b>Market<span class="mp-pulse">Pulse</span> '
+                '<span class="num">750</span></b><small>Nifty Total Market · Scanner</small></span></div>',
+                unsafe_allow_html=True,
+            )
+        with nav_col:
+            with st.container(key="mp-topnav"):
+                _nav_epoch = st.session_state.get("mp_nav_epoch", 0)
+                nav1, nav2, nav3 = st.columns(3, gap="small")
+                with nav1:
+                    with st.popover("All Scans", use_container_width=True,
+                                    key=f"mp_pop_scans_{_nav_epoch}"):
+                        st.markdown('<div class="mp-menu-head">All scans</div>', unsafe_allow_html=True)
+                        for _label, _glyph, _key in MP_SCAN_VIEWS:
+                            st.button(f"{_glyph}  {_label}", key=f"mpnav_{_key}",
+                                      on_click=show_view, args=(_key,), use_container_width=True,
+                                      type="primary" if _MP_VIEW == _key else "secondary")
+                        st.markdown('<div class="mp-menu-head">Ranked list</div>', unsafe_allow_html=True)
+                        for _label, _glyph, _key in MP_RANKED_VIEWS:
+                            st.button(f"{_glyph}  {_label}", key=f"mpnav_{_key}",
+                                      on_click=show_view, args=(_key,), use_container_width=True,
+                                      type="primary" if _MP_VIEW == _key else "secondary")
+                with nav2:
+                    with st.popover("List & Portfolio", use_container_width=True,
+                                    key=f"mp_pop_lists_{_nav_epoch}"):
+                        st.markdown('<div class="mp-menu-head">List &amp; Portfolio</div>',
+                                    unsafe_allow_html=True)
+                        for _label, _glyph, _key in MP_LIST_VIEWS:
+                            st.button(f"{_glyph}  {_label}", key=f"mpnav_{_key}",
+                                      on_click=show_view, args=(_key,), use_container_width=True,
+                                      type="primary" if _MP_VIEW == _key else "secondary")
+                with nav3:
+                    with st.popover("Settings", use_container_width=True,
+                                    key=f"mp_pop_settings_{_nav_epoch}"):
+                        st.markdown('<div class="mp-menu-head">Filters, data &amp; appearance</div>',
+                                    unsafe_allow_html=True)
+                        for _label, _glyph, _key in MP_SETTINGS_VIEWS:
+                            st.button(f"{_glyph}  {_label}", key=f"mpnav_{_key}",
+                                      on_click=show_view, args=(_key,), use_container_width=True,
+                                      type="primary" if _MP_VIEW == _key else "secondary")
+        with actions_col:
+            search_col, theme_col = st.columns([2.3, 1.0], gap="small", vertical_alignment="center")
+            with search_col:
+                _names = result["Company Name"].fillna("").astype(str)
+                search_labels = sorted(f"{sym} · {name}" if name else str(sym)
+                                       for sym, name in zip(result["Symbol"].astype(str), _names))
+                st.selectbox("Search any stock", search_labels, index=None, placeholder="Search any stock…",
+                             key="top_stock_search", label_visibility="collapsed", on_change=_open_stock_search)
+            with theme_col:
+                with st.container(key="theme-toggle"):
+                    _theme_label = lambda value: "☀️" if value == "light" else "🌙"
+                    try:
+                        st.segmented_control("Theme", ["light", "dark"], format_func=_theme_label,
+                                             key="appearance_theme", label_visibility="collapsed",
+                                             help="Switch the whole app between light and dark theme")
+                    except (TypeError, AttributeError):  # older Streamlit versions
+                        st.radio("Theme", ["light", "dark"], format_func=_theme_label,
+                                 key="appearance_theme", horizontal=True, label_visibility="collapsed")
 with slot_pills:
-    ui.pills([f"<b>As of</b> {as_of:%d %b %Y}", f"<b>Updated</b> {fetched_at:%d %b, %H:%M} IST",
-              f"<b>{len(result)}</b> of {n_universe} stocks rated", f"<b>{n_liquid}</b> liquid",
-              f"<b>Market breadth</b> {market_context['market_state']}"])
+    if not _MP_DRILL:
+        ui.pills([f"<b>As of</b> {as_of:%d %b %Y}", f"<b>Updated</b> {fetched_at:%d %b, %H:%M} IST",
+                  f"<b>{len(result)}</b> of {n_universe} stocks rated", f"<b>{n_liquid}</b> liquid",
+                  f"<b>Market breadth</b> {market_context['market_state']}"])
 age_days = (datetime.now(IST).date() - as_of.date()).days
 if mode == "saved" and age_days > 4:
     with slot_notice:
@@ -380,6 +499,7 @@ SIDEBAR_SCREEN_GROUPS = (
 def _pick_sidebar_screen(label: str) -> None:
     """Set the same screen key used by the hidden top tab strip."""
     st.session_state["screen_tab"] = label
+    st.session_state["mp_view"] = "overview"
 
 
 def reset_filters():
@@ -1050,16 +1170,39 @@ master_sources = [
 master_list = _build_confluence_frame(df, master_sources)
 # --- MASTER LIST END ---
 
-# ---------------- KPI cards ----------------
+# ---------------- KPI cards + All Scans cards (overview only) ----------------
 with slot_stats:
-    ui.kpis([
-        ("Top Picks", len(top), f"RS ≥ {pref_rs} · trend · RS line", ""),
-        ("Trend Template", len(tt), "8 rules pass", ""),
-        ("VCP Setups", len(vcp), "tight · near pivot", ""),
-        ("Volume Breakouts", len(brk), f"last {m.BREAKOUT_RECENT_DAYS} days", ""),
-        ("Stage 1 Bases", len(s1), "early setups", ""),
-        ("RS Blue Dot", len(blue), "RS line leads", ""),
-    ])
+    if not _MP_DRILL:
+        ui.kpis([
+            ("Top Picks", len(top), f"RS ≥ {pref_rs} · trend · RS line", ""),
+            ("Trend Template", len(tt), "8 rules pass", ""),
+            ("VCP Setups", len(vcp), "tight · near pivot", ""),
+            ("Volume Breakouts", len(brk), f"last {m.BREAKOUT_RECENT_DAYS} days", ""),
+            ("Stage 1 Bases", len(s1), "early setups", ""),
+            ("RS Blue Dot", len(blue), "RS line leads", ""),
+        ])
+with slot_scans:
+    if not _MP_DRILL:
+        _scan_cards = (
+            ("Top Picks", "★", "scan-top-picks", len(top)),
+            ("Momentum Leader", "↗", "scan-momentum", len(momentum_candidates)),
+            ("Trend Template", "✓", "scan-trend", len(tt)),
+            ("VCP Setup", "◧", "scan-vcp", len(vcp)),
+            ("Darvas Box", "▣", "scan-darvas", len(darvas_master)),
+            ("Entry Candidates", "✦", "scan-entry", len(entry_candidates)),
+            ("Volume Breakout", "↥", "scan-volume", len(brk)),
+            ("Stage 1 Bases", "🌱", "scan-stage1", len(s1)),
+            ("RS Blue Dot", "●", "scan-bluedot", len(blue)),
+        )
+        st.markdown('<div class="mp-scan-head">All scans <span>Open any scan to see only its table</span></div>',
+                    unsafe_allow_html=True)
+        with st.container(key="mp-scan-grid"):
+            for _start in range(0, len(_scan_cards), 3):
+                _cols = st.columns(3, gap="small")
+                for _col, (_label, _glyph, _view, _count) in zip(_cols, _scan_cards[_start:_start + 3]):
+                    with _col:
+                        st.button(f"{_glyph}   {_label}   ·   {_count}", key=f"mpcard_{_view}",
+                                  on_click=show_view, args=(_view,), use_container_width=True)
 
 
 def _reset_columns(state_key, defaults):
@@ -1213,6 +1356,80 @@ def show(frame, name, text, keys=None, sort=("RS_Rating", -1), titles=None, scan
         st.download_button("⬇️ Download CSV", frame.to_csv(index=False).encode("utf-8"),
                            file_name=f"totalmarket_{name}_{scan_date or as_of.date()}.csv", mime="text/csv",
                            key=f"dl_{name}")
+    
+
+# --- Render only a selected view's table, hiding the home dashboard ---
+def _render_view_only(key: str):
+    """Render the table for the given view key; hide KPIs, breadth, sectors."""
+    # Map view key to its data and column config
+    # All scan views use the full result data; lists/portfolio use their own pre-built frames
+    from ui import COLS_DEFAULT, table as ui_table
+
+    # Build a minimal frame with the columns each view typically shows
+    view_map = {
+        "overview": {"frame": None, "title": "All Scans overview", "desc": "Six headline cards · breadth below"},
+        "scan-top-picks": {"title": "Top Picks", "desc": "RS ≥ 80 · trend · RS line"},
+        "scan-momentum": {"title": "Momentum Leader", "desc": "Market gate · RS · near pivot"},
+        "scan-trend": {"title": "Trend Template", "desc": "All 8 Minervini rules pass"},
+        "scan-vcp": {"title": "VCP Setup", "desc": "Tight base · near pivot"},
+        "scan-darvas": {"title": "Darvas Box", "desc": "Box breakout · defined risk"},
+        "scan-entry": {"title": "Entry Candidates", "desc": "Ranked shortlist · RS + trend"},
+        "scan-volume": {"title": "Volume Breakout", "desc": "Last 3 days · above average"},
+        "scan-stage1": {"title": "Stage 1 Bases", "desc": "Early setups · flat 30-week average"},
+        "scan-bluedot": {"title": "RS Blue Dot", "desc": "RS line at a new high"},
+        "list-top20": {"title": "Top 20", "desc": "Weekly & monthly shortlist · 20 names"},
+        "list-master": {"title": "Master List", "desc": "11 confluence tags · ranked"},
+        "portfolio": {"title": "Monthly Model Portfolio", "desc": "20 equal-weight holdings · ₹10L"},
+        "list-weekly": {"title": "Weekly Shortlist", "desc": "This week's filtered names"},
+        "list-monthly": {"title": "Monthly Shortlist", "desc": "Monthly rotation candidates"},
+        "list-mf": {"title": "MF Inflow", "desc": "Sector flows · mutual fund activity"},
+        "settings-universe": {"title": "Universe & liquidity", "desc": "The pond you fish in"},
+        "settings-rating": {"title": "Rating & momentum", "desc": "Relative strength, trend and momentum window"},
+        "settings-sector": {"title": "Sector & search", "desc": "Narrow by group, then jump to a stock"},
+        "settings-data": {"title": "Data status & reset", "desc": "Know how fresh the numbers are"},
+        "settings-appearance": {"title": "Custom screens & Appearance", "desc": "Your saved ideas, theme, density and type"},
+    }
+
+    v = view_map.get(key)
+    if not v:
+        # Unknown key: fall back to overview
+        show_view("overview")
+        return
+
+    # If this view has pre-computed data in session state, use it; otherwise show overview
+    frame = st.session_state.get(f"_frame_{key}")
+    if frame is None or frame.empty:
+        show_view("overview")
+        return
+
+    # Render the table only
+    st.title(v["title"])
+    st.markdown(f'<div class="viewhead"><b>{v["title"]}</b><span class="vd">{v["desc"]}</span></div>',
+                unsafe_allow_html=True)
+
+    # Default columns for this view type
+    defaults = COLS_DEFAULT
+    if key.startswith("scan-"):
+        defaults = ["Symbol", "Trend_State", "Company Name", "Sector", "RS_Rating"]
+    elif key.startswith("list-"):
+        defaults = ["Symbol", "Trend_State", "Company Name", "Sector", "RS_Rating"]
+    elif key.startswith("portfolio"):
+        defaults = ["Symbol", "Company Name", "Sector", "Units", "Avg_Price", "Close"]
+    elif key.startswith("settings-"):
+        # settings tables use their own column defaults from ui.COLS_SECTOR_STRENGTH etc.
+        defaults = ["Rank", "Group", "Sector_Score", "Stocks"]
+
+    visible = choose_table_columns(frame, defaults, key)
+    if visible:
+        ui_table(frame, visible, ("RS_Rating", -1), font, density,
+                 search_keys=["Symbol", "Company Name"],
+                 market_context=market_context)
+    else:
+        st.info("Select at least one column to display this table.")
+
+    # Back to overview button
+    if st.button("← Back to overview", type="secondary", use_container_width=True):
+        show_view("overview")
 
 
 def select_setup_scan(screen_key):
@@ -2127,44 +2344,182 @@ def _keep_screen_tab():
         st.session_state["screen_tab"] = st.session_state.get("_last_screen_tab", "Top Picks")
 
 
-with slot_tabs:
-    with st.container(key="screen-tabs"):
-        tab_args = dict(key="screen_tab", label_visibility="collapsed", on_change=_keep_screen_tab)
-        try:
-            picked_tab = st.segmented_control("Screens", list(SCREEN_TABS), required=True, **tab_args)
-        except TypeError:  # older Streamlit: no `required`; the callback above keeps one tab selected
-            picked_tab = st.segmented_control("Screens", list(SCREEN_TABS), **tab_args)
-selected_screen = picked_tab or st.session_state.get("_last_screen_tab", "Top Picks")
-if selected_screen not in SCREEN_TABS:  # e.g. a session that still remembers the removed tab
-    selected_screen = "Top Picks"
-st.session_state["_last_screen_tab"] = selected_screen
+_drill_screen = MP_VIEW_SCREENS.get(_MP_VIEW)
+if _drill_screen:
+    # Reuse the existing screen branch so the real table, columns, sorting and
+    # data behaviour are untouched; only the dashboard chrome is hidden.
+    selected_screen = _drill_screen
+    st.session_state["screen_tab"] = _drill_screen
+    st.session_state["_last_screen_tab"] = _drill_screen
+else:
+    with slot_tabs:
+        with st.container(key="screen-tabs"):
+            tab_args = dict(key="screen_tab", label_visibility="collapsed", on_change=_keep_screen_tab)
+            try:
+                picked_tab = st.segmented_control("Screens", list(SCREEN_TABS), required=True, **tab_args)
+            except TypeError:  # older Streamlit: no `required`; the callback above keeps one tab selected
+                picked_tab = st.segmented_control("Screens", list(SCREEN_TABS), **tab_args)
+    selected_screen = picked_tab or st.session_state.get("_last_screen_tab", "Top Picks")
+    if selected_screen not in SCREEN_TABS:  # e.g. a session that still remembers the removed tab
+        selected_screen = "Top Picks"
+    st.session_state["_last_screen_tab"] = selected_screen
 active_screen = SCREEN_TABS[selected_screen]
+
 if active_screen != "chart":
     # Chart candles and derived bases are discarded when the user leaves this view.
     st.session_state.pop("chart_explorer_data", None)
 view_title_slot = v_title.empty()
 
 
-def _set_view_note(note: str = "", count=None, count_text=None) -> None:
+def _set_view_note(note: str = "", count=None, count_text=None, title=None, desc=None) -> None:
     """Title row: view name + result count + description, plus an (i) with the full rules."""
     badge = ""
     if count is not None:
         label = count_text or f"{count} stocks currently match"
         badge = f'<span class="cnt">({label})</span>'
+    heading = title or selected_screen
+    description = SCREEN_DESCRIPTIONS[active_screen] if desc is None else desc
     info = ""
     if note:
         paragraphs = note if isinstance(note, (list, tuple)) else [note]
         body = "".join(f'<span class="ln">{p}</span>' for p in paragraphs)
         found = f'<span class="ln"><b>{count}</b> stocks currently match.</span>' if count is not None else ""
-        info = (f'<span class="i" tabindex="0">i<span class="tip"><span class="th">{selected_screen} · how it works</span>'
+        info = (f'<span class="i" tabindex="0">i<span class="tip"><span class="th">{heading} · how it works</span>'
                 f'{body}{found}</span></span>')
     view_title_slot.markdown(
-        f'<div class="viewhead"><b>{selected_screen}</b>{badge}'
-        f'<span class="vd">{SCREEN_DESCRIPTIONS[active_screen]}</span>{info}</div>',
+        f'<div class="viewhead"><b>{heading}</b>{badge}'
+        f'<span class="vd">{description}</span>{info}</div>',
         unsafe_allow_html=True)
 
 
 _set_view_note()
+
+
+def _render_top20_view():
+    """Top 20 ranked list: reuses the stored weekly/monthly shortlists as-is."""
+    refresh_token = st.session_state.get("data_refresh_token", "initial")
+    mode = st.segmented_control(
+        "Top 20 list", ["Monthly", "Weekly"], default="Monthly",
+        key="mp_top20_mode", label_visibility="collapsed",
+    ) or "Monthly"
+    loader = load_monthly_shortlist if mode == "Monthly" else load_weekly_shortlist
+    try:
+        data = loader(refresh_token)
+    except Exception as error:
+        st.warning(f"Could not load the Top 20 list ({error}). Run the shortlist workflow once.")
+        data = {"snapshots": []}
+    snapshots = [s for s in data.get("snapshots", []) if str(s.get("date", ""))[:10]]
+    if not snapshots:
+        _set_view_note("No ranked snapshot is stored yet.",
+                       title="Top 20", desc="Weekly & monthly shortlist · 20 names")
+        st.info(f"No {mode.lower()} Top 20 snapshot yet. Run **Actions → "
+                f"{'Monthly' if mode == 'Monthly' else 'Weekly'} shortlist → Run workflow** once.")
+        return
+    dates = [str(s["date"])[:10] for s in snapshots]
+    chosen = st.selectbox(
+        "Top 20 list", dates, index=0,
+        format_func=lambda value: datetime.fromisoformat(value).strftime("%a, %d %b %Y"),
+        key=f"mp_top20_date_{mode}",
+    )
+    snap = snapshots[dates.index(chosen)]
+    rows = snap.get("rows", [])
+    if not rows:
+        st.info("This snapshot has no names.")
+        return
+    frame = pd.DataFrame(rows)
+    _set_view_note(
+        f"<b>{mode} Top 20</b> from the {snap.get('scan_date', as_of.date())} scan. "
+        "This is the stored ranked shortlist; it is not a new calculation.",
+        count=len(frame), title="Top 20", desc="Weekly & monthly shortlist · 20 names",
+    )
+    defaults = ["Symbol", "Confluence_Score", "Tier", "Filter_Count", "In_Filters",
+                "RS_Rating", "TT_Score", "Close", "Selection_Date", "Sector", "Company Name"]
+    defaults = [c for c in defaults if c in frame.columns]
+    visible = choose_table_columns(frame, defaults, "mp_top20")
+    if visible:
+        ui.table(frame, visible, ("Confluence_Score", -1), font, density,
+                 search_keys=["Symbol", "Company Name"], market_context=market_context,
+                 titles={"Confluence_Score": "Confluence", "Filter_Count": "# filters",
+                         "In_Filters": "In filters"})
+    else:
+        st.info("Select at least one column to display this table.")
+
+
+def _render_settings_view(key: str):
+    """Read-only settings summary. The live controls stay in the existing sidebar."""
+    meta = {
+        "settings-universe": ("Universe & liquidity", "The pond you fish in, before any scan rule is applied."),
+        "settings-rating": ("Rating & momentum", "Relative strength, trend and the momentum window."),
+        "settings-sector": ("Sector & search", "Narrow by group, then jump straight to a stock."),
+        "settings-data": ("Data status & reset", "Know how fresh the numbers are, then start clean."),
+        "settings-appearance": ("Custom screens & Appearance", "Your saved ideas, theme, density and type."),
+    }
+    title, desc = meta.get(key, ("Settings", "Filters and presentation."))
+    _set_view_note(desc, title=title, desc=desc)
+
+    if key == "settings-universe":
+        rows = [
+            ("Universe", "Nifty Total Market"),
+            ("Liquid stocks only", "On" if liquid_only else "Off"),
+            ("Market cap above", f"₹{min_cap:,} crore" if cap_ok else "Unavailable"),
+            ("Include unknown cap", "On" if incl_unknown else "Off"),
+            ("Rated stocks", f"{len(result)} of {n_universe}"),
+            ("Liquid stocks", f"{n_liquid}"),
+        ]
+    elif key == "settings-rating":
+        rows = [
+            ("Minimum RS Rating", min_rs),
+            ("RS for Top Picks", pref_rs),
+            ("RSI above (Top Picks)", rsi_min),
+            ("Momentum window", "12 months, skipping the latest month"),
+            ("Market gate", "Passed" if market_context.get("market_state") == "Risk-on" else market_context.get("market_state", "—")),
+        ]
+    elif key == "settings-sector":
+        rows = [
+            ("Sector filter", ", ".join(pick_sector) if pick_sector else "All sectors"),
+            ("Search text", q.strip() if q.strip() else "—"),
+            ("Sectors available", len(result["Sector"].dropna().unique()) if "Sector" in result else 0),
+            ("Rows after filters", len(df)),
+        ]
+    elif key == "settings-data":
+        rows = [
+            ("Prices as of", as_of.strftime("%d %b %Y")),
+            ("Last updated", fetched_at.strftime("%d %b %Y, %H:%M") + " IST"),
+            ("Data mode", "Saved daily scan" if mode == "saved" else "Live calculation"),
+            ("Coverage", f"{len(result)} of {n_universe} stocks rated"),
+            ("Liquid universe", f"{n_liquid} stocks"),
+            ("Age", f"{age_days} day{'s' if age_days != 1 else ''}"),
+        ]
+    else:
+        rows = [
+            ("Theme", ui.active_theme().title()),
+            ("Table density", density),
+            ("Font", font),
+            ("Custom screens", f"{len(st.session_state.get('custom_screen_metrics', []))} metrics selected"),
+            ("Saved tables", "Column choices are kept for this session"),
+        ]
+
+    row_html = "".join(
+        f'<div class="mp-set-row"><span>{_esc(str(label))}</span><b>{_esc(str(value))}</b></div>'
+        for label, value in rows
+    )
+    st.markdown(
+        f'<div class="mp-set-grid"><div class="mp-set-card">'
+        f'<div class="mp-set-title">{_esc(title)}</div>'
+        f'<div class="mp-set-sub">{_esc(desc)}</div>{row_html}</div></div>',
+        unsafe_allow_html=True,
+    )
+    if key == "settings-data":
+        c_reset, c_reload = st.columns(2)
+        with c_reset:
+            st.button("🧹 Reset filters", use_container_width=True, key="mp_set_reset",
+                      on_click=reset_filters)
+        with c_reload:
+            if st.button("🔄 Reload data", use_container_width=True, key="mp_set_reload"):
+                reload_latest_data()
+    st.caption("These values come from the sidebar filters and update automatically. "
+               "Open the sidebar to change them; calculations and data are untouched.")
+
 
 requested_chart_symbol = st.session_state.get("_symbol_chart_request")
 if requested_chart_symbol:
@@ -2174,7 +2529,11 @@ if requested_chart_symbol:
     else:
         st.warning("That symbol is not in the current scanner universe.")
 
-if active_screen == "top":
+if _MP_VIEW == "list-top20":
+    _render_top20_view()
+elif _MP_VIEW.startswith("settings-"):
+    _render_settings_view(_MP_VIEW)
+elif active_screen == "top":
     show(top, "top_picks", f"Passes all 8 Trend Template conditions, <b>RS ≥ {pref_rs}</b>, RS line within 5% "
                            f"of its 52-week high and <b>RSI &gt; {rsi_min}</b>.")
 elif active_screen == "momentum":
