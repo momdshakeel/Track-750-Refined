@@ -1024,7 +1024,7 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
 <div id="tb">
 <div id="bar">
  <div class="seg" id="tf"><button type="button" data-t="D">D</button><button type="button" data-t="W">W</button><button type="button" data-t="M">M</button></div>
- <select id="ctype" title="Chart type"><option value="candle_solid">Candles</option><option value="candle_up_stroke">Hollow</option><option value="ohlc">OHLC bars</option><option value="hlc">HLC bars</option><option value="area">Line</option></select>
+ <select id="ctype" title="Chart type"><option value="candle_solid">Candles</option><option value="candle_up_stroke">Hollow</option><option value="ohlc">OHLC bars</option><option value="hlc" selected>HLC bars</option><option value="area">Line</option></select>
  <div class="seg"><button type="button" id="zin" title="Zoom in">+</button><button type="button" id="zout" title="Zoom out">−</button></div>
  <div class="seg" id="rng"></div>
 </div>
@@ -1039,6 +1039,7 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
  <button class="chip on" id="t_vcp" style="--c:#0891b2" title="Show scanner VCP pivot boxes from the last 12 months — left/right boundaries, bottom and breakout markers"><i class="b"></i>VCP pivot boxes</button>
  <button class="chip on" id="t_base" style="--c:#3b82f6" title="Show base markers — detected bases, numbered oldest first"><i class="b"></i>Base markers</button>
  <button class="chip on" id="t_darvas" style="--c:#8b5cf6" title="Show Darvas boxes — automatic box top, bottom / stop and breakout marker"><i class="b"></i>Darvas boxes</button>
+ <button class="chip on" id="t_cross" style="--c:#166534" title="SMA 10/20 cross arrows — dark green up when SMA 10 crosses above SMA 20, dark red down when it crosses below"><i class="b"></i>SMA 10/20 cross</button>
 </div>
 </div>
 <div id="wrap">
@@ -1076,7 +1077,7 @@ const $=id=>document.getElementById(id);
 const SPANS={D:{'3M':63,'6M':126,'1Y':252,'2Y':504,'5Y':1260},W:{'3M':13,'6M':26,'1Y':52,'2Y':104,'5Y':260},M:{'3M':3,'6M':6,'1Y':12,'2Y':24,'5Y':60}};
 const RLIST=['3M','6M','1Y','2Y','5Y'],PERIOD={D:'day',W:'week',M:'month'};
 const MAS=[10,20,50,150,200];
-const on={s10:true,s20:true,s50:true,s150:true,s200:true,vol:true,rs:true,vcp:true,base:true,darvas:true};
+const on={s10:true,s20:true,s50:true,s150:true,s200:true,vol:true,rs:true,vcp:true,base:true,darvas:true,cross:true};
 const DRAW_GID='mpDraw';
 const TOOLS={
   trend:{name:'segment',styles:{line:{color:'#f59e0b',size:1.8}}},
@@ -1100,13 +1101,20 @@ let drawHidden=false,activeTool=null,hist=[],future=[],lastSnap='';
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=v=>v==null?'–':Number(v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const sgn=(v,d=1)=>(v>=0?'+':'−')+Math.abs(v).toFixed(d);
+/* Dates: weekday + DD-MM-YYYY (e.g. Mon 07-12-2026), always in IST. */
+const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const p2=n=>String(n).padStart(2,'0');
+const istParts=ts=>{const d=new Date(Number(ts)+330*60000);return {y:d.getUTCFullYear(),m:d.getUTCMonth(),d:d.getUTCDate(),w:d.getUTCDay()};};
+const fmtTs=ts=>{const p=istParts(ts);return DOW[p.w]+' '+p2(p.d)+'-'+p2(p.m+1)+'-'+p.y;};
+const fmtISO=s=>{const m=String(s==null?'':s).match(/^(\d{4})-(\d{2})-(\d{2})/);if(!m)return String(s==null?'':s);
+  const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));return DOW[d.getUTCDay()]+' '+m[3]+'-'+m[2]+'-'+m[1];};
 
 /* ---------- header ---------- */
 function header(){
   if(!I){$('hd').style.display='none';return;}
   const up=I.change>=0,st=String(I.stage||''),sn=parseInt((st.match(/\d/)||[0])[0]);
   const sc={1:'#64748b',2:'#15803d',3:'#d97706',4:'#dc2626'}[sn]||'#64748b';
-  let r2='<div class="r"><span class="px">'+fmt(I.price).replace(/\.00$/,'')+'</span><span class="chg '+(up?'up':'dn')+'">'+sgn(I.change,2)+'%<span class="asof">'+(I.asOf?' on '+esc(I.asOf):'')+'</span></span>';
+  let r2='<div class="r"><span class="px">'+fmt(I.price).replace(/\.00$/,'')+'</span><span class="chg '+(up?'up':'dn')+'">'+sgn(I.change,2)+'%<span class="asof">'+(I.asOf?' on '+esc(fmtISO(I.asOf)):'')+'</span></span>';
   if(I.rs!=null)r2+='<span class="lab">RS</span><span class="pill solid" style="--c:#15803d">'+I.rs+'</span>'+(I.rsChange?'<span class="rsd '+(I.rsChange>0?'up':'dn')+'">'+(I.rsChange>0?'+':'')+I.rsChange+'</span>':'');
   if(I.ttScore!=null)r2+='<span class="pill'+(I.ttPass?' solid':'')+'" style="--c:'+(I.ttPass?'#059669':'#d97706')+'" title="Minervini Trend Template: 8 price/volume conditions. All 8 must pass.">TT '+I.ttScore+'/8'+(I.ttPass?' ✓':'')+'</span>';
   if(st)r2+='<span class="pill solid" style="--c:'+sc+'">'+esc(st)+'</span>';
@@ -1185,9 +1193,10 @@ const sizePane=(n,h)=>{const id=paneOf(n);if(id)try{chart.setPaneOptions({id,hei
 const IND={
   vol:()=>{chart.createIndicator({name:'VOL',calcParams:[50],createTooltipDataSource:BLANK,
         styles:{lines:[{color:pal.ema21,size:1.2,style:'solid',smooth:false,dashedValue:[2,2]}]}},false);sizePane('VOL',78);},
-  rs:()=>{chart.createIndicator('MP_RS_LINE',false);sizePane('MP_RS_LINE',92);}
+  rs:()=>{chart.createIndicator('MP_RS_LINE',false);sizePane('MP_RS_LINE',92);},
+  cross:()=>{chart.createIndicator({name:'MP_SMA_CROSS',paneId:'candle_pane',createTooltipDataSource:BLANK},true);}
 };
-const DEL={vol:'VOL',rs:'MP_RS_LINE'};
+const DEL={vol:'VOL',rs:'MP_RS_LINE',cross:'MP_SMA_CROSS'};
 MAS.forEach(n=>{
   IND['s'+n]=()=>chart.createIndicator({id:'sma'+n,name:'MA',calcParams:[n],paneId:'candle_pane',createTooltipDataSource:BLANK,
     styles:{lines:[{color:pal['s'+n],size:n>=150?1.5:1.2,style:'solid',smooth:false,dashedValue:[2,2]}]}},true);
@@ -1366,7 +1375,7 @@ function legend(i){
   const d=P.bars,n=Math.min(252,d.length);let hi=-1,lo=1e18;
   for(let j=d.length-n;j<d.length;j++){if(d[j].high>hi)hi=d[j].high;if(d[j].low<lo)lo=d[j].low;}
   const cl=d[d.length-1].close;
-  const dt=k.date?new Date(k.date+'T00:00:00Z').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'2-digit',timeZone:'UTC'}):'';
+  const dt=k.timestamp?fmtTs(k.timestamp):(k.date?fmtISO(k.date):'');
   $('lg').innerHTML='<div><span class="dt">'+dt+'</span><span class="m">O</span> '+fmt(k.open)+'<span class="m">H</span> '+fmt(k.high)+'<span class="m">L</span> '+fmt(k.low)+
     '<span class="m">C</span> '+fmt(k.close)+' <b class="'+c+'">'+sgn(chg,2)+'%</b></div>'+
     '<div class="hl">52w high '+fmt(hi).replace(/\.00$/,'')+' ('+sgn((cl/hi-1)*100,1)+'%) <span style="opacity:.6;font-weight:400">· low '+fmt(lo).replace(/\.00$/,'')+'</span></div>';
@@ -1420,6 +1429,54 @@ function start(){
         ctx.beginPath();ctx.moveTo(x,yh);ctx.lineTo(x,yl);ctx.moveTo(x,yc);ctx.lineTo(x+tick,yc);ctx.stroke();
       }
       return true;}});}catch(e){}
+  /* --- SMA 10/20 CROSS START (browser-only marker layer) --- */
+  let crossCache={key:'',up:null,dn:null};
+  function crossSets(list){
+    const last=list[list.length-1];
+    const key=list.length+'|'+(list[0]?list[0].timestamp:'')+'|'+(last?last.timestamp:'')+'|'+(last?last.close:'');
+    if(crossCache.key===key&&crossCache.up&&crossCache.dn)return crossCache;
+    const up=new Set(),dn=new Set();
+    if(list.length>20){
+      let s10=0,s20=0,p10=null,p20=null;
+      for(let i=0;i<list.length;i++){
+        const c=Number(list[i].close);
+        s10+=c;s20+=c;
+        if(i>=10)s10-=Number(list[i-10].close);
+        if(i>=20)s20-=Number(list[i-20].close);
+        const a10=i>=9?s10/10:null,a20=i>=19?s20/20:null;
+        if(a10!=null&&a20!=null&&p10!=null&&p20!=null){
+          if(p10<=p20&&a10>a20)up.add(i);
+          else if(p10>=p20&&a10<a20)dn.add(i);
+        }
+        p10=a10;p20=a20;
+      }
+    }
+    crossCache={key:key,up:up,dn:dn};
+    return crossCache;
+  }
+  try{klinecharts.registerIndicator({name:'MP_SMA_CROSS',shortName:'10/20',series:'price',precision:2,figures:[],calc:l=>l.map(()=>({})),
+    draw:({ctx,chart:c,xAxis,yAxis})=>{
+      if(!on.cross)return true;
+      const list=c.getDataList(),vr=c.getVisibleRange();
+      if(!list||!list.length||!vr)return true;
+      const sets=crossSets(list);
+      if(!sets.up.size&&!sets.dn.size)return true;
+      const bs=c.getBarSpace().bar||6,sz=Math.max(3,Math.min(6,bs*.55)),off=Math.max(6,Math.min(15,bs*.6));
+      const upC=dark?'#22c55e':'#166534',dnC=dark?'#ef4444':'#991b1b';
+      ctx.save();
+      for(let i=Math.max(0,vr.from);i<Math.min(list.length,vr.to);i++){
+        const k=list[i],x=xAxis.convertToPixel(i);
+        if(sets.up.has(i)){
+          const y=yAxis.convertToPixel(k.low)+off;
+          ctx.fillStyle=upC;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-sz,y+sz*1.5);ctx.lineTo(x+sz,y+sz*1.5);ctx.closePath();ctx.fill();
+        }else if(sets.dn.has(i)){
+          const y=yAxis.convertToPixel(k.high)-off;
+          ctx.fillStyle=dnC;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-sz,y-sz*1.5);ctx.lineTo(x+sz,y-sz*1.5);ctx.closePath();ctx.fill();
+        }
+      }
+      ctx.restore();
+      return true;}});}catch(e){}
+  /* --- SMA 10/20 CROSS END --- */
   try{klinecharts.registerOverlay({name:'mpBase',totalStep:3,lock:true,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
     createPointFigures:({coordinates,bounding,overlay})=>{
       if(!coordinates||coordinates.length<2)return [];
@@ -1556,8 +1613,7 @@ function start(){
       let x0=Math.min(coordinates[0].x,coordinates[1].x),x1=Math.max(coordinates[0].x,coordinates[1].x);
       x0=Math.max(0,x0);x1=Math.min(bounding.width,x1);
       const pts=overlay.points||[];
-      const ds=i=>{const p=pts[i];return p&&typeof p.timestamp==='number'
-        ?new Date(p.timestamp+330*60000).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'2-digit',timeZone:'UTC'}):'';};
+      const ds=i=>{const p=pts[i];return p&&typeof p.timestamp==='number'?fmtTs(p.timestamp):'';};
       const lab=ds(0)+' → '+ds(1);
       const out=[{type:'rect',attrs:{x:x0,y:0,width:Math.max(2,x1-x0),height:bounding.height},
         styles:{style:'fill',color:dark?'rgba(14,165,233,.12)':'rgba(14,165,233,.08)'}}];
@@ -1569,8 +1625,18 @@ function start(){
     }});}catch(e){}
   chart=klinecharts.init('chart');chart.setTimezone('Asia/Kolkata');chart.setStyles(chartStyles());
   chart.setSymbol({ticker:P.symbol,pricePrecision:2,volumePrecision:0});chart.setPeriod({span:1,type:'day'});
-  chart.setLocale('en-US');chart.setDataLoader({getBars:({callback})=>callback(data)});
+  chart.setLocale('en-US');
+  chart.setFormatter({formatDate:({timestamp,template,type})=>{
+    if(timestamp==null||!Number.isFinite(Number(timestamp)))return '';
+    const p=istParts(timestamp),long=type==='tooltip'||type==='crosshair';
+    if(long)return tf==='M'?(MON[p.m]+' '+p.y):fmtTs(timestamp);
+    const tpl=String(template||'');
+    if(tf==='M'||(/YYYY/.test(tpl)&&!/DD/.test(tpl)))return MON[p.m]+' '+p.y;
+    return p2(p.d)+'-'+p2(p.m+1)+'-'+p.y;
+  }});
+  chart.setDataLoader({getBars:({callback})=>callback(data)});
   ['s10','s20','s50','s150','s200','vol','rs'].forEach(k=>IND[k]());
+  setType('hlc');
   chart.subscribeAction('onCrosshairChange',c=>{
     if(!c||c.x==null){legend();return;}
     let i;
@@ -1581,6 +1647,7 @@ function start(){
   $('chart').addEventListener('mouseup',()=>setTimeout(commitDraw,40));
   $('chart').addEventListener('contextmenu',()=>setTimeout(commitDraw,60));
   setTimeout(()=>{
+    if(on.cross&&!chart.getIndicators({name:'MP_SMA_CROSS'}).length)IND.cross();
     drawBases();drawVcp();drawDarvas();restoreDraw(readSaved());setDrawHidden(readHidden(),false);
     const cur=serializeDraw();hist=[cur];future=[];lastSnap=JSON.stringify(cur);
     setRange(rng);legend();
@@ -1604,7 +1671,7 @@ function setType(v){
 $('ctype').onchange=e=>setType(e.target.value);
 $('zin').onclick=()=>{const b=chart.getBarSpace().bar;chart.setBarSpace(Math.min(50,b*1.3));document.querySelectorAll('#rng button').forEach(x=>x.classList.remove('on'));};
 $('zout').onclick=()=>{const b=chart.getBarSpace().bar;chart.setBarSpace(Math.max(1,b/1.3));document.querySelectorAll('#rng button').forEach(x=>x.classList.remove('on'));};
-['s10','s20','s50','s150','s200','vol','rs','vcp','base','darvas'].forEach(k=>$('t_'+k).onclick=()=>{
+['s10','s20','s50','s150','s200','vol','rs','vcp','base','darvas','cross'].forEach(k=>$('t_'+k).onclick=()=>{
   on[k]=!on[k];$('t_'+k).classList.toggle('on',on[k]);
   /* --- VCP BOX START (rollback-safe toggle) --- */
   if(k==='vcp'){drawVcp();return;}
