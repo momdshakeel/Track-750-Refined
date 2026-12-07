@@ -156,6 +156,8 @@ def _open_stock_search():
     pick = st.session_state.get("top_stock_search")
     if pick:
         st.session_state["_symbol_chart_request"] = str(pick).split(" · ", 1)[0].strip()
+        # No originating table: start the Previous/Next walk from the full rated list.
+        st.session_state.pop("_chart_context_symbols", None)
     st.session_state["top_stock_search"] = None
 
 
@@ -1897,40 +1899,41 @@ def fetch_chart_payload(symbol: str, period: str) -> dict:
     }
 
 
+@st.cache_data(ttl=1800, max_entries=24, show_spinner=False)
+def _cached_chart_payload(symbol: str, period: str) -> dict:
+    """Cache the chart-only computation so Previous/Next and re-picks redraw instantly."""
+    return fetch_chart_payload(symbol, period)
+
+
 def _clear_chart_request() -> None:
     st.session_state.pop("_symbol_chart_request", None)
     st.session_state.pop("symbol_chart_dialog_data", None)
+    # Reset the switcher so the next ⓘ click starts from its own table/list.
+    st.session_state.pop("_chart_last_request", None)
+    st.session_state.pop("_chart_view_symbol", None)
+    st.session_state.pop("_chart_context_symbols", None)
+    st.session_state.pop("_chart_context_label", None)
 
 
 _DIALOG_HAS_DISMISS = True
 
 
-def _md_escape(text: str) -> str:
-    return re.sub(r"([\\`*_\[\]<>#|~$])", r"\\\1", str(text))
-
-
-def _dialog_title(symbol: str) -> str:
-    """Title row text: SYMBOL  Company name."""
-    symbol = str(symbol).strip().upper()
-    parts = [f"**{_md_escape(symbol)}**"]
-    match = result[result["Symbol"].astype(str) == symbol]
-    if not match.empty:
-        company = str(match.iloc[0].get("Company Name", "") or "")
-        if company and company.lower() != "nan":
-            parts.append(_md_escape(company))
-    return "  ".join(parts)
-
-
 _DIALOG_CSS = """<style>
-[data-testid="stDialog"] section[role="dialog"] h2{padding:8px 56px 0 20px;min-height:0}
-[data-testid="stDialog"] section[role="dialog"] h2 p{font-size:.88rem;font-weight:500;line-height:1.35;opacity:.85}
-[data-testid="stDialog"] section[role="dialog"] h2 p strong{font-family:Georgia,"Times New Roman",serif;font-size:1.3rem;font-weight:800;letter-spacing:.01em;margin-right:6px}
-[data-testid="stDialog"] section[role="dialog"] h2 span{margin-right:0}
+/* The stock name now lives in the chart header; hide the fixed dialog title. */
+[data-testid="stDialog"] section[role="dialog"] h2{position:absolute!important;width:1px;height:1px;
+ padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 [data-testid="stDialog"] section[role="dialog"] > button{z-index:20;top:10px}
-[data-testid="stDialog"] section[role="dialog"] > div:last-child{padding:4px 20px 16px}
+[data-testid="stDialog"] section[role="dialog"] > div:last-child{padding:12px 20px 16px}
 [data-testid="stDialog"] [data-testid="stVerticalBlock"]{gap:.4rem}
 [data-testid="stDialog"] [data-testid="stElementContainer"]:has(.mp-dcss){display:none}
-@media(max-width:640px){[data-testid="stDialog"] section[role="dialog"] > div:last-child{padding:4px 10px 12px}}
+.st-key-chart-toolbar{padding-right:36px}
+.st-key-chart-toolbar [data-testid="stSelectbox"]{margin-bottom:0}
+.st-key-chart-toolbar .stButton>button{min-height:38px;padding:0 .5rem!important;font-size:1rem!important}
+@media(max-width:640px){
+ [data-testid="stDialog"] section[role="dialog"] > div:last-child{padding:10px 10px 12px}
+ .st-key-chart-toolbar{padding-right:30px}
+ .st-key-chart-toolbar .stButton>button{min-height:36px}
+}
 </style><span class="mp-dcss"></span>"""
 
 
@@ -2176,22 +2179,104 @@ def _chart_info(symbol, row, bars, benchmark) -> dict:
     return info
 
 
+def _prepare_chart_context(symbol: str) -> None:
+    """Seed the in-dialog switcher from the table/list the ⓘ button was clicked in."""
+    valid = result["Symbol"].dropna().astype(str)
+    valid_set = set(valid)
+    context = [s for s in st.session_state.get("_chart_context_symbols", []) if s in valid_set]
+    if context:
+        label = "Top 20" if _MP_VIEW == "list-top20" else selected_screen
+    else:
+        context = sorted(valid_set)
+        label = "All rated stocks"
+    if symbol not in context:  # defensive: never lose the clicked stock
+        context = sorted(valid_set)
+        label = "All rated stocks"
+    st.session_state["_chart_context_symbols"] = context
+    st.session_state["_chart_context_label"] = label
+    st.session_state["_chart_view_symbol"] = symbol
+    st.session_state["_chart_symbol_pick"] = symbol
+
+
+def _chart_pick_changed() -> None:
+    """Search box inside the chart dialog: redraw the same dialog for the picked stock."""
+    picked = str(st.session_state.get("_chart_symbol_pick") or "").strip()
+    if not picked:
+        return
+    st.session_state["_chart_view_symbol"] = picked
+    context = st.session_state.get("_chart_context_symbols") or []
+    if picked not in context:
+        # The user jumped outside the originating list; walk all rated stocks from here.
+        st.session_state["_chart_context_symbols"] = sorted(
+            result["Symbol"].dropna().astype(str).unique())
+        st.session_state["_chart_context_label"] = "All rated stocks"
+
+
+def _chart_step(delta: int) -> None:
+    """Previous / Next inside the chart dialog, following the originating list order."""
+    symbol = str(st.session_state.get("_chart_view_symbol") or "")
+    context = st.session_state.get("_chart_context_symbols") or []
+    if symbol not in context:
+        return
+    index = context.index(symbol) + int(delta)
+    if 0 <= index < len(context):
+        symbol = context[index]
+        st.session_state["_chart_view_symbol"] = symbol
+        st.session_state["_chart_symbol_pick"] = symbol
+
+
 def _show_symbol_chart_dialog(symbol: str) -> None:
-    symbol = str(symbol).strip().upper()
-    st.markdown(_DIALOG_CSS, unsafe_allow_html=True)   # compact title row and spacing for this dialog
+    # The dialog stays open while the user switches stocks, so prefer the live
+    # session symbol over the argument captured when it first opened.
+    symbol = str(st.session_state.get("_chart_view_symbol") or symbol).strip().upper()
+    st.markdown(_DIALOG_CSS, unsafe_allow_html=True)   # compact toolbar and spacing for this dialog
+
+    # --- CHART STOCK SWITCHER START (presentation only) ---
+    rated_symbols = sorted(result["Symbol"].dropna().astype(str).unique())
+    names = dict(zip(result["Symbol"].astype(str),
+                     result["Company Name"].fillna("").astype(str)))
+    def _chart_option(sym: str) -> str:
+        name = names.get(sym, "")
+        return f"{sym} · {name}" if name and name.lower() != "nan" else sym
+    if symbol not in rated_symbols:
+        rated_symbols = sorted(rated_symbols + [symbol])
+    rated_set = set(rated_symbols)
+    if st.session_state.get("_chart_symbol_pick") not in rated_set:
+        st.session_state["_chart_symbol_pick"] = symbol
+    context = [s for s in (st.session_state.get("_chart_context_symbols") or [])
+               if s in rated_set]
+    if symbol not in context:
+        context = rated_symbols
+        st.session_state["_chart_context_symbols"] = context
+        st.session_state["_chart_context_label"] = "All rated stocks"
+    index = context.index(symbol)
+    context_label = st.session_state.get("_chart_context_label") or "Rated stocks"
+    with st.container(key="chart-toolbar"):
+        c_pick, c_prev, c_next = st.columns([6.4, 1, 1], gap="small", vertical_alignment="center")
+        with c_pick:
+            st.selectbox("Switch stock", rated_symbols, key="_chart_symbol_pick",
+                         format_func=_chart_option, label_visibility="collapsed",
+                         placeholder="Search symbol or company…", on_change=_chart_pick_changed)
+        with c_prev:
+            st.button("←", key="chart_prev", use_container_width=True, disabled=index <= 0,
+                      on_click=_chart_step, args=(-1,), help=f"Previous stock in {context_label}")
+        with c_next:
+            st.button("→", key="chart_next", use_container_width=True,
+                      disabled=index >= len(context) - 1,
+                      on_click=_chart_step, args=(1,), help=f"Next stock in {context_label}")
+    st.caption(f"{context_label} · {index + 1} of {len(context)} · rated stocks only")
+    # --- CHART STOCK SWITCHER END ---
+
     period = "5y"  # fetched once; D/W/M and the range buttons work in the browser
-    payload = st.session_state.get("symbol_chart_dialog_data")
-    if not payload or payload.get("symbol") != symbol or payload.get("period") != period:
-        try:
-            with st.spinner(f"Loading daily history for {symbol}…"):
-                payload = fetch_chart_payload(symbol, period)
-            st.session_state["symbol_chart_dialog_data"] = payload
-        except Exception as exc:
-            st.error(f"Could not load chart history: {exc}")
-            if not _DIALOG_HAS_DISMISS and st.button("Close", key=f"close_chart_error_{symbol}"):
-                _clear_chart_request()
-                st.rerun()
-            return
+    try:
+        with st.spinner(f"Loading chart for {symbol}…"):
+            payload = _cached_chart_payload(symbol, period)
+    except Exception as exc:
+        st.error(f"Could not load chart history: {exc}")
+        if not _DIALOG_HAS_DISMISS and st.button("Close", key=f"close_chart_error_{symbol}"):
+            _clear_chart_request()
+            st.rerun()
+        return
     bars = payload["bars"]
     if not bars:
         st.info("No daily history is available for this symbol.")
@@ -2257,9 +2342,9 @@ def _show_symbol_chart_dialog(symbol: str) -> None:
 
 
 def show_symbol_chart_dialog(symbol: str) -> None:
-    """Open the chart dialog titled with the symbol and company; closing it clears the request."""
+    """Open the chart dialog; the in-dialog search/Prev/Next then redraw it for other stocks."""
     global _DIALOG_HAS_DISMISS
-    title = _dialog_title(symbol)
+    title = "Stock chart"
     try:
         decorator = st.dialog(title, width="large", on_dismiss=_clear_chart_request)
         _DIALOG_HAS_DISMISS = True
@@ -2524,8 +2609,13 @@ def _render_settings_view(key: str):
 requested_chart_symbol = st.session_state.get("_symbol_chart_request")
 if requested_chart_symbol:
     valid_symbols = set(result["Symbol"].dropna().astype(str))
-    if str(requested_chart_symbol) in valid_symbols:
-        show_symbol_chart_dialog(str(requested_chart_symbol))
+    requested_symbol = str(requested_chart_symbol).strip().upper()
+    if requested_symbol in valid_symbols:
+        # A fresh ⓘ click (re)seeds the list the chart should step through.
+        if st.session_state.get("_chart_last_request") != requested_symbol:
+            st.session_state["_chart_last_request"] = requested_symbol
+            _prepare_chart_context(requested_symbol)
+        show_symbol_chart_dialog(st.session_state.get("_chart_view_symbol") or requested_symbol)
     else:
         st.warning("That symbol is not in the current scanner universe.")
 

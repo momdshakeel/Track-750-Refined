@@ -937,6 +937,12 @@ def table(df, keys, sort, font="Inter", density="Comfortable",
         if nonce and nonce != st.session_state.get("_last_table_chart_click"):
             st.session_state["_last_table_chart_click"] = nonce
             st.session_state["_symbol_chart_request"] = str(clicked["symbol"])
+            # Remember this table's order so the chart dialog can offer Previous / Next.
+            if "Symbol" in df.columns:
+                st.session_state["_chart_context_symbols"] = list(
+                    dict.fromkeys(df["Symbol"].dropna().astype(str).tolist()))
+            else:
+                st.session_state.pop("_chart_context_symbols", None)
             st.rerun()
 
 
