@@ -48,6 +48,17 @@ CACHE_HOURS = 6
 IST = timezone(timedelta(hours=5, minutes=30))
 LIQ_TEXT = f"avg {m.LIQUIDITY_DAYS}-day traded value ≥ ₹{m.MIN_TRADED_VALUE_CR:.0f} crore"
 
+
+def _day_label(value) -> str:
+    """App-facing date label: weekday + DD-MM-YYYY (e.g. Mon 07-12-2026)."""
+    try:
+        stamp = pd.Timestamp(value)
+    except (TypeError, ValueError):
+        return str(value)
+    if pd.isna(stamp):
+        return str(value)
+    return stamp.strftime("%a %d-%m-%Y")
+
 st.set_page_config(page_title="MarketPulse 750", page_icon="📈", layout="wide")
 
 # --- View routing state (GUI-only navigation) ---
@@ -467,13 +478,13 @@ with slot_header:
                                  key="appearance_theme", horizontal=True, label_visibility="collapsed")
 with slot_pills:
     if not _MP_DRILL:
-        ui.pills([f"<b>As of</b> {as_of:%d %b %Y}", f"<b>Updated</b> {fetched_at:%d %b, %H:%M} IST",
+        ui.pills([f"<b>As of</b> {_day_label(as_of)}", f"<b>Updated</b> {_day_label(fetched_at)}, {fetched_at:%H:%M} IST",
                   f"<b>{len(result)}</b> of {n_universe} stocks rated", f"<b>{n_liquid}</b> liquid",
                   f"<b>Market breadth</b> {market_context['market_state']}"])
 age_days = (datetime.now(IST).date() - as_of.date()).days
 if mode == "saved" and age_days > 4:
     with slot_notice:
-        st.warning(f"⚠️ This data is from {as_of:%d %b %Y} ({age_days} days ago). The daily job may have "
+        st.warning(f"⚠️ This data is from {_day_label(as_of)} ({age_days} days ago). The daily job may have "
                    f"stopped - open your GitHub repository's **Actions** tab to check.")
 
 # ---------------- Appearance, grouped sidebar and filters ----------------
@@ -646,7 +657,7 @@ with st.sidebar:
     with st.container(key="side-filter-data"):
         st.markdown('<div class="side-group-title">Data status &amp; reset</div>',
                     unsafe_allow_html=True)
-        st.caption(f"Prices as of **{as_of.date()}**  \nUpdated {fetched_at:%d %b %Y, %H:%M} IST  \n" +
+        st.caption(f"Prices as of **{_day_label(as_of)}**  \nUpdated {_day_label(fetched_at)}, {fetched_at:%H:%M} IST  \n" +
                    ("Refreshed automatically every weekday evening (~5 pm IST)" if mode == "saved"
                     else f"Live calculation - refreshes every {CACHE_HOURS} hours"))
         c_reset, c_reload = st.columns(2)
@@ -1350,10 +1361,10 @@ def show(frame, name, text, keys=None, sort=("RS_Rating", -1), titles=None, scan
             history_dates,
             index=history_dates.index(scan_date) if scan_date in history_dates else 0,
             key=history_key,
-            format_func=lambda value: f"Scan ({datetime.fromisoformat(value).strftime('%a, %d %b %Y')})",
+            format_func=lambda value: f"Scan ({_day_label(value)})",
             help="History is retained for the most recent 30 calendar days. The Filters are applied to the selected scan.",
         )
-        st.caption(f"Results above use the {selected_date} scan. Header metrics still show the latest scan.")
+        st.caption(f"Results above use the {_day_label(selected_date)} scan. Header metrics still show the latest scan.")
     if not frame.empty:
         st.download_button("⬇️ Download CSV", frame.to_csv(index=False).encode("utf-8"),
                            file_name=f"totalmarket_{name}_{scan_date or as_of.date()}.csv", mime="text/csv",
@@ -1456,7 +1467,7 @@ def select_setup_scan(screen_key):
         snapshot = load_scan_history(selected_date, refresh_token)
         return apply_stock_filters(snapshot), selected_date, dates, state_key
     except Exception as error:
-        st.error(f"Could not load the {selected_date} scan ({error}). Showing the latest scan instead.")
+        st.error(f"Could not load the {_day_label(selected_date)} scan ({error}). Showing the latest scan instead.")
         return df, None, [], state_key
 
 
@@ -2294,7 +2305,7 @@ def _show_symbol_chart_dialog(symbol: str) -> None:
     company_name = str(row.get("Company Name", "")) if row is not None else ""
     # --- FUNDAMENTALS PANEL END ---
     as_of = datetime.strptime(payload["dates"][-1], "%Y-%m-%d").date()
-    footer = (f"Chart and indicators: end-of-day data as of {as_of:%Y-%m-%d} · NSE / Yahoo Finance · "
+    footer = (f"Chart and indicators: end-of-day data as of {_day_label(as_of)} · NSE / Yahoo Finance · "
               "may contain errors · research and education only")
 
     chart_slot = st.container()   # filled below the auto-detected base table
@@ -2503,7 +2514,7 @@ def _render_top20_view():
     dates = [str(s["date"])[:10] for s in snapshots]
     chosen = st.selectbox(
         "Top 20 list", dates, index=0,
-        format_func=lambda value: datetime.fromisoformat(value).strftime("%a, %d %b %Y"),
+        format_func=_day_label,
         key=f"mp_top20_date_{mode}",
     )
     snap = snapshots[dates.index(chosen)]
@@ -2513,7 +2524,7 @@ def _render_top20_view():
         return
     frame = pd.DataFrame(rows)
     _set_view_note(
-        f"<b>{mode} Top 20</b> from the {snap.get('scan_date', as_of.date())} scan. "
+        f"<b>{mode} Top 20</b> from the {_day_label(snap.get('scan_date', as_of.date()))} scan. "
         "This is the stored ranked shortlist; it is not a new calculation.",
         count=len(frame), title="Top 20", desc="Weekly & monthly shortlist · 20 names",
     )
@@ -2568,8 +2579,8 @@ def _render_settings_view(key: str):
         ]
     elif key == "settings-data":
         rows = [
-            ("Prices as of", as_of.strftime("%d %b %Y")),
-            ("Last updated", fetched_at.strftime("%d %b %Y, %H:%M") + " IST"),
+            ("Prices as of", _day_label(as_of)),
+            ("Last updated", _day_label(fetched_at) + f", {fetched_at:%H:%M} IST"),
             ("Data mode", "Saved daily scan" if mode == "saved" else "Live calculation"),
             ("Coverage", f"{len(result)} of {n_universe} stocks rated"),
             ("Liquid universe", f"{n_liquid} stocks"),
@@ -2956,7 +2967,7 @@ elif active_screen == "mf_inflow":
     elif fetch_error:
         st.warning(f"{fetch_error} Upload the final CSV below to use this page.")
     elif fetched_at is not None:
-        source_text = f"Public Trendlyne feed fetched {fetched_at.astimezone(IST):%d %b %Y, %H:%M IST}"
+        source_text = f"Public Trendlyne feed fetched {_day_label(fetched_at.astimezone(IST))}, {fetched_at.astimezone(IST):%H:%M} IST"
 
     if not inflow.empty:
         st.caption(
@@ -2991,7 +3002,7 @@ elif active_screen == "weekly":
         week_dates = [str(s["date"])[:10] for s in snapshots]
         selected_week = st.selectbox(
             "Weekly list", week_dates, index=0,
-            format_func=lambda value: datetime.fromisoformat(value).strftime("%a, %d %b %Y"),
+            format_func=_day_label,
             key="weekly_shortlist_date",
         )
         week_index = week_dates.index(selected_week)
@@ -3071,7 +3082,7 @@ elif active_screen == "weekly":
             ("Average gain", f"{weekly_gains.mean():+.1f}%" if not weekly_gains.empty else "–",
              "vs latest scan", ""),
         ])
-        st.caption(f"Selected from the {snap.get('scan_date', as_of.date())} scan · "
+        st.caption(f"Selected from the {_day_label(snap.get('scan_date', as_of.date()))} scan · "
                    f"generated {str(snap.get('generated_at', ''))[:19].replace('T', ' ')} IST · "
                    f"stored in data/weekly (13 Sunday snapshots max).")
 
@@ -3120,7 +3131,7 @@ elif active_screen == "monthly":
         month_dates = [str(s["date"])[:10] for s in snapshots]
         selected_month = st.selectbox(
             "Monthly list", month_dates, index=0,
-            format_func=lambda value: datetime.fromisoformat(value).strftime("%d %b %Y"),
+            format_func=_day_label,
             key="monthly_shortlist_date",
         )
         month_index = month_dates.index(selected_month)
@@ -3200,7 +3211,7 @@ elif active_screen == "monthly":
             ("Average gain", f"{monthly_gains.mean():+.1f}%" if not monthly_gains.empty else "–",
              "vs latest scan", ""),
         ])
-        st.caption(f"Selected from the {snap.get('scan_date', as_of.date())} scan · "
+        st.caption(f"Selected from the {_day_label(snap.get('scan_date', as_of.date()))} scan · "
                    f"generated {str(snap.get('generated_at', ''))[:19].replace('T', ' ')} IST · "
                    f"stored in data/monthly (13 monthly snapshots max).")
 
@@ -3265,7 +3276,7 @@ elif active_screen == "portfolio":
             ("Holdings", f"{totals['names']} / {portfolio.MAX_HOLDINGS}", f"rebalanced {last_rebalance}", ""),
         ])
         st.caption(f"Paper portfolio, no real money · equal weight at each rebalance · latest rebalance {last_rebalance} · "
-                   f"prices from the {scan_date} scan · no brokerage, slippage or taxes.")
+                   f"prices from the {_day_label(scan_date)} scan · no brokerage, slippage or taxes.")
 
         if len(history) >= 2:
             chart_data = history.dropna(subset=["Return_%"])
@@ -3370,7 +3381,7 @@ elif active_screen == "quant":
                 leader = qm_frame.iloc[0]
                 best_fip = pd.to_numeric(qm_frame.get("FIP"), errors="coerce").min()
                 qm_dates = pd.to_datetime(qm_frame.get("QM_As_Of"), errors="coerce").dropna()
-                qm_as_of = qm_dates.max().strftime("%Y-%m-%d") if not qm_dates.empty else "–"
+                qm_as_of = _day_label(qm_dates.max()) if not qm_dates.empty else "–"
                 ui.kpis([
                     ("QM names", len(qm_frame), f"from {len(qm_tickers)} Nifty Total Market stocks", "", "📈"),
                     ("Top 12-1", f"{leader.get('Symbol', '–')}", _qm_pct(leader.get("QM_12_1_%")), "", "⚡"),
