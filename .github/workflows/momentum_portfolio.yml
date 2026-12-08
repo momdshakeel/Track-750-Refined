@@ -1,0 +1,49 @@
+# Refreshes marks daily after the Indian close (12:30 UTC = 6:00 PM IST) and
+# rebalances on the first trading day of each month. Manual runs bootstrap the
+# portfolio if data/portfolio/momentum_portfolio.json is missing.
+name: Momentum portfolio
+
+on:
+  schedule:
+    # Weekdays at 6:00 PM IST, after the 5:00 PM daily scan has refreshed data/latest.csv.
+    - cron: "30 12 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: momentum-portfolio
+  cancel-in-progress: false
+
+jobs:
+  rebalance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install packages
+        run: pip install yfinance pandas numpy requests
+
+      - name: Refresh marks or rebalance when due
+        run: python momentum_portfolio.py
+
+      - name: Save the momentum portfolio to the repository
+        run: |
+          git config user.name "scanner-bot"
+          git config user.email "scanner-bot@users.noreply.github.com"
+          git add data/portfolio/momentum_portfolio.json
+          if git diff --cached --quiet; then
+            echo "No momentum portfolio changes to commit."
+          else
+            git commit -m "Momentum portfolio $(date -u +%F)"
+            git pull --rebase
+            git push
+          fi
