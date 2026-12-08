@@ -656,6 +656,11 @@ SPEC = {
     "Breakout_Days_Ago": dict(t="When", type="ago", pri=2),
     "Breakout_Vol_x": dict(t="Breakout vol", type="mult", pri=2),
     "Vol_x_50d": dict(t="Vol today", type="mult", pri=3),
+    # --- POCKET PIVOT START (rollback-safe: additive columns only) ---
+    "Pocket_Pivot": dict(t="Pocket pivot", type="chk", pri=2),
+    "Pocket_Pivot_Vol_Ratio": dict(t="Pocket pivot vol ×", type="mult", pri=2),
+    "Pocket_Pivot_DownVol_Max": dict(t="Prior down-vol max", type="n0", pri=3),
+    # --- POCKET PIVOT END ---
     "Stage1_Base": dict(t="Stage 1 base", type="chk", pri=3),
     "Base_Days": dict(t="Base length", type="days", pri=2),
     "Base_Depth_%": dict(t="Base depth", type="pct", pri=3),
@@ -699,6 +704,11 @@ COLS_DARVAS = ["Symbol", "Darvas_Status", "RS_Rating", "TT_Score", "Stage", "Dar
                "Darvas_Breakout_Days_Ago", "Darvas_In_Box_Days", "Darvas_Pct_To_Top",
                "Close", "Chg_1D_%", "Pct_From_52W_High", "Sector", "Company Name", "Darvas_Reason"]
 # --- DARVAS BOX END ---
+# --- POCKET PIVOT START (rollback-safe: additive column set) ---
+COLS_POCKET = ["Symbol", "Pocket_Pivot", "Pocket_Pivot_Vol_Ratio", "RS_Rating", "Stage", "TT_Score",
+               "Pct_Above_50SMA", "Pct_To_Pivot", "Breakout_Days_Ago", "Breakout_Vol_x", "Vol_x_50d",
+               "Close", "Chg_1D_%", "Liquid", "Sector", "Company Name"]
+# --- POCKET PIVOT END ---
 COLS_ENTRY = ["Symbol", "Entry_Score", "Entry_Type", "RS_Rating", "TT_Score", "Sector_Strength",
               "Sector_Rank", "Pivot", "Pct_To_Pivot", "Breakout_Days_Ago", "Breakout_Vol_x",
               "VCP_Breakout_Days_Ago", "VCP_Breakout_Vol_x", "Pct_Above_50SMA", "Extension_State",
