@@ -87,6 +87,7 @@ MP_SCAN_VIEWS = (
     ("Darvas Box", "▣", "scan-darvas"),
     ("Entry Candidates", "✦", "scan-entry"),
     ("Volume Breakout", "↥", "scan-volume"),
+    ("Pocket Pivot", "◉", "scan-pocket"),
     ("Stage 1 Bases", "🌱", "scan-stage1"),
     ("RS Blue Dot", "●", "scan-bluedot"),
 )
@@ -117,6 +118,7 @@ MP_VIEW_SCREENS = {
     "scan-darvas": "Darvas Box",
     "scan-entry": "Entry Candidates",
     "scan-volume": "Volume Breakout",
+    "scan-pocket": "Pocket Pivot",
     "scan-stage1": "Stage 1 Bases",
     "scan-bluedot": "RS Blue Dot",
     "list-master": "Master List",
@@ -496,7 +498,7 @@ SIDEBAR_SCREEN_GROUPS = (
     ("Screens · Scans", (
         ("Top Picks", "★"), ("Momentum Leader", "↗"), ("Trend Template", "✓"),
         ("VCP Setup", ""), ("Darvas Box", "▣"), ("Entry Candidates", ""),
-        ("Volume Breakout", "↥"), ("Stage 1 Bases", ""), ("RS Blue Dot", "●"),
+        ("Volume Breakout", "↥"), ("Pocket Pivot", "◉"), ("Stage 1 Bases", ""), ("RS Blue Dot", "●"),
     )),
     ("Screens · Lists & Portfolio", (
         ("Master List", ""), ("MF Inflow", "₹"), ("Weekly Shortlist", ""),
@@ -1043,6 +1045,9 @@ CONFLUENCE_WEIGHTS = {
     "VCP Breakout": 10,
     "Entry Candidates": 14,
     "Volume Breakout": 8,
+    # --- POCKET PIVOT START (rollback-safe: Master List tag) ---
+    "Pocket Pivot": 8,
+    # --- POCKET PIVOT END ---
     "Stage 1 Bases": 5,
     "RS Blue Dot": 8,
     "Minervini Pro": 13,
@@ -1124,6 +1129,15 @@ tt = df[df.TT_Pass]
 blue = df[df.RS_Blue_Dot & (df.RS_Rating >= pref_rs)]
 vcp = df[df.VCP_Setup].sort_values("Pct_To_Pivot")
 brk = df[df.Vol_Breakout].sort_values(["Breakout_Days_Ago", "Breakout_Vol_x"], ascending=[True, False])
+# --- POCKET PIVOT START (rollback-safe: additive screen only) ---
+if "Pocket_Pivot" in df.columns:
+    pp = df[_series_flag(df["Pocket_Pivot"], df.index)].copy()
+    _pp_order = [c for c in ("Pocket_Pivot_Vol_Ratio", "RS_Rating") if c in pp.columns]
+    if _pp_order:
+        pp = pp.sort_values(_pp_order, ascending=False)
+else:
+    pp = df.iloc[0:0].copy()
+# --- POCKET PIVOT END ---
 s1 = df[df.Stage1_Base].sort_values("Base_Days", ascending=False)
 
 # Momentum Candidates: objective daily fields narrow the universe; chart-only
@@ -1176,6 +1190,9 @@ master_sources = [
     # --- DARVAS BOX END ---
     ("Entry Candidates", entry_candidates, CONFLUENCE_WEIGHTS["Entry Candidates"]),
     ("Volume Breakout", brk, CONFLUENCE_WEIGHTS["Volume Breakout"]),
+    # --- POCKET PIVOT START (rollback-safe: Master List tag) ---
+    ("Pocket Pivot", pp, CONFLUENCE_WEIGHTS.get("Pocket Pivot", 8)),
+    # --- POCKET PIVOT END ---
     ("Stage 1 Bases", s1, CONFLUENCE_WEIGHTS["Stage 1 Bases"]),
     ("RS Blue Dot", blue, CONFLUENCE_WEIGHTS["RS Blue Dot"]),
     ("Minervini Pro", _entry_candidates(df, "Minervini Pro"), CONFLUENCE_WEIGHTS["Minervini Pro"]),
@@ -1204,6 +1221,7 @@ with slot_scans:
             ("Darvas Box", "▣", "scan-darvas", len(darvas_master)),
             ("Entry Candidates", "✦", "scan-entry", len(entry_candidates)),
             ("Volume Breakout", "↥", "scan-volume", len(brk)),
+            ("Pocket Pivot", "◉", "scan-pocket", len(pp)),
             ("Stage 1 Bases", "🌱", "scan-stage1", len(s1)),
             ("RS Blue Dot", "●", "scan-bluedot", len(blue)),
         )
@@ -1388,6 +1406,7 @@ def _render_view_only(key: str):
         "scan-darvas": {"title": "Darvas Box", "desc": "Box breakout · defined risk"},
         "scan-entry": {"title": "Entry Candidates", "desc": "Ranked shortlist · RS + trend"},
         "scan-volume": {"title": "Volume Breakout", "desc": "Last 3 days · above average"},
+        "scan-pocket": {"title": "Pocket Pivot", "desc": "Up day · volume above prior down-day max"},
         "scan-stage1": {"title": "Stage 1 Bases", "desc": "Early setups · flat 30-week average"},
         "scan-bluedot": {"title": "RS Blue Dot", "desc": "RS line at a new high"},
         "list-top20": {"title": "Top 20", "desc": "Weekly & monthly shortlist · 20 names"},
@@ -2375,6 +2394,7 @@ SCREEN_TABS = {
     # --- DARVAS BOX END ---
     "Entry Candidates": "entry",
     "Volume Breakout": "breakouts",
+    "Pocket Pivot": "pocket",
     "Stage 1 Bases": "bases",
     "RS Blue Dot": "blue_dot",
     # --- MASTER LIST START (rollback-safe) ---
@@ -2409,6 +2429,7 @@ SCREEN_DESCRIPTIONS = {
     # --- DARVAS BOX END ---
     "entry": "Quality leaders at a usable entry point, scored on trend, sector, timing and risk.",
     "breakouts": "Recent price breakouts supported by elevated volume.",
+    "pocket": "Pocket pivots: an up day whose volume exceeds the largest down-day volume of the prior 10 sessions, near or reclaiming the 10/50-day average.",
     "bases": "Early sideways bases around a flat long-term moving average.",
     "blue_dot": "Stocks whose relative-strength line leads price to a 52-week high.",
     # --- MASTER LIST START (rollback-safe) ---
@@ -2910,6 +2931,23 @@ elif active_screen == "breakouts":
          f"{int(m.MAX_BASE_DEPTH * 100)}%, closing in the upper half of the day's range.",
          ui.COLS_PATTERN, ("Breakout_Days_Ago", 1), scan_date=selected_scan_date,
          history_dates=history_dates, history_key=history_key)
+elif active_screen == "pocket":
+    # --- POCKET PIVOT START (rollback-safe: additive screen only) ---
+    scan_frame, selected_scan_date, history_dates, history_key = select_setup_scan("pocket")
+    if "Pocket_Pivot" in scan_frame.columns:
+        historical_pocket = scan_frame[_series_flag(scan_frame["Pocket_Pivot"], scan_frame.index)].copy()
+    else:
+        historical_pocket = scan_frame.iloc[0:0].copy()
+    _hp_order = [c for c in ("Pocket_Pivot_Vol_Ratio", "RS_Rating") if c in historical_pocket.columns]
+    if _hp_order:
+        historical_pocket = historical_pocket.sort_values(_hp_order, ascending=False)
+    show(historical_pocket, "pocket_pivots",
+         f"<b>Pocket Pivot</b>: an up day whose volume exceeds the largest down-day volume of the prior "
+         f"{m.POCKET_PIVOT_LOOKBACK} sessions, with price at or reclaiming its 10/50-day average and not more "
+         f"than {m.POCKET_PIVOT_MAX_EXT_50:g}% above the 50-day average. Confirm the base on the chart.",
+         ui.COLS_POCKET, ("Pocket_Pivot_Vol_Ratio", -1), scan_date=selected_scan_date,
+         history_dates=history_dates, history_key=history_key)
+    # --- POCKET PIVOT END ---
 elif active_screen == "bases":
     show(s1, "stage1_bases",
          "<b>Stage 1</b> = price around a flat 150-day (30-week) average after a decline, with a sideways base of "
