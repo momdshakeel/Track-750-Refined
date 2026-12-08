@@ -43,6 +43,9 @@ import quant_momentum as qm  # noqa: E402
 # --- MODEL PORTFOLIO START (rollback-safe) ---
 import model_portfolio as portfolio  # noqa: E402
 # --- MODEL PORTFOLIO END ---
+# --- MOMENTUM PORTFOLIO START (rollback-safe) ---
+import momentum_portfolio as momentum  # noqa: E402
+# --- MOMENTUM PORTFOLIO END ---
 
 CACHE_HOURS = 6
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -97,6 +100,7 @@ MP_RANKED_VIEWS = (
 MP_LIST_VIEWS = (
     ("Master List", "▣", "list-master"),
     ("Monthly Model Portfolio", "◫", "portfolio"),
+    ("Momentum Portfolio", "◭", "momentum-portfolio"),
     ("Weekly Shortlist", "✓", "list-weekly"),
     ("Monthly Shortlist", "★", "list-monthly"),
     ("MF Inflow", "₹", "list-mf"),
@@ -123,6 +127,7 @@ MP_VIEW_SCREENS = {
     "scan-bluedot": "RS Blue Dot",
     "list-master": "Master List",
     "portfolio": "Monthly Model Portfolio",
+    "momentum-portfolio": "Momentum Portfolio",
     "list-weekly": "Weekly Shortlist",
     "list-monthly": "Monthly Shortlist",
     "list-mf": "MF Inflow",
@@ -301,6 +306,26 @@ def load_model_portfolio(refresh_token="initial"):
 # --- MODEL PORTFOLIO END ---
 
 
+# --- MOMENTUM PORTFOLIO START (rollback-safe loader) ---
+@st.cache_data(ttl=300, max_entries=20, show_spinner=False)
+def load_momentum_portfolio(refresh_token="initial"):
+    """Read the monthly Momentum Portfolio state from local data/ or the data URL."""
+    if DATA_URL:
+        response = requests.get(
+            f"{DATA_URL}/portfolio/momentum_portfolio.json", params={"_": refresh_token}, timeout=20
+        )
+        if response.status_code == 404:
+            return {}
+        response.raise_for_status()
+        return response.json()
+    path = os.path.join(DATA_DIR, "portfolio", "momentum_portfolio.json")
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+# --- MOMENTUM PORTFOLIO END ---
+
+
 @st.cache_data(ttl=24 * 3600, show_spinner=False)
 def fetch_universe():
     """Live fallback: Nifty Total Market list from NSE -> local copy -> Nifty 500 + Microcap 250."""
@@ -335,6 +360,14 @@ def compute_quant_momentum_scores(tickers: tuple):
     """Compute the book's 12-1 + FIP shortlist; results are cached in memory for 12 hours."""
     return qm.compute_scores(list(tickers))
 # --- QUANT MOMENTUM PANEL END ---
+
+
+# --- MOMENTUM PORTFOLIO START (rollback-safe cached prices) ---
+@st.cache_data(ttl=3600, show_spinner=False, max_entries=6)
+def momentum_prices(tickers: tuple):
+    """Download adjusted closes for the monthly momentum engine, cached for one hour."""
+    return momentum.download_adjusted_close(list(tickers), period=momentum.BENCHMARK_PERIOD)
+# --- MOMENTUM PORTFOLIO END ---
 
 
 saved = None
@@ -503,6 +536,7 @@ SIDEBAR_SCREEN_GROUPS = (
     ("Screens · Lists & Portfolio", (
         ("Master List", ""), ("MF Inflow", "₹"), ("Weekly Shortlist", ""),
         ("Monthly Shortlist", ""), ("Monthly Model Portfolio", ""),
+        ("Momentum Portfolio", "◭"),
     )),
     ("Screens · Research & Help", (
         ("Quant Momentum", ""), ("Breadth & Sectors", ""), ("All Stocks", ""),
@@ -2412,6 +2446,9 @@ SCREEN_TABS = {
     # --- MODEL PORTFOLIO START (rollback-safe screen) ---
     "Monthly Model Portfolio": "portfolio",
     # --- MODEL PORTFOLIO END ---
+    # --- MOMENTUM PORTFOLIO START (rollback-safe screen) ---
+    "Momentum Portfolio": "mport",
+    # --- MOMENTUM PORTFOLIO END ---
     # --- QUANT MOMENTUM PANEL START (rollback-safe screen) ---
     "Quant Momentum": "quant",
     # --- QUANT MOMENTUM PANEL END ---
@@ -2447,6 +2484,9 @@ SCREEN_DESCRIPTIONS = {
     # --- MODEL PORTFOLIO START (rollback-safe screen) ---
     "portfolio": "A paper 20-stock equal-weight portfolio rebalanced from the Monthly Shortlist, with holdings, trade log and monthly NAV history.",
     # --- MODEL PORTFOLIO END ---
+    # --- MOMENTUM PORTFOLIO START (rollback-safe screen) ---
+    "mport": "A separate paper momentum portfolio: 20 equal-weight names from a top-40 rank buffer, ranked by risk-adjusted 6-1 / 12-1 momentum and rebalanced on the first trading day of each month.",
+    # --- MOMENTUM PORTFOLIO END ---
     # --- QUANT MOMENTUM PANEL START (rollback-safe screen) ---
     "quant": "Book-style Quantitative Momentum: 12-1 return, top momentum decile, then the smoothest FIP half (max 50 names).",
     # --- QUANT MOMENTUM PANEL END ---
@@ -2934,17 +2974,26 @@ elif active_screen == "breakouts":
 elif active_screen == "pocket":
     # --- POCKET PIVOT START (rollback-safe: additive screen only) ---
     scan_frame, selected_scan_date, history_dates, history_key = select_setup_scan("pocket")
+    # Older archived scans (saved before this feature) do not contain Pocket Pivot columns.
+    # Fall back to the latest computed scan so the screen works immediately after deploy.
+    if "Pocket_Pivot" not in scan_frame.columns and "Pocket_Pivot" in df.columns:
+        scan_frame = df
+        selected_scan_date = None
+        history_dates, history_key = [], "pocket"
+        st.info("Pocket Pivot was added after the selected archived scan was saved. Showing the latest computed scan instead.")
     if "Pocket_Pivot" in scan_frame.columns:
         historical_pocket = scan_frame[_series_flag(scan_frame["Pocket_Pivot"], scan_frame.index)].copy()
     else:
         historical_pocket = scan_frame.iloc[0:0].copy()
+        st.warning("This scan data was generated before Pocket Pivot was added, so Pocket Pivot can't be evaluated for this date. Run the Daily scan / rebuild `latest.csv` with the updated code (or wait for the next scheduled Daily scan) to populate Pocket Pivot results.")
     _hp_order = [c for c in ("Pocket_Pivot_Vol_Ratio", "RS_Rating") if c in historical_pocket.columns]
     if _hp_order:
         historical_pocket = historical_pocket.sort_values(_hp_order, ascending=False)
     show(historical_pocket, "pocket_pivots",
          f"<b>Pocket Pivot</b>: an up day whose volume exceeds the largest down-day volume of the prior "
-         f"{m.POCKET_PIVOT_LOOKBACK} sessions, with price at or reclaiming its 10/50-day average and not more "
-         f"than {m.POCKET_PIVOT_MAX_EXT_50:g}% above the 50-day average. Confirm the base on the chart.",
+         f"{m.POCKET_PIVOT_LOOKBACK} sessions, with the day's low within 2% of the 10/50-day average, "
+         f"close above the 50-day average, upper half of the day's range, and not more than "
+         f"{m.POCKET_PIVOT_MAX_EXT_50:g}% above the 50-day average. Confirm the base on the chart.",
          ui.COLS_POCKET, ("Pocket_Pivot_Vol_Ratio", -1), scan_date=selected_scan_date,
          history_dates=history_dates, history_key=history_key)
     # --- POCKET PIVOT END ---
@@ -3365,6 +3414,169 @@ elif active_screen == "portfolio":
                          "Names": "Holdings", "Scan_Date": "Price scan"},
                  search_keys=["Date"])
 # --- MODEL PORTFOLIO END ---
+# --- MOMENTUM PORTFOLIO START (rollback-safe screen) ---
+elif active_screen == "mport":
+    refresh_token = st.session_state.get("data_refresh_token", "initial")
+    try:
+        mom_state = load_momentum_portfolio(refresh_token)
+    except Exception as error:
+        st.warning(f"Could not load the Momentum Portfolio ({error}).")
+        mom_state = {}
+    if not mom_state or not mom_state.get("holdings"):
+        st.info("No Momentum Portfolio yet. Run **Actions → Momentum portfolio → Run workflow** once "
+                "(or `python momentum_portfolio.py --start`). It ranks the eligible universe on "
+                "risk-adjusted 6-1 / 12-1 momentum, buys the top 20 at 5% each from Rs 5,00,000, "
+                "and rebalances on the first trading day of every month.")
+    else:
+        totals = momentum.summary(mom_state)
+        holdings = momentum.holdings_frame(mom_state)
+        candidates = momentum.candidates_frame(mom_state)
+        monthly = momentum.monthly_log_frame(mom_state)
+        trades = momentum.trades_frame(mom_state)
+        sectors = momentum.sector_frame(mom_state)
+        history = momentum.nav_frame(mom_state)
+        stats = momentum.performance(mom_state)
+        start_capital = totals["start_capital"]
+        inception = str(mom_state.get("inception", ""))[:10]
+        last_rebalance = str(mom_state.get("last_rebalance", ""))[:10]
+        last_month = str(mom_state.get("last_rebalance_month") or "")[:7]
+        mark_date = str(totals.get("mark_date") or last_rebalance)[:10]
+        today = datetime.now(IST).date()
+        next_rebalance = (
+            momentum.first_business_day(today)
+            if last_month < today.strftime("%Y-%m")
+            else momentum.next_rebalance_date(today)
+        )
+        regime = mom_state.get("regime") or {}
+        regime_on = bool(mom_state.get("regime_enabled"))
+        if not regime_on:
+            regime_text = "Off"
+        elif regime.get("risk_off"):
+            regime_text = "Risk-off · 50% equity"
+        else:
+            regime_text = "Risk-on · fully invested"
+
+        ui.kpis([
+            ("Portfolio value", momentum.inr(totals["nav"]), f"paper · started {inception}", ""),
+            ("Total return", f"{totals['return_pct']:+.1f}%", f"vs {momentum.inr(start_capital)}", ""),
+            ("Invested", f"{totals['invested_pct']:.1f}%", f"{momentum.inr(totals['holdings_value'])} in stocks", ""),
+            ("Cash", momentum.inr(totals["cash"]), "whole-share residual", ""),
+            ("Holdings", f"{totals['names']} / {momentum.MAX_HOLDINGS}", f"next rebalance {next_rebalance.strftime('%d-%m-%Y')}", ""),
+        ])
+        st.caption(f"Paper portfolio, no real money · 5% equal weight at rebalance · rank buffer keeps a name while "
+                   f"it stays in the top {momentum.POOL_SIZE} · sector cap {momentum.SECTOR_CAP} of {momentum.MAX_HOLDINGS} · "
+                   f"last rebalance {last_rebalance} · prices marked {mark_date} · no brokerage, slippage or taxes.")
+
+        reg_col, next_col = st.columns(2)
+        with reg_col:
+            st.markdown(f"**Market regime:** {regime_text}")
+            if regime_on and regime.get("benchmark_close") is not None:
+                st.caption(f"Nifty 500 {regime.get('benchmark_close'):,.0f} vs 200-DMA "
+                           f"{regime.get('benchmark_ma200'):,.0f} · {regime.get('below_200_streak', 0)} "
+                           f"of {momentum.REGIME_CONFIRM_DAYS} sessions below.")
+            elif not regime_on:
+                st.caption("Optional switch, off by default. When on, five consecutive month-end closes below the "
+                           "Nifty 500 200-DMA cut the portfolio to the top 10 at 5% plus 50% cash.")
+        with next_col:
+            st.markdown(f"**Next rebalance:** {next_rebalance.strftime('%d-%m-%Y')}")
+            st.caption("Ranks use the last trading day of the prior month; trades execute at the first trading "
+                       "day's close. A missed month catches up on the next run in the same month.")
+
+        st.markdown("#### Performance")
+        ui.kpis([
+            ("Total return", f"{stats['total_return_pct']:+.1f}%", "since inception", ""),
+            ("CAGR", f"{stats['cagr_pct']:+.1f}%", "annualised", ""),
+            ("Max drawdown", f"{stats['max_drawdown_pct']:.1f}%", "peak to trough", ""),
+            ("Volatility", f"{stats['volatility_pct']:.1f}%", "annualised daily", ""),
+            ("Sharpe", f"{stats['sharpe']:.2f}", "zero risk-free rate", ""),
+        ])
+        ui.kpis([
+            ("Turnover", f"{stats['turnover_x']:.2f}x", "traded / average NAV since inception", ""),
+            ("Win rate", "-" if stats.get("win_rate_pct") is None else f"{stats['win_rate_pct']:.0f}%",
+             "closed round-trips", ""),
+            ("Avg holding", "-" if stats.get("avg_holding_days") is None else f"{stats['avg_holding_days']:.0f} days",
+             "closed positions", ""),
+            ("Benchmark", "-" if totals.get("benchmark_return_pct") is None
+             else f"{totals['benchmark_return_pct']:+.1f}%", "Nifty 500 since inception", ""),
+            ("Candidates", f"{len(candidates)}", f"top {momentum.POOL_SIZE} pool", ""),
+        ])
+
+        if len(history) >= 2:
+            chart_data = history.dropna(subset=["Return_%"])
+            base = alt.Chart(chart_data).encode(
+                x=alt.X("Date:T", title=None),
+                tooltip=[alt.Tooltip("Date:T", title="Date"),
+                         alt.Tooltip("Portfolio_Value:Q", title="Portfolio", format=",.0f"),
+                         alt.Tooltip("Benchmark_Value:Q", title="Nifty 500", format=",.0f"),
+                         alt.Tooltip("Return_%:Q", title="Return %", format="+.1f"),
+                         alt.Tooltip("Benchmark_Return_%:Q", title="Benchmark %", format="+.1f")],
+            )
+            portfolio_line = base.mark_line(color="#3b82f6").encode(
+                y=alt.Y("Return_%:Q", title="Return %"))
+            bench_data = chart_data.dropna(subset=["Benchmark_Return_%"])
+            bench_line = alt.Chart(bench_data).mark_line(color="#94a3b8", strokeDash=[4, 3]).encode(
+                x=alt.X("Date:T", title=None),
+                y=alt.Y("Benchmark_Return_%:Q", title="Return %"),
+                tooltip=[alt.Tooltip("Date:T", title="Date"),
+                         alt.Tooltip("Benchmark_Return_%:Q", title="Benchmark %", format="+.1f")],
+            )
+            st.altair_chart((portfolio_line + bench_line).properties(height=240), use_container_width=True)
+            st.caption("Blue: portfolio return since inception. Dashed grey: Nifty 500 over the same window.")
+        else:
+            st.caption("The NAV chart appears once at least two sessions of forward history have been recorded.")
+
+        st.markdown("#### Current holdings")
+        ui.table(holdings, ui.COLS_MOMENTUM_HOLDINGS, ("Position_Value", -1), font, density,
+                 titles={"Momentum_Rank": "Momentum #", "Avg_Price": "Avg price",
+                         "Position_Value": "Position value", "Weight_%": "Weight", "P&L_%": "P&L",
+                         "Days_Held": "Days held", "Entry_Date": "Entry date"},
+                 search_keys=["Symbol", "Company Name"])
+        st.download_button("⬇️ Download holdings CSV",
+                           holdings.to_csv(index=False).encode("utf-8"),
+                           file_name=f"momentum_portfolio_holdings_{last_rebalance}.csv",
+                           mime="text/csv", key="dl_momentum_holdings")
+
+        st.markdown(f"#### Top {momentum.POOL_SIZE} candidates")
+        st.caption("Ranked on the risk-adjusted score. Status shows held names, new entries, names kept in the "
+                   "rank buffer, and blocked names (sector cap or price above the 5% affordability cap).")
+        ui.table(candidates, ui.COLS_MOMENTUM_POOL, ("Momentum_Rank", 1), font, density,
+                 titles={"Momentum_Rank": "Momentum #", "Momentum_Score": "Score",
+                         "Return_6M_%": "6-1 return", "Return_12M_%": "12-1 return",
+                         "Std_Dev_%": "12m std dev", "Z_6M": "Z 6m", "Z_12M": "Z 12m",
+                         "RS_Rating": "RS Rating"},
+                 search_keys=["Symbol", "Company Name"])
+        st.download_button("⬇️ Download candidates CSV",
+                           candidates.to_csv(index=False).encode("utf-8"),
+                           file_name=f"momentum_portfolio_candidates_{last_rebalance}.csv",
+                           mime="text/csv", key="dl_momentum_candidates")
+
+        st.markdown("#### Monthly rebalance log")
+        ui.table(monthly, ui.COLS_MOMENTUM_MONTHLY, ("Month", -1), font, density,
+                 titles={"Rebalance_Date": "Rebalance", "Portfolio_Value": "Portfolio value",
+                         "Return_%": "Return", "Scan_Date": "Price scan"},
+                 empty="The first monthly rebalance is due on the first trading day of next month.",
+                 search_keys=["Month"])
+
+        st.markdown("#### Sector exposure")
+        ui.table(sectors, ui.COLS_MOMENTUM_SECTORS, ("Weight_%", -1), font, density,
+                 titles={"Position_Value": "Position value", "Weight_%": "Weight", "Limit": "Sector limit"},
+                 search_keys=["Sector"])
+
+        st.markdown("#### Trade log")
+        ui.table(trades, ui.COLS_TRADES, ("Trade_Date", -1), font, density,
+                 empty="No trades yet.",
+                 titles={"Trade_Date": "Date", "Trade_Price": "Price", "Trade_Value": "Value",
+                         "Cash_After": "Cash after"},
+                 search_keys=["Symbol", "Company Name"])
+
+        st.markdown("#### Daily NAV history")
+        ui.table(history, ui.COLS_MOMENTUM_NAV, ("Date", -1), font, density,
+                 empty="NAV history starts with the next marked session.",
+                 titles={"Portfolio_Value": "Portfolio value", "Return_%": "Return",
+                         "Benchmark_Value": "Nifty 500 value", "Benchmark_Return_%": "Nifty 500 return",
+                         "Names": "Holdings"},
+                 search_keys=["Date"])
+# --- MOMENTUM PORTFOLIO END ---
 # --- QUANT MOMENTUM PANEL START (rollback-safe screen) ---
 elif active_screen == "quant":
     qm_source = result.copy()

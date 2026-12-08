@@ -649,6 +649,28 @@ SPEC = {
     "QM_History": dict(t="Price days", type="n0", pri=3),
     "QM_As_Of": dict(t="QM as of", type="text", pri=3, left=True),
     # --- QUANT MOMENTUM PANEL END ---
+    # --- MOMENTUM PORTFOLIO START (rollback-safe) ---
+    "Momentum_Score": dict(t="Score", type="n2", pri=1),
+    "Return_6M_%": dict(t="6-1 return", type="spct", pri=1),
+    "Return_12M_%": dict(t="12-1 return", type="spct", pri=1),
+    "Std_Dev_%": dict(t="12m std dev", type="pct", pri=2),
+    "Ratio_6M": dict(t="6m ratio", type="n2", pri=3),
+    "Ratio_12M": dict(t="12m ratio", type="n2", pri=3),
+    "Z_6M": dict(t="Z 6m", type="n2", pri=2),
+    "Z_12M": dict(t="Z 12m", type="n2", pri=2),
+    "Weighted_Z": dict(t="Weighted Z", type="n2", pri=2),
+    "Status": dict(t="Status", type="text", pri=1, left=True),
+    "Entry_Date": dict(t="Entry date", type="text", pri=2, left=True),
+    "Month": dict(t="Month", type="text", pri=1, left=True),
+    "Rebalance_Date": dict(t="Rebalance", type="text", pri=1, left=True),
+    "Entries": dict(t="Entries", type="n0", pri=2),
+    "Exits": dict(t="Exits", type="n0", pri=2),
+    "Regime": dict(t="Regime", type="text", pri=2, left=True),
+    "Limit": dict(t="Sector limit", type="n0", pri=3),
+    "Cash": dict(t="Cash", type="money", pri=3),
+    "Benchmark_Value": dict(t="Benchmark", type="money", pri=2),
+    "Benchmark_Return_%": dict(t="Benchmark return", type="spct", pri=1),
+    # --- MOMENTUM PORTFOLIO END ---
     "Stop_Distance_%": dict(t="Stop distance", type="pct", pri=2),
     "Pivot": dict(t="Pivot", type="n2", pri=2),
     "Pct_To_Pivot": dict(t="To pivot", type="pct", pri=1),
@@ -748,6 +770,19 @@ COLS_QUANT_MOMENTUM = ["Symbol", "QM_Rank", "QM_12_1_%", "FIP", "QM_Quality",
                        "Stage", "QM_Pos_Days_%", "QM_Neg_Days_%", "QM_History",
                        "QM_As_Of", "Sector", "Company Name"]
 # --- QUANT MOMENTUM PANEL END ---
+# --- MOMENTUM PORTFOLIO START (rollback-safe columns) ---
+COLS_MOMENTUM_HOLDINGS = ["Symbol", "Company Name", "Sector", "Momentum_Rank", "Units",
+                          "Avg_Price", "Close", "Position_Value", "Weight_%", "P&L_%",
+                          "Days_Held", "Entry_Date"]
+COLS_MOMENTUM_POOL = ["Momentum_Rank", "Symbol", "Company Name", "Sector", "Momentum_Score",
+                      "Return_6M_%", "Return_12M_%", "Std_Dev_%", "Z_6M", "Z_12M",
+                      "RS_Rating", "Close", "Status"]
+COLS_MOMENTUM_MONTHLY = ["Month", "Rebalance_Date", "Portfolio_Value", "Return_%", "Cash",
+                         "Names", "Entries", "Exits", "Regime", "Scan_Date"]
+COLS_MOMENTUM_SECTORS = ["Sector", "Stocks", "Position_Value", "Weight_%", "Limit"]
+COLS_MOMENTUM_NAV = ["Date", "Portfolio_Value", "Return_%", "Benchmark_Value",
+                     "Benchmark_Return_%", "Cash", "Names"]
+# --- MOMENTUM PORTFOLIO END ---
 COLS_SECTOR_STRENGTH = ["Rank", "Group", "Sector_Score", "Stocks", "Median_RS", "Avg_RS", "Avg_RS_Change",
                         "Pct_RS80", "Pct_TT_Pass", "Pct_Above_200", "Pct_Stage2", "TT_Pass_Count", "Blue_Dots",
                         "Avg_Weighted_Return_%", "Top_Stocks"]
