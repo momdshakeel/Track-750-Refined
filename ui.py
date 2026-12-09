@@ -759,10 +759,11 @@ COLS_MONTHLY = ["Symbol", "Confluence_Score", "Tier", "Filter_Count", "In_Filter
 # --- MONTHLY SHORTLIST END ---
 # --- MODEL PORTFOLIO START (rollback-safe) ---
 COLS_PORTFOLIO = ["Symbol", "Company Name", "Sector", "Units", "Avg_Price", "Close",
-                  "Position_Value", "Weight_%", "P&L_%", "Days_Held"]
+                  "Price_Date", "Position_Value", "Weight_%", "P&L_%", "Days_Held"]
 COLS_TRADES = ["Trade_Date", "Action", "Symbol", "Company Name", "Units", "Trade_Price",
                "Trade_Value", "Reason", "Cash_After"]
-COLS_PORTFOLIO_HISTORY = ["Date", "Portfolio_Value", "Return_%", "Cash", "Names", "Scan_Date"]
+COLS_PORTFOLIO_HISTORY = ["Date", "Portfolio_Value", "Return_%", "Cash", "Names",
+                          "Price_Date", "Scan_Date"]
 # --- MODEL PORTFOLIO END ---
 # --- QUANT MOMENTUM PANEL START (rollback-safe defaults) ---
 COLS_QUANT_MOMENTUM = ["Symbol", "QM_Rank", "QM_12_1_%", "FIP", "QM_Quality",

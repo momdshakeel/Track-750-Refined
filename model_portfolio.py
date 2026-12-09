@@ -5,14 +5,20 @@ saved daily scan, then rebalances a paper portfolio to equal weight across the
 top 20 names (5% each, whole shares, cash kept for the rounding residual).
 The trade log and monthly NAV history live in data/portfolio/model_portfolio.json.
 
-No Yahoo fetch and no Streamlit dependency, so the GitHub Action and the app use
-the exact same maths.
+Every trade and mark uses the *day-end close* of the rebalance/valuation session
+(Yahoo Finance) - never a stale scan snapshot or an intraday quote. The saved
+scan still supplies the company/sector metadata and a fallback price if Yahoo is
+unavailable.
+
+No Streamlit dependency, so the GitHub Action and the app use the exact same maths.
 """
 import json
 import os
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
+
+import market_prices
 
 DATA_DIR = "data"
 MONTHLY_FILE = os.path.join(DATA_DIR, "monthly", "monthly_shortlist.json")
@@ -96,6 +102,71 @@ def price_map(frame):
     return prices
 
 
+def day_end_price_map(frame, symbols, as_of=None, fallback=None, closes=None):
+    """Price map using the day-end close on/before `as_of` (Yahoo Finance).
+
+    Company and sector still come from the saved scan. When Yahoo does not return
+    a symbol, the saved scan close (or a previously stored mark) is used so the
+    workflow never fails on a single missing ticker.
+    """
+    base = price_map(frame)
+    stored = dict(fallback or {})
+    wanted = []
+    seen = set()
+    for value in symbols or []:
+        symbol = str(value or "").strip().upper()
+        if symbol and symbol not in seen:
+            wanted.append(symbol)
+            seen.add(symbol)
+
+    if closes is None:
+        try:
+            closes = market_prices.download_day_end_closes(wanted, as_of=as_of)
+        except Exception:  # noqa: BLE001 - fall back to the saved scan / stored mark
+            closes = {}
+
+    prices = {}
+    for symbol in wanted:
+        meta = base.get(symbol, {})
+        old = stored.get(symbol, {})
+        mark = closes.get(symbol, {})
+        price = mark.get("price")
+        if price is None:
+            price = old.get("price") or meta.get("price")
+        if not price:
+            continue
+        prices[symbol] = {
+            "price": float(price),
+            "company": meta.get("company") or old.get("company", ""),
+            "sector": meta.get("sector") or old.get("sector", ""),
+            "date": str(mark.get("date") or old.get("date", ""))[:10],
+            "source": "Yahoo day-end" if mark.get("price") is not None else "saved fallback",
+        }
+    return prices
+
+
+def state_price_map(state, frame=None, as_of=None, closes=None):
+    """Live day-end price map for an existing portfolio state (used by the app)."""
+    holdings = state.get("holdings", []) or []
+    stored = {
+        str(h.get("symbol", "")).upper(): {
+            "price": h.get("last_price"),
+            "company": h.get("company", ""),
+            "sector": h.get("sector", ""),
+            "date": str(h.get("last_price_date", ""))[:10],
+        }
+        for h in holdings if h.get("symbol")
+    }
+    return day_end_price_map(frame, list(stored), as_of=as_of, fallback=stored, closes=closes)
+
+
+def latest_price_date(prices, default=""):
+    """Latest day-end date across a price map."""
+    dates = [str(info.get("date") or "")[:10] for info in (prices or {}).values()]
+    dates = [value for value in dates if value]
+    return max(dates) if dates else str(default or "")[:10]
+
+
 def latest_monthly_snapshot(path=MONTHLY_FILE):
     history = _load_json(path)
     snapshots = [s for s in history.get("snapshots", []) if s.get("rows")]
@@ -142,7 +213,9 @@ def holdings_frame(state, prices, today=None):
     records = []
     total = 0.0
     for holding in state.get("holdings", []) or []:
+        info = prices.get(holding.get("symbol"), {})
         price = _holding_price(holding, prices)
+        price_date = str(info.get("date") or holding.get("last_price_date", ""))[:10]
         units = float(holding.get("units", 0))
         value = units * price
         total += value
@@ -159,6 +232,7 @@ def holdings_frame(state, prices, today=None):
             "Units": int(units),
             "Avg_Price": _number(avg_price),
             "Close": _number(price),
+            "Price_Date": price_date,
             "Position_Value": _money(value),
             "Weight_%": None,
             "P&L_%": round((price / avg_price - 1) * 100, 2) if avg_price else None,
@@ -198,6 +272,7 @@ def nav_frame(state):
         "Cash": _number(s.get("cash")),
         "Names": s.get("names"),
         "Scan_Date": str(s.get("scan_date", ""))[:10],
+        "Price_Date": str(s.get("price_date") or s.get("scan_date") or "")[:10],
     } for s in state.get("snapshots", []) or []]
     frame = pd.DataFrame(records)
     if not frame.empty:
@@ -206,7 +281,7 @@ def nav_frame(state):
 
 
 # ------------------------------------------------------------------ rebalance
-def rebalance(state, monthly_snapshot, prices, trade_date, scan_date=""):
+def rebalance(state, monthly_snapshot, prices, trade_date, scan_date="", price_date=""):
     """Rebalance to equal weight on the shortlist names and return the new state."""
     trade_date = str(trade_date)[:10]
     month = trade_date[:7]
@@ -222,7 +297,7 @@ def rebalance(state, monthly_snapshot, prices, trade_date, scan_date=""):
         if len(targets) >= MAX_HOLDINGS:
             break
     if not targets:
-        raise RuntimeError("None of the Monthly Shortlist names has a price in the saved scan.")
+        raise RuntimeError("None of the Monthly Shortlist names has a usable day-end close or saved price.")
 
     if not state:
         capital = float(os.environ.get("MODEL_PORTFOLIO_CAPITAL", DEFAULT_CAPITAL))
@@ -260,6 +335,7 @@ def rebalance(state, monthly_snapshot, prices, trade_date, scan_date=""):
             "value": _money(units * price),
             "reason": reason,
             "cash_after": _money(cash),
+            "price_date": str(price_date or trade_date)[:10],
         })
 
     # Exit names that dropped out of the monthly shortlist.
@@ -307,7 +383,7 @@ def rebalance(state, monthly_snapshot, prices, trade_date, scan_date=""):
                 holdings[symbol] = holding
                 reason = "New monthly entry"
             holding["last_price"] = _money(price)
-            holding["last_price_date"] = scan_date or trade_date
+            holding["last_price_date"] = str(price_date or scan_date or trade_date)[:10]
             add_trade(symbol, "BUY", delta, price, reason)
         elif delta < 0:
             sold = -delta
@@ -316,7 +392,7 @@ def rebalance(state, monthly_snapshot, prices, trade_date, scan_date=""):
             holding["units"] = held - sold
             holding["cost"] = _money(holding["units"] * float(holding.get("avg_price", price)))
             holding["last_price"] = _money(price)
-            holding["last_price_date"] = scan_date or trade_date
+            holding["last_price_date"] = str(price_date or scan_date or trade_date)[:10]
             add_trade(symbol, "SELL", sold, price, "Trim to equal weight")
             if holding["units"] <= 0:
                 holdings.pop(symbol, None)
@@ -325,7 +401,7 @@ def rebalance(state, monthly_snapshot, prices, trade_date, scan_date=""):
     for symbol, holding in holdings.items():
         price = _holding_price(holding, prices)
         holding["last_price"] = _money(price)
-        holding["last_price_date"] = scan_date or trade_date
+        holding["last_price_date"] = str(price_date or scan_date or trade_date)[:10]
 
     holdings_value = sum(float(h.get("units", 0)) * _holding_price(h, prices) for h in holdings.values())
     nav = cash + holdings_value
@@ -339,6 +415,8 @@ def rebalance(state, monthly_snapshot, prices, trade_date, scan_date=""):
         "return_pct": round((nav / start - 1) * 100, 2) if start else 0.0,
         "names": len(holdings),
         "scan_date": str(scan_date or trade_date)[:10],
+        "price_date": str(price_date or scan_date or trade_date)[:10],
+        "price_basis": "Yahoo Finance day-end close",
     }
 
     state["cash"] = _money(cash)
@@ -368,21 +446,33 @@ def main():
         return
 
     frame, info = m.load_saved_results(DATA_DIR)
-    prices = price_map(frame)
     snapshot = latest_monthly_snapshot()
     if state and str(snapshot.get("date", ""))[:7] != today.strftime("%Y-%m"):
         print(f"Latest Monthly Shortlist is {str(snapshot.get('date', ''))[:10]}, not this month; "
               "run the Monthly shortlist job first. Rebalance skipped.")
         return
     scan_date = str(info.get("as_of", ""))[:10]
-    state = rebalance(state, snapshot, prices, today.isoformat(), scan_date)
+    symbols = [row.get("Symbol") for row in snapshot.get("rows", [])]
+    symbols += [h.get("symbol") for h in (state or {}).get("holdings", [])]
+    stored = {
+        str(h.get("symbol", "")).upper(): {
+            "price": h.get("last_price"),
+            "company": h.get("company", ""),
+            "sector": h.get("sector", ""),
+            "date": str(h.get("last_price_date", ""))[:10],
+        }
+        for h in (state or {}).get("holdings", []) if h.get("symbol")
+    }
+    prices = day_end_price_map(frame, symbols, as_of=today.isoformat(), fallback=stored)
+    price_date = latest_price_date(prices, scan_date)
+    state = rebalance(state, snapshot, prices, today.isoformat(), scan_date, price_date=price_date)
     save_state(state)
 
     buys = sum(1 for t in state["trades"] if t.get("date") == today.isoformat() and t["action"] == "BUY")
     sells = sum(1 for t in state["trades"] if t.get("date") == today.isoformat() and t["action"] == "SELL")
     print(f"Model portfolio {today}: {len(state['holdings'])} holdings, "
           f"NAV ₹{state['snapshots'][-1]['nav']:,.2f}, {buys} buys, {sells} sells, "
-          f"cash ₹{state['cash']:,.2f}, prices from {scan_date or 'n/a'}.")
+          f"cash ₹{state['cash']:,.2f}, day-end prices as of {price_date or 'n/a'}.")
 
 
 if __name__ == "__main__":

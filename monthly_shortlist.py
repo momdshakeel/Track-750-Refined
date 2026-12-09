@@ -2,7 +2,11 @@
 
 Reads the saved daily scan (data/latest.csv) and the shared Master List engine,
 picks the strongest names, and keeps 13 monthly snapshots in
-data/monthly/monthly_shortlist.json. No Yahoo fetch and no Streamlit dependency.
+data/monthly/monthly_shortlist.json.
+
+The ranking uses the saved scan, but the recorded selection price is the
+*day-end close* of the last completed session on or before the snapshot date
+(Yahoo Finance). No Streamlit dependency.
 """
 import json
 import os
@@ -10,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 
+import market_prices
 import master_engine
 import nse500_rs_rating as m
 
@@ -58,11 +63,18 @@ def build_snapshot(frame, info, selection_date, size):
     sort_columns = [c for c in ("Confluence_Score", "RS_Rating", "Filter_Count") if c in master.columns]
     ranked = master.sort_values(sort_columns, ascending=[False] * len(sort_columns)).head(size)
 
+    symbols = [_text(row.get("Symbol")).strip().upper() for _, row in ranked.iterrows()]
+    # Every selection is recorded at the day-end close, not the saved scan snapshot.
+    closes = market_prices.download_day_end_closes(symbols, as_of=selection_date)
+
     rows = []
     for _, row in ranked.iterrows():
-        close = _number(row.get("Close"))
+        symbol = _text(row.get("Symbol")).strip()
+        scan_close = _number(row.get("Close"))
+        mark = closes.get(symbol.upper(), {})
+        close = _number(mark.get("price")) if mark.get("price") is not None else scan_close
         rows.append({
-            "Symbol": _text(row.get("Symbol")),
+            "Symbol": symbol,
             "Company Name": _text(row.get("Company Name")),
             "Sector": _text(row.get("Sector")),
             "Confluence_Score": _integer(row.get("Confluence_Score")),
@@ -74,13 +86,19 @@ def build_snapshot(frame, info, selection_date, size):
             "Stage": _text(row.get("Stage")),
             "Close": close,
             "Close_At_Selection": close,
+            "Scan_Close": scan_close,
+            "Price_Date": str(mark.get("date", ""))[:10],
+            "Close_Source": "Yahoo day-end" if mark.get("price") is not None else "saved scan",
             "Gain_Since_Selection_%": 0.0 if close is not None else None,
             "Selection_Date": selection_date,
         })
 
+    price_dates = [row["Price_Date"] for row in rows if row["Price_Date"]]
     return {
         "date": selection_date,
         "scan_date": _text(info.get("as_of"))[:10],
+        "price_date": max(price_dates) if price_dates else _text(info.get("as_of"))[:10],
+        "price_basis": "Yahoo Finance day-end close (fallback: saved scan close)",
         "generated_at": datetime.now(IST).isoformat(timespec="seconds"),
         "size": len(rows),
         "source": "Master List (11 scanner filters)",
@@ -120,7 +138,8 @@ def main():
 
     top_names = ", ".join(row["Symbol"] for row in snapshot["rows"][:5]) or "none"
     print(f"Monthly shortlist {selection_date}: {len(snapshot['rows'])} names from "
-          f"{snapshot['scan_date']} scan; kept {len(history['snapshots'])} snapshots.")
+          f"{snapshot['scan_date']} scan, priced at the {snapshot['price_date']} day-end close; "
+          f"kept {len(history['snapshots'])} snapshots.")
     print(f"Top 5: {top_names}")
 
 

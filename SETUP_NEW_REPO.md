@@ -67,6 +67,12 @@ git push -u origin main
 7. Open the **Actions** tab → **Model portfolio** → **Run workflow** once. This creates
    `data/portfolio/model_portfolio.json` with the first paper 20-stock equal-weight portfolio and its trade log.
    Afterwards it rebalances in the first week of each month at 6:30 PM IST.
+8. Open the **Actions** tab → **Momentum portfolio** → **Run workflow** once. This creates
+   `data/portfolio/momentum_portfolio.json` with the separate 20-stock momentum portfolio at the 2026-12-01
+   inception. Afterwards it refreshes on weekday evenings and rebalances on the first trading day of each month.
+
+The weekly, monthly, model and momentum jobs fetch only the selected/hold names' day-end closes from Yahoo
+Finance (`market_prices.py` / `momentum_portfolio.py`), so trades and valuations match the close shown on Yahoo.
 
 Your old repository's Actions and data are completely separate.
 

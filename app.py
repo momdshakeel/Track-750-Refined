@@ -30,6 +30,7 @@ import requests
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import nse500_rs_rating as m  # noqa: E402
+import market_prices  # noqa: E402
 import ui  # noqa: E402
 # --- FUNDAMENTALS PANEL START (rollback-safe) ---
 import fundamentals_panel as fp  # noqa: E402
@@ -352,6 +353,12 @@ def compute(meta: pd.DataFrame, shares: pd.Series):
 def load_chart_history(symbol: str, period: str):
     """Cache on-demand chart downloads so reopening the same stock is instant."""
     return m.download_chart_history(symbol, period)
+
+
+@st.cache_data(ttl=1800, show_spinner=False, max_entries=40)
+def load_day_end_closes(symbols: tuple, as_of: str = ""):
+    """Cache the latest Yahoo day-end closes used by the shortlist/portfolio screens."""
+    return market_prices.download_day_end_closes(list(symbols), as_of=as_of or None)
 
 
 # --- QUANT MOMENTUM PANEL START (rollback-safe cached engine) ---
@@ -2585,7 +2592,8 @@ def _render_top20_view():
         return
     frame = pd.DataFrame(rows)
     _set_view_note(
-        f"<b>{mode} Top 20</b> from the {_day_label(snap.get('scan_date', as_of.date()))} scan. "
+        f"<b>{mode} Top 20</b> ranked from the {_day_label(snap.get('scan_date', as_of.date()))} scan, "
+        f"priced at the {_day_label(snap.get('price_date') or snap.get('scan_date', as_of.date()))} day-end close. "
         "This is the stored ranked shortlist; it is not a new calculation.",
         count=len(frame), title="Top 20", desc="Weekly & monthly shortlist · 20 names",
     )
@@ -3098,10 +3106,22 @@ elif active_screen == "weekly":
         previous_rows = previous.get("rows", []) if previous else []
         previous_symbols = {str(r.get("Symbol", "")) for r in previous_rows}
 
+        shown_symbols = {str(r.get("Symbol", "")) for r in snap.get("rows", [])} | previous_symbols
+        live_closes = {}
+        try:
+            live_closes = load_day_end_closes(tuple(sorted(s for s in shown_symbols if s)))
+        except Exception:
+            live_closes = {}
         current_close = {}
         if {"Symbol", "Close"}.issubset(result.columns):
             for _, row in result.iterrows():
                 current_close[str(row["Symbol"])] = pd.to_numeric(row["Close"], errors="coerce")
+        for symbol, mark in live_closes.items():
+            if mark.get("price") is not None:
+                current_close[symbol] = float(mark["price"])
+        live_dates = [str(mark.get("date", ""))[:10] for mark in live_closes.values() if mark.get("date")]
+        latest_close_date = max(live_dates) if live_dates else str(
+            snap.get("price_date") or snap.get("scan_date") or "")[:10]
 
         def _gain(row):
             selected = pd.to_numeric(row.get("Close_At_Selection", row.get("Close")), errors="coerce")
@@ -3167,17 +3187,19 @@ elif active_screen == "weekly":
             ("Names this week", len(weekly_frame), selected_week, ""),
             ("Added this week", added_count, "vs previous Sunday", ""),
             ("Average gain", f"{weekly_gains.mean():+.1f}%" if not weekly_gains.empty else "–",
-             "vs latest scan", ""),
+             f"vs {_day_label(latest_close_date)} close" if latest_close_date else "vs latest close", ""),
         ])
         st.caption(f"Selected from the {_day_label(snap.get('scan_date', as_of.date()))} scan · "
+                   f"selection and gain prices use the day-end close "
+                   f"({_day_label(latest_close_date) if latest_close_date else 'latest session'}) · "
                    f"generated {str(snap.get('generated_at', ''))[:19].replace('T', ' ')} IST · "
                    f"stored in data/weekly (13 Sunday snapshots max).")
 
         show(weekly_frame, "weekly_shortlist",
              "<b>Weekly Shortlist</b> is created every Sunday at 5 PM IST from the saved daily scan. "
              "It ranks the same <b>Master List</b> built from all 11 scanner filters by Confluence Score, "
-             "RS Rating and # filters, then stores the top 20 with their selection close. "
-             "<b>Gain since selection</b> compares that close with the latest scan. "
+             "RS Rating and # filters, then stores the top 20 at the day-end close. "
+             "<b>Gain since selection</b> compares that day-end close with the latest day-end close. "
              "<b>Added / Removed</b> compares this Sunday with the previous Sunday. "
              "Thirteen snapshots (about three months) are kept.",
              ui.COLS_WEEKLY, ("Confluence_Score", -1),
@@ -3227,10 +3249,22 @@ elif active_screen == "monthly":
         previous_rows = previous.get("rows", []) if previous else []
         previous_symbols = {str(r.get("Symbol", "")) for r in previous_rows}
 
+        shown_symbols = {str(r.get("Symbol", "")) for r in snap.get("rows", [])} | previous_symbols
+        live_closes = {}
+        try:
+            live_closes = load_day_end_closes(tuple(sorted(s for s in shown_symbols if s)))
+        except Exception:
+            live_closes = {}
         current_close = {}
         if {"Symbol", "Close"}.issubset(result.columns):
             for _, row in result.iterrows():
                 current_close[str(row["Symbol"])] = pd.to_numeric(row["Close"], errors="coerce")
+        for symbol, mark in live_closes.items():
+            if mark.get("price") is not None:
+                current_close[symbol] = float(mark["price"])
+        live_dates = [str(mark.get("date", ""))[:10] for mark in live_closes.values() if mark.get("date")]
+        latest_close_date = max(live_dates) if live_dates else str(
+            snap.get("price_date") or snap.get("scan_date") or "")[:10]
 
         def _gain(row):
             selected = pd.to_numeric(row.get("Close_At_Selection", row.get("Close")), errors="coerce")
@@ -3296,17 +3330,19 @@ elif active_screen == "monthly":
             ("Names this month", len(monthly_frame), selected_month, ""),
             ("Added this month", added_count, "vs previous month", ""),
             ("Average gain", f"{monthly_gains.mean():+.1f}%" if not monthly_gains.empty else "–",
-             "vs latest scan", ""),
+             f"vs {_day_label(latest_close_date)} close" if latest_close_date else "vs latest close", ""),
         ])
         st.caption(f"Selected from the {_day_label(snap.get('scan_date', as_of.date()))} scan · "
+                   f"selection and gain prices use the day-end close "
+                   f"({_day_label(latest_close_date) if latest_close_date else 'latest session'}) · "
                    f"generated {str(snap.get('generated_at', ''))[:19].replace('T', ' ')} IST · "
                    f"stored in data/monthly (13 monthly snapshots max).")
 
         show(monthly_frame, "monthly_shortlist",
              "<b>Monthly Shortlist</b> is created on the 1st of every month at 5 PM IST from the saved daily scan. "
              "It ranks the same <b>Master List</b> built from all 11 scanner filters by Confluence Score, "
-             "RS Rating and # filters, then stores the top 20 with their selection close. "
-             "<b>Gain since selection</b> compares that close with the latest scan. "
+             "RS Rating and # filters, then stores the top 20 at the day-end close. "
+             "<b>Gain since selection</b> compares that day-end close with the latest day-end close. "
              "<b>Added / Removed</b> compares this month with the previous month. "
              "Thirteen snapshots (about one year) are kept.",
              ui.COLS_MONTHLY, ("Confluence_Score", -1),
@@ -3341,10 +3377,15 @@ elif active_screen == "portfolio":
         model_state = {}
     if not model_state or not model_state.get("holdings"):
         st.info("No Monthly Model Portfolio yet. Run **Actions → Model portfolio → Run workflow** once. "
-                "It buys the current Monthly Shortlist in equal weight using the latest saved scan. "
-                "After that it rebalances automatically in the first week of each month.")
+                "It buys the current Monthly Shortlist in equal weight at the rebalance-day day-end close "
+                "(Yahoo Finance). After that it rebalances automatically in the first week of each month.")
     else:
-        prices = portfolio.price_map(result)
+        holding_symbols = tuple(sorted(str(h.get("symbol", "")) for h in model_state.get("holdings", []) if h.get("symbol")))
+        try:
+            live_closes = load_day_end_closes(holding_symbols)
+        except Exception:
+            live_closes = {}
+        prices = portfolio.state_price_map(model_state, result, closes=live_closes)
         totals = portfolio.summary(model_state, prices)
         holdings = portfolio.holdings_frame(model_state, prices)
         trades = portfolio.trades_frame(model_state)
@@ -3354,6 +3395,7 @@ elif active_screen == "portfolio":
         last_rebalance = str(model_state.get("last_rebalance", ""))[:10]
         last_snapshot = (model_state.get("snapshots") or [{}])[-1]
         scan_date = str(last_snapshot.get("scan_date", ""))[:10] or as_of.date().isoformat()
+        price_date = portfolio.latest_price_date(prices, scan_date) or scan_date
 
         ui.kpis([
             ("Portfolio value", portfolio.inr(totals['nav']), f"paper · started {inception}", ""),
@@ -3363,7 +3405,8 @@ elif active_screen == "portfolio":
             ("Holdings", f"{totals['names']} / {portfolio.MAX_HOLDINGS}", f"rebalanced {last_rebalance}", ""),
         ])
         st.caption(f"Paper portfolio, no real money · equal weight at each rebalance · latest rebalance {last_rebalance} · "
-                   f"prices from the {_day_label(scan_date)} scan · no brokerage, slippage or taxes.")
+                   f"values at the {_day_label(price_date)} day-end close (Yahoo Finance) · "
+                   f"no brokerage, slippage or taxes.")
 
         if len(history) >= 2:
             chart_data = history.dropna(subset=["Return_%"])
@@ -3380,7 +3423,8 @@ elif active_screen == "portfolio":
 
         st.markdown("#### Current holdings")
         ui.table(holdings, ui.COLS_PORTFOLIO, ("Position_Value", -1), font, density,
-                 titles={"Avg_Price": "Avg price", "Position_Value": "Position value",
+                 titles={"Avg_Price": "Avg price", "Price_Date": "Close date",
+                         "Position_Value": "Position value",
                          "Weight_%": "Weight", "P&L_%": "P&L", "Days_Held": "Days held"},
                  search_keys=["Symbol", "Company Name"])
         st.download_button("⬇️ Download holdings CSV",
@@ -3411,7 +3455,8 @@ elif active_screen == "portfolio":
         st.markdown("#### Monthly NAV history")
         ui.table(history, ui.COLS_PORTFOLIO_HISTORY, ("Date", -1), font, density,
                  titles={"Portfolio_Value": "Portfolio value", "Return_%": "Return",
-                         "Names": "Holdings", "Scan_Date": "Price scan"},
+                         "Names": "Holdings", "Price_Date": "Day-end close",
+                         "Scan_Date": "Scan date"},
                  search_keys=["Date"])
 # --- MODEL PORTFOLIO END ---
 # --- MOMENTUM PORTFOLIO START (rollback-safe screen) ---
@@ -3820,17 +3865,17 @@ else:
         The <b>Confluence Score</b> rewards quality plus multiple confirmations, with tiers <b>A ≥ 85</b>,
         <b>B 70–84</b> and <b>C &lt; 70</b>. Use it as a shortlist map, not as an automatic buy signal.</p></div>
         <div class="guide-card"><h4>Weekly Shortlist</h4><p>Every Sunday at 5 PM IST the job saves the top 20 names from
-        the 11-filter Master List, their price at selection and the added / removed changes versus the previous Sunday.
-        Gain since selection is recalculated from the latest saved scan. Thirteen weekly lists are retained.</p></div>
+        the 11-filter Master List, their day-end close at selection and the added / removed changes versus the
+        previous Sunday. Gain since selection compares two day-end closes. Thirteen weekly lists are retained.</p></div>
         <div class="guide-card"><h4>Monthly Shortlist</h4><p>On the 1st of every month at 5 PM IST the job saves the top
-        20 names from the same 11-filter Master List, their price at selection and the added / removed changes versus
-        the previous month. Gain since selection is recalculated from the latest saved scan. Thirteen monthly lists
-        are retained.</p></div>
+        20 names from the same 11-filter Master List, their day-end close at selection and the added / removed changes
+        versus the previous month. Gain since selection compares two day-end closes. Thirteen monthly lists are
+        retained.</p></div>
         <div class="guide-card"><h4>Monthly Model Portfolio</h4><p>A paper portfolio that buys the Monthly Shortlist in equal
-        weight (20 names, about 5% each) and rebalances in the first week of each month. Prices come from the saved
-        scan, whole shares are used, and the leftover cash stays in the portfolio. The tab shows holdings, the
-        BUY / SELL trade log and the monthly NAV history. It is a learning record, not a real money account, and no
-        brokerage, slippage or taxes are applied.</p></div>
+        weight (20 names, about 5% each) and rebalances in the first week of each month. Every trade and valuation uses
+        the day-end close (Yahoo Finance), whole shares are used, and the leftover cash stays in the portfolio. The tab
+        shows holdings, the BUY / SELL trade log and the monthly NAV history. It is a learning record, not a real money
+        account, and no brokerage, slippage or taxes are applied.</p></div>
         <div class="guide-card"><h4>Stage 1 bases</h4><p>Stocks around a flat 150-day average with a sideways base.
         These are early watch-list candidates; the scanner does not call a base a confirmed uptrend.</p></div>""",
                     unsafe_allow_html=True)
@@ -3888,7 +3933,8 @@ with st.expander("Notes & limitations"):
     st.markdown(
         f"- **Data:** calculated once every weekday evening (about 5 pm IST, after the market closes) and saved "
         f"to the app's `data/` folder. The app reads those bundled CSV files first; it only uses a remote dataset "
-        f"when `MARKETPULSE_DATA_URL` is configured, and never calls Yahoo from the browser.\n"
+        f"when `MARKETPULSE_DATA_URL` is configured. The shortlist and portfolio screens also fetch cached day-end "
+        f"closes from Yahoo Finance so paper trades and valuations use the same close you see on Yahoo.\n"
         f"- **Universe:** the Nifty Total Market list from NSE (Nifty 500 + Nifty Microcap 250, about 750 stocks). "
         f"Placeholder `DUMMY…` rows are ignored; a few REIT units are included as NSE lists them.\n"
         f"- **RS Rating** ranks every rated stock in this universe (1-99). Stocks with less than 12 months of "

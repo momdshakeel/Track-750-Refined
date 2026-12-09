@@ -57,15 +57,17 @@ For the VCP and Breakouts screens, the daily workflow also archives one full sca
 `data/history/` and removes snapshots older than 30 calendar days. Their date selector applies the existing
 sidebar filters to the chosen snapshot; the dashboard header and summary cards continue to show the latest scan.
 Every Sunday at 5 pm IST, `weekly_shortlist.py` reads `latest.csv`, rebuilds the same 11-filter Master List and
-saves the top 20 names with their selection close to `data/weekly/weekly_shortlist.json`. The app compares each
-name with the latest scan to show gain since selection and with the previous Sunday to show added / removed names.
+saves the top 20 names with their day-end close to `data/weekly/weekly_shortlist.json`. The selection price and
+"gain since selection" both use Yahoo Finance day-end closes (the last completed session), and the app compares
+with the previous Sunday to show added / removed names.
 On the 1st of every month at 5 pm IST, `monthly_shortlist.py` performs the same selection and writes it to
-`data/monthly/monthly_shortlist.json`. The Monthly Shortlist tab compares with the latest scan and the previous
-month, and keeps thirteen monthly snapshots.
-`model_portfolio.py` reads that monthly list and the saved scan, then rebalances a paper portfolio to equal weight
-(20 names, about 5% each) using whole shares. Trades, leftover cash and the monthly NAV history are written to
-`data/portfolio/model_portfolio.json`. It runs in the first week of each month at 6:30 pm IST, after the daily scan,
-and a manual run on any day creates the first portfolio. No brokerage, slippage or taxes are applied.
+`data/monthly/monthly_shortlist.json`. The Monthly Shortlist tab uses day-end closes and the previous month, and
+keeps thirteen monthly snapshots.
+`model_portfolio.py` reads that monthly list, then rebalances a paper portfolio to equal weight (20 names, about
+5% each) using whole shares at the rebalance-day day-end close. Trades, leftover cash and the monthly NAV history
+are written to `data/portfolio/model_portfolio.json`. It runs in the first week of each month at 6:30 pm IST, after
+the daily scan, and a manual run on any day creates the first portfolio. No brokerage, slippage or taxes are applied.
+The shared `market_prices.py` helper is the single source of these day-end closes.
 
 ### Quant Momentum (optional, on demand)
 
@@ -91,6 +93,7 @@ master_engine.py               shared 11-filter Master List logic used by app + 
 weekly_shortlist.py            the Sunday top-20 job
 monthly_shortlist.py           the first-of-month top-20 job
 model_portfolio.py             paper equal-weight portfolio + trade log from the monthly list
+market_prices.py               shared Yahoo day-end close helper (shortlists, trades, marks)
 quant_momentum.py              on-demand 12-1 + FIP screen (session-only Yahoo data)
 archive_scan.py                save a dated snapshot and prune history to 30 days
 requirements.txt               Python packages for the app
@@ -122,7 +125,9 @@ data/monthly/                  13 first-of-month snapshots used by the Monthly S
   the monthly job runs on the 1st of every month at the same time. All can be started by hand from the Actions tab.
 - The portfolio job runs on days 1-3 of each month at 13:00 UTC (6:30 pm IST), after the daily scan, but only acts
   in the first week. A manual run bootstraps the first portfolio on any day; later months skip a repeat rebalance.
-- The weekly, monthly and portfolio jobs use the existing saved scan, so they need no Yahoo download and finish quickly.
+- The weekly, monthly and portfolio jobs rank from the existing saved scan, then fetch only the selected names'
+  day-end closes from Yahoo (`market_prices.py`). That keeps selection and execution on the same close you see on
+  Yahoo Finance without re-downloading the whole universe.
 - If a run fails, the previous good data stays in place and GitHub emails you.
 - The app shows a warning when the data is more than 4 days old.
 - GitHub can pause scheduled jobs in a repository with no activity for 60 days; click **Enable** in the Actions tab.
