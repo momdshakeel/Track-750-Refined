@@ -3473,6 +3473,18 @@ elif active_screen == "mport":
                 "risk-adjusted 6-1 / 12-1 momentum, buys the top 20 at 5% each from Rs 5,00,000, "
                 "and rebalances on the first trading day of every month.")
     else:
+        # Roll the stored marks forward to the latest completed session so the screen does
+        # not lag between the 3:30 pm close and the evening workflow run. The live rebuild is
+        # in memory only; the scheduled job still writes the saved state.
+        held_tickers = [str(h.get("ticker") or f"{h.get('symbol', '')}.NS")
+                        for h in mom_state.get("holdings", [])]
+        try:
+            live_prices = momentum_prices(tuple(sorted(set(held_tickers + list(momentum.BENCHMARKS)))))
+            if live_prices is not None and not live_prices.empty:
+                live_date = str(pd.Timestamp(live_prices.index.max()).date())
+                mom_state = momentum.refresh_portfolio(mom_state, live_prices, as_of=live_date)
+        except Exception:
+            pass
         totals = momentum.summary(mom_state)
         holdings = momentum.holdings_frame(mom_state)
         candidates = momentum.candidates_frame(mom_state)
@@ -3510,7 +3522,8 @@ elif active_screen == "mport":
         ])
         st.caption(f"Paper portfolio, no real money · 5% equal weight at rebalance · rank buffer keeps a name while "
                    f"it stays in the top {momentum.POOL_SIZE} · sector cap {momentum.SECTOR_CAP} of {momentum.MAX_HOLDINGS} · "
-                   f"last rebalance {last_rebalance} · prices marked {mark_date} · no brokerage, slippage or taxes.")
+                   f"last rebalance {last_rebalance} · values marked at the {mark_date} day-end close "
+                   f"(Yahoo Finance) · no brokerage, slippage or taxes.")
 
         reg_col, next_col = st.columns(2)
         with reg_col:
