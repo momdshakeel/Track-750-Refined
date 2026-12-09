@@ -749,12 +749,12 @@ COLS_MF_INFLOW = ["Symbol", "Confluence_Score", "Tier", "MF_Month_Chg_%", "Filte
 # --- MF INFLOW PANEL END ---
 # --- WEEKLY SHORTLIST START (rollback-safe) ---
 COLS_WEEKLY = ["Symbol", "Confluence_Score", "Tier", "Filter_Count", "In_Filters",
-               "Change", "Selection_Date", "Weeks_Held", "Selected_Close", "Close",
+               "Change", "Selection_Date", "Weeks_Held", "Selected_Close", "Close", "Price_Date",
                "Gain_Since_Selection_%", "RS_Rating", "TT_Score", "Stage", "Sector", "Company Name"]
 # --- WEEKLY SHORTLIST END ---
 # --- MONTHLY SHORTLIST START (rollback-safe) ---
 COLS_MONTHLY = ["Symbol", "Confluence_Score", "Tier", "Filter_Count", "In_Filters",
-                "Change", "Selection_Date", "Months_Held", "Selected_Close", "Close",
+                "Change", "Selection_Date", "Months_Held", "Selected_Close", "Close", "Price_Date",
                 "Gain_Since_Selection_%", "RS_Rating", "TT_Score", "Stage", "Sector", "Company Name"]
 # --- MONTHLY SHORTLIST END ---
 # --- MODEL PORTFOLIO START (rollback-safe) ---

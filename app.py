@@ -361,6 +361,12 @@ def load_day_end_closes(symbols: tuple, as_of: str = ""):
     return market_prices.download_day_end_closes(list(symbols), as_of=as_of or None)
 
 
+@st.cache_data(ttl=6 * 3600, show_spinner=False, max_entries=40)
+def load_day_end_closes_asof(symbols: tuple, as_of: str):
+    """Historical day-end closes for legacy shortlist snapshots saved before the fix."""
+    return market_prices.download_day_end_closes(list(symbols), as_of=as_of)
+
+
 # --- QUANT MOMENTUM PANEL START (rollback-safe cached engine) ---
 @st.cache_data(ttl=12 * 3600, show_spinner=False, max_entries=8)
 def compute_quant_momentum_scores(tickers: tuple):
@@ -3123,8 +3129,26 @@ elif active_screen == "weekly":
         latest_close_date = max(live_dates) if live_dates else str(
             snap.get("price_date") or snap.get("scan_date") or "")[:10]
 
+        # Legacy snapshots saved before the day-end fix hold a scan close as their
+        # selection price. Restate those from the snapshot date's day-end close.
+        legacy_symbols = tuple(sorted({str(r.get("Symbol", "")).upper() for r in snap.get("rows", [])
+                                       if str(r.get("Symbol", "")) and not r.get("Price_Date")}))
+        selection_closes = {}
+        if legacy_symbols:
+            try:
+                selection_closes = load_day_end_closes_asof(legacy_symbols, str(snap.get("date", ""))[:10])
+            except Exception:
+                selection_closes = {}
+
+        def _selected(row):
+            stored = pd.to_numeric(row.get("Close_At_Selection", row.get("Close")), errors="coerce")
+            mark = selection_closes.get(str(row.get("Symbol", "")).upper(), {})
+            if not row.get("Price_Date") and mark.get("price") is not None:
+                return float(mark["price"])
+            return stored
+
         def _gain(row):
-            selected = pd.to_numeric(row.get("Close_At_Selection", row.get("Close")), errors="coerce")
+            selected = _selected(row)
             now = current_close.get(str(row.get("Symbol", "")))
             if pd.isna(selected) or pd.isna(now) or float(selected) <= 0:
                 return None
@@ -3165,7 +3189,9 @@ elif active_screen == "weekly":
                     "TT_Score": row.get("TT_Score"),
                     "Stage": row.get("Stage", ""),
                     "Close": current_close.get(symbol, row.get("Close")),
-                    "Selected_Close": row.get("Close_At_Selection", row.get("Close")),
+                    "Price_Date": str(live_closes.get(symbol.upper(), {}).get("date")
+                                      or snap.get("price_date") or "")[:10],
+                    "Selected_Close": _selected(row),
                     "Gain_Since_Selection_%": _gain(row),
                     "Selection_Date": str(row.get("Selection_Date", snap.get("date", "")))[:10],
                     "Weeks_Held": _weeks_held(symbol),
@@ -3206,7 +3232,7 @@ elif active_screen == "weekly":
              titles={"Confluence_Score": "Confluence", "In_Filters": "In filters",
                      "Filter_Count": "# filters", "Tier": "Tier",
                      "Change": "Added / Removed", "Gain_Since_Selection_%": "Gain since selection",
-                     "Selected_Close": "Close at selection"},
+                     "Selected_Close": "Close at selection", "Price_Date": "Close date"},
              scan_date=None)
 
         if not removed_frame.empty:
@@ -3217,7 +3243,7 @@ elif active_screen == "weekly":
                      titles={"Confluence_Score": "Confluence", "In_Filters": "In filters",
                              "Filter_Count": "# filters", "Tier": "Tier",
                              "Change": "Added / Removed", "Gain_Since_Selection_%": "Gain since selection",
-                             "Selected_Close": "Close at selection"},
+                             "Selected_Close": "Close at selection", "Price_Date": "Close date"},
                      search_keys=["Symbol", "Company Name"])
             st.download_button("⬇️ Download removed CSV",
                                removed_frame.to_csv(index=False).encode("utf-8"),
@@ -3266,8 +3292,26 @@ elif active_screen == "monthly":
         latest_close_date = max(live_dates) if live_dates else str(
             snap.get("price_date") or snap.get("scan_date") or "")[:10]
 
+        # Legacy snapshots saved before the day-end fix hold a scan close as their
+        # selection price. Restate those from the snapshot date's day-end close.
+        legacy_symbols = tuple(sorted({str(r.get("Symbol", "")).upper() for r in snap.get("rows", [])
+                                       if str(r.get("Symbol", "")) and not r.get("Price_Date")}))
+        selection_closes = {}
+        if legacy_symbols:
+            try:
+                selection_closes = load_day_end_closes_asof(legacy_symbols, str(snap.get("date", ""))[:10])
+            except Exception:
+                selection_closes = {}
+
+        def _selected(row):
+            stored = pd.to_numeric(row.get("Close_At_Selection", row.get("Close")), errors="coerce")
+            mark = selection_closes.get(str(row.get("Symbol", "")).upper(), {})
+            if not row.get("Price_Date") and mark.get("price") is not None:
+                return float(mark["price"])
+            return stored
+
         def _gain(row):
-            selected = pd.to_numeric(row.get("Close_At_Selection", row.get("Close")), errors="coerce")
+            selected = _selected(row)
             now = current_close.get(str(row.get("Symbol", "")))
             if pd.isna(selected) or pd.isna(now) or float(selected) <= 0:
                 return None
@@ -3308,7 +3352,9 @@ elif active_screen == "monthly":
                     "TT_Score": row.get("TT_Score"),
                     "Stage": row.get("Stage", ""),
                     "Close": current_close.get(symbol, row.get("Close")),
-                    "Selected_Close": row.get("Close_At_Selection", row.get("Close")),
+                    "Price_Date": str(live_closes.get(symbol.upper(), {}).get("date")
+                                      or snap.get("price_date") or "")[:10],
+                    "Selected_Close": _selected(row),
                     "Gain_Since_Selection_%": _gain(row),
                     "Selection_Date": str(row.get("Selection_Date", snap.get("date", "")))[:10],
                     "Months_Held": _months_held(symbol),
@@ -3349,7 +3395,8 @@ elif active_screen == "monthly":
              titles={"Confluence_Score": "Confluence", "In_Filters": "In filters",
                      "Filter_Count": "# filters", "Tier": "Tier",
                      "Change": "Added / Removed", "Gain_Since_Selection_%": "Gain since selection",
-                     "Selected_Close": "Close at selection", "Months_Held": "Months held"},
+                     "Selected_Close": "Close at selection", "Months_Held": "Months held",
+                     "Price_Date": "Close date"},
              scan_date=None)
 
         if not removed_frame.empty:
@@ -3360,7 +3407,8 @@ elif active_screen == "monthly":
                      titles={"Confluence_Score": "Confluence", "In_Filters": "In filters",
                              "Filter_Count": "# filters", "Tier": "Tier",
                              "Change": "Added / Removed", "Gain_Since_Selection_%": "Gain since selection",
-                             "Selected_Close": "Close at selection", "Months_Held": "Months held"},
+                             "Selected_Close": "Close at selection", "Months_Held": "Months held",
+                             "Price_Date": "Close date"},
                      search_keys=["Symbol", "Company Name"])
             st.download_button("⬇️ Download removed CSV",
                                removed_frame.to_csv(index=False).encode("utf-8"),
@@ -3389,13 +3437,28 @@ elif active_screen == "portfolio":
         totals = portfolio.summary(model_state, prices)
         holdings = portfolio.holdings_frame(model_state, prices)
         trades = portfolio.trades_frame(model_state)
-        history = portfolio.nav_frame(model_state)
         start_capital = totals["start_capital"]
         inception = str(model_state.get("inception", ""))[:10]
         last_rebalance = str(model_state.get("last_rebalance", ""))[:10]
         last_snapshot = (model_state.get("snapshots") or [{}])[-1]
         scan_date = str(last_snapshot.get("scan_date", ""))[:10] or as_of.date().isoformat()
         price_date = portfolio.latest_price_date(prices, scan_date) or scan_date
+
+        history = portfolio.nav_frame(model_state)
+        # Show the latest day-end mark as an extra NAV point until the next rebalance,
+        # so the history does not stop at the previous month's rebalance date.
+        if price_date:
+            last_date = str(history["Date"].astype(str).iloc[-1])[:10] if not history.empty else ""
+            if price_date > last_date:
+                history = pd.concat([history, pd.DataFrame([{
+                    "Date": price_date,
+                    "Portfolio_Value": totals["nav"],
+                    "Return_%": totals["return_pct"],
+                    "Cash": totals["cash"],
+                    "Names": totals["names"],
+                    "Price_Date": price_date,
+                    "Scan_Date": scan_date,
+                }])], ignore_index=True)
 
         ui.kpis([
             ("Portfolio value", portfolio.inr(totals['nav']), f"paper · started {inception}", ""),
@@ -3452,7 +3515,8 @@ elif active_screen == "portfolio":
                            file_name="model_portfolio_trades.csv",
                            mime="text/csv", key="dl_portfolio_trades")
 
-        st.markdown("#### Monthly NAV history")
+        st.markdown("#### NAV history")
+        st.caption("Monthly rebalance rows plus the latest day-end mark in the current month.")
         ui.table(history, ui.COLS_PORTFOLIO_HISTORY, ("Date", -1), font, density,
                  titles={"Portfolio_Value": "Portfolio value", "Return_%": "Return",
                          "Names": "Holdings", "Price_Date": "Day-end close",
