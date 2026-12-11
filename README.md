@@ -19,10 +19,20 @@ for relative strength, momentum, and classic trend / pattern setups. Educational
   gain since selection and added / removed changes; 13 monthly lists are retained.
 - **Monthly Model Portfolio** tab: a paper 20-stock equal-weight portfolio rebalanced from the Monthly Shortlist in the
   first week of each month, with holdings, a BUY / SELL trade log and monthly NAV history.
+- **Momentum Portfolio** screen (List & Portfolio menu): a paper portfolio of 20 equal-weight stocks (₹5,00,000 start, no costs)
+  rebalanced on the first trading day of each month. Liquid, rated EQ stocks above ₹500 crore with a positive 12-1 month return
+  and a price above the 200-day average are ranked by a blend of return/risk, 6-month return, smoothness and nearness to the
+  52-week high. The top 40 are the candidates: holdings still in the top 40 are kept, those that fall out are sold, and the freed
+  slots go to the best-ranked candidates not already held (at most 5 per sector). It shows the value against the Nifty 500, holdings,
+  the top-40 ranking, the trade log and the rebalance history.
 - **Quant Momentum** tab: optional on-demand book-faithful screen (12-1 return, top momentum decile,
   FIP smoothness, maximum 50 holdings) using Yahoo adjusted closes held only in the browser session.
 - Sortable, responsive tables, font choice, light / dark mode, CSV downloads.
-- The classic left sidebar holds **Appearance**, stock filters, the custom screen builder, data status and refresh control.
+- **Refreshed layout:** a sticky top bar (brand, **All Scans / List & Portfolio / Research & Help** dropdown menus with live
+  counts, **Settings**, stock search, data pill and ☀️ / 🌙 switch) replaces the sidebar. **Settings** holds every filter,
+  the custom screen builder, appearance, data status, reset and reload. The landing page is the **All Scans Overview**:
+  a hero with six clickable scan cards, breadth and signal panels, a Momentum Leader preview and the sector table.
+  Every other screen opens inside one rounded panel with a **Back to overview** button. Phones get short menu labels.
 - **Momentum Candidates:** a staged screen requiring a supportive benchmark (above its 10- and 20-day averages),
   price within 25% of its 52-week high and above its 50-day average, a base no deeper than 20%, a pivot within
   10%, and an RS line within 5% of its 52-week high. First-leg quality, 10/20-day base support, heavy-volume
@@ -57,17 +67,15 @@ For the VCP and Breakouts screens, the daily workflow also archives one full sca
 `data/history/` and removes snapshots older than 30 calendar days. Their date selector applies the existing
 sidebar filters to the chosen snapshot; the dashboard header and summary cards continue to show the latest scan.
 Every Sunday at 5 pm IST, `weekly_shortlist.py` reads `latest.csv`, rebuilds the same 11-filter Master List and
-saves the top 20 names with their day-end close to `data/weekly/weekly_shortlist.json`. The selection price and
-"gain since selection" both use Yahoo Finance day-end closes (the last completed session), and the app compares
-with the previous Sunday to show added / removed names.
+saves the top 20 names with their selection close to `data/weekly/weekly_shortlist.json`. The app compares each
+name with the latest scan to show gain since selection and with the previous Sunday to show added / removed names.
 On the 1st of every month at 5 pm IST, `monthly_shortlist.py` performs the same selection and writes it to
-`data/monthly/monthly_shortlist.json`. The Monthly Shortlist tab uses day-end closes and the previous month, and
-keeps thirteen monthly snapshots.
-`model_portfolio.py` reads that monthly list, then rebalances a paper portfolio to equal weight (20 names, about
-5% each) using whole shares at the rebalance-day day-end close. Trades, leftover cash and the monthly NAV history
-are written to `data/portfolio/model_portfolio.json`. It runs in the first week of each month at 6:30 pm IST, after
-the daily scan, and a manual run on any day creates the first portfolio. No brokerage, slippage or taxes are applied.
-The shared `market_prices.py` helper is the single source of these day-end closes.
+`data/monthly/monthly_shortlist.json`. The Monthly Shortlist tab compares with the latest scan and the previous
+month, and keeps thirteen monthly snapshots.
+`model_portfolio.py` reads that monthly list and the saved scan, then rebalances a paper portfolio to equal weight
+(20 names, about 5% each) using whole shares. Trades, leftover cash and the monthly NAV history are written to
+`data/portfolio/model_portfolio.json`. It runs in the first week of each month at 6:30 pm IST, after the daily scan,
+and a manual run on any day creates the first portfolio. No brokerage, slippage or taxes are applied.
 
 ### Quant Momentum (optional, on demand)
 
@@ -86,6 +94,7 @@ not a trade schedule.
 
 ```
 app.py                         the Streamlit app
+shell.py                       top bar, hero, panels and menus (the refreshed look; class names are x- prefixed)
 ui.py                          look and feel (fonts, cards, tables)
 nse500_rs_rating.py            all calculations
 build_data.py                  the daily job
@@ -93,7 +102,10 @@ master_engine.py               shared 11-filter Master List logic used by app + 
 weekly_shortlist.py            the Sunday top-20 job
 monthly_shortlist.py           the first-of-month top-20 job
 model_portfolio.py             paper equal-weight portfolio + trade log from the monthly list
-market_prices.py               shared Yahoo day-end close helper (shortlists, trades, marks)
+scan_guard.py                  day-end close guard: no live prices or carried-forward prices in portfolios / shortlists
+momentum_portfolio.py          momentum paper portfolio: top-40 rank buffer, 20 holdings, monthly rebalance (daily job)
+tests/test_momentum_portfolio.py   offline tests for the momentum portfolio rules
+tests/test_scan_guard.py       offline tests for the day-end close guard
 quant_momentum.py              on-demand 12-1 + FIP screen (session-only Yahoo data)
 archive_scan.py                save a dated snapshot and prune history to 30 days
 requirements.txt               Python packages for the app
@@ -101,7 +113,9 @@ requirements.txt               Python packages for the app
 .github/workflows/weekly_shortlist.yml   the Sunday schedule (GitHub Actions)
 .github/workflows/monthly_shortlist.yml  the first-of-month schedule (GitHub Actions)
 .github/workflows/model_portfolio.yml    the paper portfolio schedule (GitHub Actions)
+.github/workflows/momentum_portfolio.yml the momentum portfolio schedule (weekdays 7:15 pm IST)
 data/portfolio/                paper portfolio state and trade log used by the Monthly Model Portfolio tab
+data/momentum/                 momentum portfolio state, trade log, daily value and monthly rankings
 .streamlit/config.toml         optional theme colour
 data/                          created by the daily job - do not edit by hand
 data/history/                  dated scan snapshots used by VCP / Breakouts history
@@ -117,7 +131,9 @@ data/monthly/                  13 first-of-month snapshots used by the Monthly S
 4. **Actions** tab -> **Weekly shortlist** -> **Run workflow** once to create the first Sunday snapshot.
 5. **Actions** tab -> **Monthly shortlist** -> **Run workflow** once to create the first monthly snapshot.
 6. **Actions** tab -> **Model portfolio** -> **Run workflow** once to create the first paper portfolio (any day works).
-7. On share.streamlit.io choose **New app**, pick the repository, branch `main`, main file `app.py`, then **Deploy**.
+7. **Actions** tab -> **Momentum portfolio** -> **Run workflow** once to build the first momentum portfolio (any day; it downloads
+   18 months of prices for the eligible stocks, about 3-6 minutes). After that it runs every weekday evening.
+8. On share.streamlit.io choose **New app**, pick the repository, branch `main`, main file `app.py`, then **Deploy**.
 
 ## Running it
 
@@ -125,9 +141,7 @@ data/monthly/                  13 first-of-month snapshots used by the Monthly S
   the monthly job runs on the 1st of every month at the same time. All can be started by hand from the Actions tab.
 - The portfolio job runs on days 1-3 of each month at 13:00 UTC (6:30 pm IST), after the daily scan, but only acts
   in the first week. A manual run bootstraps the first portfolio on any day; later months skip a repeat rebalance.
-- The weekly, monthly and portfolio jobs rank from the existing saved scan, then fetch only the selected names'
-  day-end closes from Yahoo (`market_prices.py`). That keeps selection and execution on the same close you see on
-  Yahoo Finance without re-downloading the whole universe.
+- The weekly, monthly and portfolio jobs use the existing saved scan, so they need no Yahoo download and finish quickly.
 - If a run fails, the previous good data stays in place and GitHub emails you.
 - The app shows a warning when the data is more than 4 days old.
 - GitHub can pause scheduled jobs in a repository with no activity for 60 days; click **Enable** in the Actions tab.

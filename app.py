@@ -19,6 +19,7 @@ import re
 import sys
 from html import escape as _esc
 from io import BytesIO
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import pandas as pd
@@ -30,8 +31,8 @@ import requests
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import nse500_rs_rating as m  # noqa: E402
-import market_prices  # noqa: E402
 import ui  # noqa: E402
+import shell  # noqa: E402  (top bar, hero, panels: the refreshed look)
 # --- FUNDAMENTALS PANEL START (rollback-safe) ---
 import fundamentals_panel as fp  # noqa: E402
 # --- FUNDAMENTALS PANEL END ---
@@ -43,96 +44,15 @@ import quant_momentum as qm  # noqa: E402
 # --- QUANT MOMENTUM PANEL END ---
 # --- MODEL PORTFOLIO START (rollback-safe) ---
 import model_portfolio as portfolio  # noqa: E402
+import momentum_portfolio as mom_pf  # noqa: E402
 # --- MODEL PORTFOLIO END ---
-# --- MOMENTUM PORTFOLIO START (rollback-safe) ---
-import momentum_portfolio as momentum  # noqa: E402
-# --- MOMENTUM PORTFOLIO END ---
 
 CACHE_HOURS = 6
 IST = timezone(timedelta(hours=5, minutes=30))
 LIQ_TEXT = f"avg {m.LIQUIDITY_DAYS}-day traded value ≥ ₹{m.MIN_TRADED_VALUE_CR:.0f} crore"
 
-
-def _day_label(value) -> str:
-    """App-facing date label: weekday + DD-MM-YYYY (e.g. Mon 07-12-2026)."""
-    try:
-        stamp = pd.Timestamp(value)
-    except (TypeError, ValueError):
-        return str(value)
-    if pd.isna(stamp):
-        return str(value)
-    return stamp.strftime("%a %d-%m-%Y")
-
-st.set_page_config(page_title="MarketPulse 750", page_icon="📈", layout="wide")
-
-# --- View routing state (GUI-only navigation) ---
-if "mp_view" not in st.session_state:
-    st.session_state["mp_view"] = "overview"
-_MP_VIEW = st.session_state.get("mp_view", "overview")
-_MP_DRILL = _MP_VIEW != "overview"
-
-
-def show_view(key: str):
-    """Set the selected view. Navigation is presentation only; data is unchanged."""
-    st.session_state["mp_view"] = key
-    # Remount the top menus so an open dropdown closes as soon as it is used.
-    st.session_state["mp_nav_epoch"] = int(st.session_state.get("mp_nav_epoch", 0)) + 1
-    st.rerun()
-
-
-# Top-bar menus. Each entry is (label, glyph, view key). View keys reuse the
-# existing screens and tables; nothing here changes filters or calculations.
-MP_SCAN_VIEWS = (
-    ("All Scans overview", "▦", "overview"),
-    ("Top Picks", "★", "scan-top-picks"),
-    ("Momentum Leader", "↗", "scan-momentum"),
-    ("Trend Template", "✓", "scan-trend"),
-    ("VCP Setup", "◧", "scan-vcp"),
-    ("Darvas Box", "▣", "scan-darvas"),
-    ("Entry Candidates", "✦", "scan-entry"),
-    ("Volume Breakout", "↥", "scan-volume"),
-    ("Pocket Pivot", "◉", "scan-pocket"),
-    ("Stage 1 Bases", "🌱", "scan-stage1"),
-    ("RS Blue Dot", "●", "scan-bluedot"),
-)
-MP_RANKED_VIEWS = (
-    ("Top 20", "◎", "list-top20"),
-)
-MP_LIST_VIEWS = (
-    ("Master List", "▣", "list-master"),
-    ("Monthly Model Portfolio", "◫", "portfolio"),
-    ("Momentum Portfolio", "◭", "momentum-portfolio"),
-    ("Weekly Shortlist", "✓", "list-weekly"),
-    ("Monthly Shortlist", "★", "list-monthly"),
-    ("MF Inflow", "₹", "list-mf"),
-)
-MP_SETTINGS_VIEWS = (
-    ("Universe & liquidity", "◎", "settings-universe"),
-    ("Rating & momentum", "↗", "settings-rating"),
-    ("Sector & search", "⌕", "settings-sector"),
-    ("Data status & reset", "↻", "settings-data"),
-    ("Custom screens & Appearance", "✦", "settings-appearance"),
-)
-# Drill-down view key -> existing screen label. The screen branches then render
-# their own table exactly as before, so table data and behaviour stay untouched.
-MP_VIEW_SCREENS = {
-    "scan-top-picks": "Top Picks",
-    "scan-momentum": "Momentum Leader",
-    "scan-trend": "Trend Template",
-    "scan-vcp": "VCP Setup",
-    "scan-darvas": "Darvas Box",
-    "scan-entry": "Entry Candidates",
-    "scan-volume": "Volume Breakout",
-    "scan-pocket": "Pocket Pivot",
-    "scan-stage1": "Stage 1 Bases",
-    "scan-bluedot": "RS Blue Dot",
-    "list-master": "Master List",
-    "portfolio": "Monthly Model Portfolio",
-    "momentum-portfolio": "Momentum Portfolio",
-    "list-weekly": "Weekly Shortlist",
-    "list-monthly": "Monthly Shortlist",
-    "list-mf": "MF Inflow",
-}
+st.set_page_config(page_title="MarketPulse 750", page_icon="📈", layout="wide",
+                   initial_sidebar_state="collapsed")
 
 # Inject a stylesheet early so loading messages are themed too. The user-selected
 # font and density are restored from session state and controls appear in Settings.
@@ -143,18 +63,15 @@ ui.inject_css(font)
 # ---------------- Page skeleton ----------------
 # Containers are created in the order they appear on the page and filled later, so the filter
 # widgets can run before the stat cards are counted while the layout stays top-to-bottom.
+OVERVIEW_SCREEN = "All Scans Overview"
+slot_topbar = st.container(key="topbar")          # sticky bar: brand, menus, search, theme
 slot_notice = st.container()
-slot_header = st.container()
-slot_pills = st.container()
-slot_stats = st.container()
-slot_scans = st.container()
+slot_back = st.container()
 slot_tabs = st.container()
-slot_view = st.container()
+# The overview page is a plain canvas; every other screen sits inside one rounded panel.
+_screen_hint = st.session_state.get("screen_tab") or st.session_state.get("_last_screen_tab") or OVERVIEW_SCREEN
+slot_view = st.container(key="panel_plain" if _screen_hint == OVERVIEW_SCREEN else "panel_view")
 with slot_view:
-    if _MP_DRILL:
-        with st.container(key="mp-back"):
-            st.button("← All Scans", key="mp_back_button", on_click=show_view,
-                      args=("overview",), use_container_width=False)
     with st.container(key="view-row"):
         v_title, v_view, v_columns = st.columns([5.4, 1.8, 1.9], gap="small", vertical_alignment="center")
 
@@ -167,16 +84,15 @@ def _popover(container, label, **kwargs):
     try:
         return container.popover(label, width="stretch", **kwargs)
     except TypeError:
-        return container.popover(label, use_container_width=True, **kwargs)
+        return container.popover(label, use_container_width=True, **kwargs)  # very old Streamlit only
 
 
 def _open_stock_search():
     """Top search box: choosing a stock opens its chart dialog, then the box clears itself."""
     pick = st.session_state.get("top_stock_search")
     if pick:
+        st.session_state.pop("_chart_nav", None)          # no list context: the dialog steps through all rated stocks A-Z
         st.session_state["_symbol_chart_request"] = str(pick).split(" · ", 1)[0].strip()
-        # No originating table: start the Previous/Next walk from the full rated list.
-        st.session_state.pop("_chart_context_symbols", None)
     st.session_state["top_stock_search"] = None
 
 
@@ -310,16 +226,16 @@ def load_model_portfolio(refresh_token="initial"):
 # --- MOMENTUM PORTFOLIO START (rollback-safe loader) ---
 @st.cache_data(ttl=300, max_entries=20, show_spinner=False)
 def load_momentum_portfolio(refresh_token="initial"):
-    """Read the monthly Momentum Portfolio state from local data/ or the data URL."""
+    """Read the momentum paper portfolio state from local data/ or the configured data URL."""
     if DATA_URL:
         response = requests.get(
-            f"{DATA_URL}/portfolio/momentum_portfolio.json", params={"_": refresh_token}, timeout=20
+            f"{DATA_URL}/momentum/momentum_portfolio.json", params={"_": refresh_token}, timeout=20
         )
         if response.status_code == 404:
             return {}
         response.raise_for_status()
         return response.json()
-    path = os.path.join(DATA_DIR, "portfolio", "momentum_portfolio.json")
+    path = os.path.join(DATA_DIR, "momentum", "momentum_portfolio.json")
     if not os.path.exists(path):
         return {}
     with open(path, encoding="utf-8") as handle:
@@ -355,32 +271,12 @@ def load_chart_history(symbol: str, period: str):
     return m.download_chart_history(symbol, period)
 
 
-@st.cache_data(ttl=1800, show_spinner=False, max_entries=40)
-def load_day_end_closes(symbols: tuple, as_of: str = ""):
-    """Cache the latest Yahoo day-end closes used by the shortlist/portfolio screens."""
-    return market_prices.download_day_end_closes(list(symbols), as_of=as_of or None)
-
-
-@st.cache_data(ttl=6 * 3600, show_spinner=False, max_entries=40)
-def load_day_end_closes_asof(symbols: tuple, as_of: str):
-    """Historical day-end closes for legacy shortlist snapshots saved before the fix."""
-    return market_prices.download_day_end_closes(list(symbols), as_of=as_of)
-
-
 # --- QUANT MOMENTUM PANEL START (rollback-safe cached engine) ---
 @st.cache_data(ttl=12 * 3600, show_spinner=False, max_entries=8)
 def compute_quant_momentum_scores(tickers: tuple):
     """Compute the book's 12-1 + FIP shortlist; results are cached in memory for 12 hours."""
     return qm.compute_scores(list(tickers))
 # --- QUANT MOMENTUM PANEL END ---
-
-
-# --- MOMENTUM PORTFOLIO START (rollback-safe cached prices) ---
-@st.cache_data(ttl=3600, show_spinner=False, max_entries=6)
-def momentum_prices(tickers: tuple):
-    """Download adjusted closes for the monthly momentum engine, cached for one hour."""
-    return momentum.download_adjusted_close(list(tickers), period=momentum.BENCHMARK_PERIOD)
-# --- MOMENTUM PORTFOLIO END ---
 
 
 saved = None
@@ -442,6 +338,7 @@ if remote_data_error is not None:
                "Showing the deployed local copy if available.")
 
 n_liquid = int(result["Liquid"].sum())
+scan_fetched_at = fetched_at          # the MF Inflow screen reuses the name `fetched_at` for its own fetch time
 market_context = m.market_breadth(result)
 
 def reload_latest_data():
@@ -457,111 +354,88 @@ def reload_latest_data():
     st.rerun()
 
 
-with slot_header:
-    with st.container(key="top-controls"):
-        brand_col, nav_col, actions_col = st.columns(
-            [2.3, 4.9, 3.0], gap="small", vertical_alignment="center")
-        with brand_col:
-            st.markdown(
-                '<div class="mp-topbrand">'
-                '<span class="mp-toplogo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" '
-                'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" width="20" height="20">'
-                '<path d="M2 13h4l3-7 4 13 3-6h6"/></svg></span>'
-                '<span class="mp-topname"><b>Market<span class="mp-pulse">Pulse</span> '
-                '<span class="num">750</span></b><small>Nifty Total Market · Scanner</small></span></div>',
-                unsafe_allow_html=True,
-            )
-        with nav_col:
-            with st.container(key="mp-topnav"):
-                _nav_epoch = st.session_state.get("mp_nav_epoch", 0)
-                nav1, nav2, nav3 = st.columns(3, gap="small")
-                with nav1:
-                    with st.popover("All Scans", use_container_width=True,
-                                    key=f"mp_pop_scans_{_nav_epoch}"):
-                        st.markdown('<div class="mp-menu-head">All scans</div>', unsafe_allow_html=True)
-                        for _label, _glyph, _key in MP_SCAN_VIEWS:
-                            st.button(f"{_glyph}  {_label}", key=f"mpnav_{_key}",
-                                      on_click=show_view, args=(_key,), use_container_width=True,
-                                      type="primary" if _MP_VIEW == _key else "secondary")
-                        st.markdown('<div class="mp-menu-head">Ranked list</div>', unsafe_allow_html=True)
-                        for _label, _glyph, _key in MP_RANKED_VIEWS:
-                            st.button(f"{_glyph}  {_label}", key=f"mpnav_{_key}",
-                                      on_click=show_view, args=(_key,), use_container_width=True,
-                                      type="primary" if _MP_VIEW == _key else "secondary")
-                with nav2:
-                    with st.popover("List & Portfolio", use_container_width=True,
-                                    key=f"mp_pop_lists_{_nav_epoch}"):
-                        st.markdown('<div class="mp-menu-head">List &amp; Portfolio</div>',
-                                    unsafe_allow_html=True)
-                        for _label, _glyph, _key in MP_LIST_VIEWS:
-                            st.button(f"{_glyph}  {_label}", key=f"mpnav_{_key}",
-                                      on_click=show_view, args=(_key,), use_container_width=True,
-                                      type="primary" if _MP_VIEW == _key else "secondary")
-                with nav3:
-                    with st.popover("Settings", use_container_width=True,
-                                    key=f"mp_pop_settings_{_nav_epoch}"):
-                        st.markdown('<div class="mp-menu-head">Filters, data &amp; appearance</div>',
-                                    unsafe_allow_html=True)
-                        for _label, _glyph, _key in MP_SETTINGS_VIEWS:
-                            st.button(f"{_glyph}  {_label}", key=f"mpnav_{_key}",
-                                      on_click=show_view, args=(_key,), use_container_width=True,
-                                      type="primary" if _MP_VIEW == _key else "secondary")
-        with actions_col:
-            search_col, theme_col = st.columns([2.3, 1.0], gap="small", vertical_alignment="center")
-            with search_col:
-                _names = result["Company Name"].fillna("").astype(str)
-                search_labels = sorted(f"{sym} · {name}" if name else str(sym)
-                                       for sym, name in zip(result["Symbol"].astype(str), _names))
-                st.selectbox("Search any stock", search_labels, index=None, placeholder="Search any stock…",
-                             key="top_stock_search", label_visibility="collapsed", on_change=_open_stock_search)
-            with theme_col:
-                with st.container(key="theme-toggle"):
-                    _theme_label = lambda value: "☀️" if value == "light" else "🌙"
-                    try:
-                        st.segmented_control("Theme", ["light", "dark"], format_func=_theme_label,
-                                             key="appearance_theme", label_visibility="collapsed",
-                                             help="Switch the whole app between light and dark theme")
-                    except (TypeError, AttributeError):  # older Streamlit versions
-                        st.radio("Theme", ["light", "dark"], format_func=_theme_label,
-                                 key="appearance_theme", horizontal=True, label_visibility="collapsed")
-with slot_pills:
-    if not _MP_DRILL:
-        ui.pills([f"<b>As of</b> {_day_label(as_of)}", f"<b>Updated</b> {_day_label(fetched_at)}, {fetched_at:%H:%M} IST",
-                  f"<b>{len(result)}</b> of {n_universe} stocks rated", f"<b>{n_liquid}</b> liquid",
-                  f"<b>Market breadth</b> {market_context['market_state']}"])
+with slot_topbar:
+    (t_brand, t_scans, t_lists, t_research, t_settings,
+     t_search, t_theme) = st.columns([2.2, 1.25, 1.7, 1.55, 1.15, 5.0, 0.95],
+                                             gap="small", vertical_alignment="center")
+with t_brand:
+    st.html(shell.brand())
+with t_scans:
+    nav_scans_slot = st.container()                # menus are filled once the scan counts exist
+with t_lists:
+    nav_lists_slot = st.container()
+with t_research:
+    nav_research_slot = st.container()
+with t_search:
+    _names = result["Company Name"].fillna("").astype(str)
+    search_labels = sorted(f"{sym} · {name}" if name else str(sym)
+                           for sym, name in zip(result["Symbol"].astype(str), _names))
+    chart_label_by_symbol = {label.split(" · ", 1)[0]: label for label in search_labels}   # rated stocks only
+    chart_search_options = sorted(chart_label_by_symbol.values())
+    st.selectbox("Search any stock", search_labels, index=None, placeholder="Search any stock — symbol or company…",
+                 key="top_stock_search", label_visibility="collapsed", on_change=_open_stock_search)
+with t_theme:
+    with st.container(key="theme-toggle"):
+        _theme_label = lambda value: "☀️" if value == "light" else "🌙"
+        try:
+            st.segmented_control("Theme", ["light", "dark"], format_func=_theme_label,
+                                 key="appearance_theme", label_visibility="collapsed",
+                                 help="Switch the whole app between light and dark theme")
+        except (TypeError, AttributeError):  # older Streamlit versions
+            st.radio("Theme", ["light", "dark"], format_func=_theme_label,
+                     key="appearance_theme", horizontal=True, label_visibility="collapsed")
 age_days = (datetime.now(IST).date() - as_of.date()).days
 if mode == "saved" and age_days > 4:
     with slot_notice:
-        st.warning(f"⚠️ This data is from {_day_label(as_of)} ({age_days} days ago). The daily job may have "
+        st.warning(f"⚠️ This data is from {ui.fmt_day(as_of)} ({age_days} days ago). The daily job may have "
                    f"stopped - open your GitHub repository's **Actions** tab to check.")
 
 # ---------------- Appearance, grouped sidebar and filters ----------------
 custom_rules = []
 if st.session_state.get("screen_tab") is None:
-    st.session_state["screen_tab"] = st.session_state.get("_last_screen_tab", "Top Picks")
+    st.session_state["screen_tab"] = st.session_state.get("_last_screen_tab", OVERVIEW_SCREEN)
+st.session_state.setdefault("menu_n", 0)          # bumping it remounts the menus, which closes them
 
-SIDEBAR_SCREEN_GROUPS = (
-    ("Screens · Scans", (
-        ("Top Picks", "★"), ("Momentum Leader", "↗"), ("Trend Template", "✓"),
-        ("VCP Setup", ""), ("Darvas Box", "▣"), ("Entry Candidates", ""),
-        ("Volume Breakout", "↥"), ("Pocket Pivot", "◉"), ("Stage 1 Bases", ""), ("RS Blue Dot", "●"),
+# (menu key, button label, screens). The same screen keys feed the hidden tab strip.
+MENU_GROUPS = (
+    ("scans", "All Scans", (
+        OVERVIEW_SCREEN, "Top Picks", "Momentum Leader", "Trend Template", "VCP Setup", "Darvas Box",
+        "Entry Candidates", "Volume Breakout", "Stage 1 Bases", "RS Blue Dot",
     )),
-    ("Screens · Lists & Portfolio", (
-        ("Master List", ""), ("MF Inflow", "₹"), ("Weekly Shortlist", ""),
-        ("Monthly Shortlist", ""), ("Monthly Model Portfolio", ""),
-        ("Momentum Portfolio", "◭"),
+    ("lists", "List & Portfolio", (
+        "Master List", "MF Inflow", "Weekly Shortlist", "Monthly Shortlist", "Monthly Model Portfolio",
+        "Momentum Portfolio",
     )),
-    ("Screens · Research & Help", (
-        ("Quant Momentum", ""), ("Breadth & Sectors", ""), ("All Stocks", ""),
-        ("How to Use This Scanner", "?"),
+    ("research", "Research & Help", (
+        "Quant Momentum", "Breadth & Sectors", "All Stocks", "How to Use This Scanner",
     )),
 )
+MENU_ICONS = {
+    OVERVIEW_SCREEN: "▦", "Top Picks": "★", "Momentum Leader": "↗", "Trend Template": "✓", "VCP Setup": "◧",
+    "Darvas Box": "▣", "Entry Candidates": "◎", "Volume Breakout": "↥", "Stage 1 Bases": "🌱", "RS Blue Dot": "●",
+    "Master List": "▤", "MF Inflow": "₹", "Weekly Shortlist": "W", "Monthly Shortlist": "M",
+    "Monthly Model Portfolio": "◫", "Momentum Portfolio": "⚡", "Quant Momentum": "Σ", "Breadth & Sectors": "◔", "All Stocks": "☰",
+    "How to Use This Scanner": "?",
+}
+MENU_SUBS = {
+    OVERVIEW_SCREEN: "Six headline cards · breadth below",
+    "Top Picks": "RS · trend · RS line", "Momentum Leader": "Market gate · RS · near pivot",
+    "Trend Template": "All 8 Minervini rules pass", "VCP Setup": "Tight base · near pivot",
+    "Darvas Box": "Box top held · stop below", "Entry Candidates": "Quality leaders at a usable entry",
+    "Volume Breakout": "Recent days · above average", "Stage 1 Bases": "Early setups · flat 30-week average",
+    "RS Blue Dot": "RS line at a new high", "Master List": "11 scanner filters · confluence score",
+    "MF Inflow": "Master List + mutual-fund buying", "Weekly Shortlist": "Sunday top-20 snapshots",
+    "Monthly Shortlist": "First-of-month top-20 snapshots", "Monthly Model Portfolio": "Paper 20-stock portfolio",
+    "Momentum Portfolio": "Top-40 rank buffer · 20 stocks · ₹5L",
+    "Quant Momentum": "12-1 return + FIP smoothness", "Breadth & Sectors": "Participation and rotation",
+    "All Stocks": "Every rated stock, filtered", "How to Use This Scanner": "Definitions and workflow",
+}
 
 
 def _pick_sidebar_screen(label: str) -> None:
-    """Set the same screen key used by the hidden top tab strip."""
+    """Set the screen key used by the hidden tab strip and close any open menu."""
     st.session_state["screen_tab"] = label
-    st.session_state["mp_view"] = "overview"
+    st.session_state["menu_n"] = st.session_state.get("menu_n", 0) + 1
 
 
 def reset_filters():
@@ -585,137 +459,122 @@ def reset_filters():
             st.session_state.pop(key, None)
 
 
-with st.sidebar:
-    st.markdown(
-        '<div class="side-brand"><div class="side-logo">MP</div><div>'
-        '<div class="side-brand-title">MarketPulse 750</div>'
-        '<div class="side-brand-sub">Nifty Total Market · Scanner</div></div></div>',
-        unsafe_allow_html=True,
-    )
-    _current_sidebar_screen = (st.session_state.get("screen_tab")
-                               or st.session_state.get("_last_screen_tab", "Top Picks"))
-    with st.container(key="screen-nav"):
-        for _group_title, _entries in SIDEBAR_SCREEN_GROUPS:
-            st.markdown(f'<div class="side-group-title">{_group_title}</div>',
-                        unsafe_allow_html=True)
-            for _label, _icon in _entries:
-                _slug = re.sub(r"[^a-z0-9]+", "_", _label.lower()).strip("_")
-                _nav_text = f"{_icon}  {_label}" if _icon else _label
-                st.button(_nav_text, key=f"side_nav_{_slug}",
-                          on_click=_pick_sidebar_screen, args=(_label,),
-                          use_container_width=True,
-                          type="primary" if _label == _current_sidebar_screen else "secondary")
+def _settings_popover(container):
+    try:
+        return container.popover("Settings", key="nav_settings", on_change="ignore")
+    except TypeError:                                   # older Streamlit: no key / on_change
+        return container.popover("Settings")
 
-    st.markdown('<div class="side-section-title">Scan filters</div>', unsafe_allow_html=True)
 
-    with st.container(key="side-filter-universe"):
-        st.markdown('<div class="side-group-title">Universe &amp; liquidity</div>',
-                    unsafe_allow_html=True)
-        liquid_only = st.toggle("Liquid stocks only", value=False, key="filter_liquid_only",
-                                help=f"Liquid = {LIQ_TEXT}. Applies to the stock lists. Breadth and sector "
-                                     f"figures always use liquid stocks.")
-        cap_ok = bool(result["Market_Cap_Cr"].notna().mean() >= 0.5)
-        min_cap = st.number_input("Market cap above (₹ crore)", min_value=0, value=500, step=100,
-                                  key="filter_min_cap",
-                                  disabled=not cap_ok,
-                                  help="Market cap = shares outstanding × latest close (Yahoo Finance). "
-                                       "Set 0 to switch the filter off. Applies to the stock lists; breadth, "
-                                       "sector figures don't use it.")
-        incl_unknown = st.checkbox("Include unknown market cap", value=False, key="filter_include_unknown",
-                                   disabled=not cap_ok,
-                                   help="Stocks for which Yahoo has no share count.")
-        if cap_ok:
-            n_cap = int((result["Market_Cap_Cr"] > min_cap).sum())
-            n_unk = int(result["Market_Cap_Cr"].isna().sum())
-            st.caption(f"{n_cap} stocks above ₹{min_cap:,} cr · {n_unk} with unknown market cap")
-        else:
-            st.caption("⚠️ Market cap data is missing from the current data, so this filter is off. "
-                       "It is usually back after the next daily update.")
-
-    with st.container(key="side-filter-rating"):
-        st.markdown('<div class="side-group-title">Rating &amp; momentum</div>',
-                    unsafe_allow_html=True)
-        min_rs = st.slider("Minimum RS Rating", 1, 99, 1, key="filter_min_rs")
-        pref_rs = st.slider("RS for 'Top picks'", 50, 99, m.PREFERRED_RS, key="filter_pref_rs")
-        rsi_min = st.slider("RSI above (Top picks)", 0, 80, 50, key="filter_rsi_min")
-
-    with st.container(key="side-filter-sector"):
-        st.markdown('<div class="side-group-title">Sector &amp; search</div>',
-                    unsafe_allow_html=True)
-        pick_sector = st.multiselect("Sector", sorted(result["Sector"].dropna().unique()), key="filter_sector")
-        q = st.text_input("Search symbol / company", key="filter_search")
-
-    custom_metric_fields = [
-        "RS_Rating", "RS_Change", "RS_Excess_3M_%", "RS_Excess_6M_%", "Weighted_Return_%",
-        "TT_Score", "RSI14", "Pct_Above_50SMA", "Pct_From_52W_High", "Vol_x_50d",
-        "Up_Down_Vol_Ratio_20D", "Avg_Value_Cr", "Market_Cap_Cr", "Sector_Strength",
-        "Pct_To_Pivot", "Breakout_Vol_x", "Base_Days", "Base_Depth_%",
-    ]
-    metric_options = {
-        f"{ui.SPEC[field]['t']} · {field}": field
-        for field in custom_metric_fields
-        if field in result.columns and field in ui.SPEC
-        and pd.api.types.is_numeric_dtype(result[field].dtype)
-        and not pd.api.types.is_bool_dtype(result[field].dtype)
-    }
-
-    with st.container(key="side-filter-builder"):
-        with st.expander("🧰 Custom screen builder", expanded=False):
-            picked_metrics = st.multiselect(
-                "Add numeric conditions",
-                list(metric_options),
-                max_selections=3,
-                key="custom_screen_metrics",
-                help="Choose up to three numeric fields. Conditions combine with AND.",
-            )
-            if picked_metrics:
-                st.caption("All selected conditions must match. These rules affect stock-list screens only.")
-            for option in picked_metrics:
-                field = metric_options[option]
-                values = pd.to_numeric(result[field], errors="coerce").dropna()
-                if values.empty:
-                    continue
-                low, high = float(values.min()), float(values.max())
-                step = max(0.1, (high - low) / 100)
-                middle = float(values.median())
-                q25, q75 = float(values.quantile(.25)), float(values.quantile(.75))
-                st.markdown(f"**{ui.SPEC[field]['t']}**")
-                operator = st.selectbox(
-                    "Condition", ["At least", "At most", "Between"],
-                    key=f"custom_operator_{field}",
-                )
-                if operator == "Between":
-                    lower = st.number_input("From", value=q25, step=step, format="%.2f",
-                                            key=f"custom_lower_{field}")
-                    upper = st.number_input("To", value=q75, step=step, format="%.2f",
-                                            key=f"custom_upper_{field}")
-                    custom_rules.append((field, operator, lower, upper))
+with _settings_popover(t_settings):
+    with st.container(key="menu_settings"):
+        st.html('<div class="x-mega-top"><h3>Filters, data &amp; appearance</h3>'
+                '<p>Everything that used to live in the sidebar, grouped under one menu. '
+                'Changes apply instantly to every scan.</p></div>')
+        g_universe, g_rating, g_sector, g_data, g_look = st.columns(5, gap="small")
+        with g_universe:
+                st.html('<div class="x-mega-title"><span class="x-md" style="background:var(--accent)"></span>Universe &amp; liquidity</div>'
+                        '<p class="x-mega-sub">The pond you fish in, before any scan rule is applied.</p>')
+                liquid_only = st.toggle("Liquid stocks only", value=False, key="filter_liquid_only",
+                                        help=f"Liquid = {LIQ_TEXT}. Applies to the stock lists. Breadth and sector "
+                                             f"figures always use liquid stocks.")
+                cap_ok = bool(result["Market_Cap_Cr"].notna().mean() >= 0.5)
+                min_cap = st.number_input("Market cap above (₹ crore)", min_value=0, value=500, step=100,
+                                          key="filter_min_cap",
+                                          disabled=not cap_ok,
+                                          help="Market cap = shares outstanding × latest close (Yahoo Finance). "
+                                               "Set 0 to switch the filter off. Applies to the stock lists; breadth, "
+                                               "sector figures don't use it.")
+                incl_unknown = st.checkbox("Include unknown market cap", value=False, key="filter_include_unknown",
+                                           disabled=not cap_ok,
+                                           help="Stocks for which Yahoo has no share count.")
+                if cap_ok:
+                    n_cap = int((result["Market_Cap_Cr"] > min_cap).sum())
+                    n_unk = int(result["Market_Cap_Cr"].isna().sum())
+                    st.caption(f"{n_cap} stocks above ₹{min_cap:,} cr · {n_unk} with unknown market cap")
                 else:
-                    threshold = st.number_input("Value", value=middle, step=step, format="%.2f",
-                                                key=f"custom_value_{field}")
-                    custom_rules.append((field, operator, threshold, None))
+                    st.caption("⚠️ Market cap data is missing from the current data, so this filter is off. "
+                               "It is usually back after the next daily update.")
+        with g_rating:
+                st.html('<div class="x-mega-title"><span class="x-md" style="background:var(--accent2)"></span>Rating &amp; momentum</div>'
+                        '<p class="x-mega-sub">Relative strength, trend and the Top Picks thresholds.</p>')
+                min_rs = st.slider("Minimum RS Rating", 1, 99, 1, key="filter_min_rs")
+                pref_rs = st.slider("RS for 'Top picks'", 50, 99, m.PREFERRED_RS, key="filter_pref_rs")
+                rsi_min = st.slider("RSI above (Top picks)", 0, 80, 50, key="filter_rsi_min")
+        with g_sector:
+                st.html('<div class="x-mega-title"><span class="x-md" style="background:var(--warn)"></span>Sector &amp; search</div>'
+                        '<p class="x-mega-sub">Narrow by group, search, or build your own rules.</p>')
+                pick_sector = st.multiselect("Sector", sorted(result["Sector"].dropna().unique()), key="filter_sector")
+                q = st.text_input("Search symbol / company", key="filter_search")
+                custom_metric_fields = [
+                    "RS_Rating", "RS_Change", "RS_Excess_3M_%", "RS_Excess_6M_%", "Weighted_Return_%",
+                    "TT_Score", "RSI14", "Pct_Above_50SMA", "Pct_From_52W_High", "Vol_x_50d",
+                    "Up_Down_Vol_Ratio_20D", "Avg_Value_Cr", "Market_Cap_Cr", "Sector_Strength",
+                    "Pct_To_Pivot", "Breakout_Vol_x", "Base_Days", "Base_Depth_%",
+                ]
+                metric_options = {
+                    f"{ui.SPEC[field]['t']} · {field}": field
+                    for field in custom_metric_fields
+                    if field in result.columns and field in ui.SPEC
+                    and pd.api.types.is_numeric_dtype(result[field].dtype)
+                    and not pd.api.types.is_bool_dtype(result[field].dtype)
+                }
 
-    with st.container(key="side-filter-appearance"):
-        with st.expander("🎨 Appearance", expanded=False):
-            font = st.selectbox("Font", list(ui.FONTS), index=0, key="appearance_font")
-            density = st.radio("Table density", ["Comfortable", "Compact"], horizontal=True,
-                               key="appearance_density")
-            st.caption("Use the ☀️ / 🌙 switch in the header to change the whole app's "
-                       "theme instantly — including charts and tables.")
-
-    with st.container(key="side-filter-data"):
-        st.markdown('<div class="side-group-title">Data status &amp; reset</div>',
-                    unsafe_allow_html=True)
-        st.caption(f"Prices as of **{_day_label(as_of)}**  \nUpdated {_day_label(fetched_at)}, {fetched_at:%H:%M} IST  \n" +
-                   ("Refreshed automatically every weekday evening (~5 pm IST)" if mode == "saved"
-                    else f"Live calculation - refreshes every {CACHE_HOURS} hours"))
-        c_reset, c_reload = st.columns(2)
-        with c_reset:
-            st.button("🧹 Reset filters", use_container_width=True, key="reset_filters",
-                      on_click=reset_filters)
-        with c_reload:
-            if st.button("🔄 Reload data", use_container_width=True, key="reload_filters"):
-                reload_latest_data()
+                with st.container(key="side-filter-builder"):
+                    with st.expander("🧰 Custom screen builder", expanded=False):
+                        picked_metrics = st.multiselect(
+                            "Add numeric conditions",
+                            list(metric_options),
+                            max_selections=3,
+                            key="custom_screen_metrics",
+                            help="Choose up to three numeric fields. Conditions combine with AND.",
+                        )
+                        if picked_metrics:
+                            st.caption("All selected conditions must match. These rules affect stock-list screens only.")
+                        for option in picked_metrics:
+                            field = metric_options[option]
+                            values = pd.to_numeric(result[field], errors="coerce").dropna()
+                            if values.empty:
+                                continue
+                            low, high = float(values.min()), float(values.max())
+                            step = max(0.1, (high - low) / 100)
+                            middle = float(values.median())
+                            q25, q75 = float(values.quantile(.25)), float(values.quantile(.75))
+                            st.markdown(f"**{ui.SPEC[field]['t']}**")
+                            operator = st.selectbox(
+                                "Condition", ["At least", "At most", "Between"],
+                                key=f"custom_operator_{field}",
+                            )
+                            if operator == "Between":
+                                lower = st.number_input("From", value=q25, step=step, format="%.2f",
+                                                        key=f"custom_lower_{field}")
+                                upper = st.number_input("To", value=q75, step=step, format="%.2f",
+                                                        key=f"custom_upper_{field}")
+                                custom_rules.append((field, operator, lower, upper))
+                            else:
+                                threshold = st.number_input("Value", value=middle, step=step, format="%.2f",
+                                                            key=f"custom_value_{field}")
+                                custom_rules.append((field, operator, threshold, None))
+        with g_data:
+                st.html('<div class="x-mega-title"><span class="x-md" style="background:var(--good)"></span>Data status &amp; reset</div>'
+                        '<p class="x-mega-sub">Know how fresh the numbers are, then start clean.</p>')
+                st.caption(f"Prices as of **{ui.fmt_day(as_of)}**  \nUpdated {ui.fmt_day(fetched_at)}, {fetched_at:%H:%M} IST  \n" +
+                           ("Refreshed automatically every weekday evening (~5 pm IST)" if mode == "saved"
+                            else f"Live calculation - refreshes every {CACHE_HOURS} hours"))
+                st.button("🧹 Reset filters", width="stretch", key="reset_filters",
+                          on_click=reset_filters)
+                if st.button("🔄 Reload data", width="stretch", key="reload_filters"):
+                    reload_latest_data()
+        with g_look:
+                st.html('<div class="x-mega-title"><span class="x-md" style="background:var(--bad)"></span>Appearance</div>'
+                        '<p class="x-mega-sub">Font and table density. Use ☀️ / 🌙 in the top bar for the theme.</p>')
+                font = st.selectbox("Font", list(ui.FONTS), index=0, key="appearance_font")
+                density = st.radio("Table density", ["Comfortable", "Compact"], horizontal=True,
+                                   key="appearance_density")
+                st.caption("Use the ☀️ / 🌙 switch in the header to change the whole app's "
+                           "theme instantly — including charts and tables.")
+        st.html('<div class="x-mega-foot"><span class="x-dot"></span>Filters apply to scans and lists; '
+                'breadth and sector figures always use the liquid universe.</div>')
 
 if st.session_state.pop("latest_data_refresh_notice", False):
     if remote_data_error is None and mode == "saved":
@@ -726,6 +585,9 @@ if st.session_state.pop("latest_data_refresh_notice", False):
         st.toast("No saved scan found; calculating data live.", icon="ℹ️")
 
 ui.inject_css(font)
+_active_group = next((key for key, _label, screens in MENU_GROUPS if _screen_hint in screens), "scans")
+st.markdown(shell.stylesheet(ui.active_theme(), f"nav_{_active_group}_{st.session_state['menu_n']}"),
+            unsafe_allow_html=True)
 
 # ---------------- Apply filters ----------------
 def apply_stock_filters(frame):
@@ -1092,9 +954,6 @@ CONFLUENCE_WEIGHTS = {
     "VCP Breakout": 10,
     "Entry Candidates": 14,
     "Volume Breakout": 8,
-    # --- POCKET PIVOT START (rollback-safe: Master List tag) ---
-    "Pocket Pivot": 8,
-    # --- POCKET PIVOT END ---
     "Stage 1 Bases": 5,
     "RS Blue Dot": 8,
     "Minervini Pro": 13,
@@ -1176,15 +1035,6 @@ tt = df[df.TT_Pass]
 blue = df[df.RS_Blue_Dot & (df.RS_Rating >= pref_rs)]
 vcp = df[df.VCP_Setup].sort_values("Pct_To_Pivot")
 brk = df[df.Vol_Breakout].sort_values(["Breakout_Days_Ago", "Breakout_Vol_x"], ascending=[True, False])
-# --- POCKET PIVOT START (rollback-safe: additive screen only) ---
-if "Pocket_Pivot" in df.columns:
-    pp = df[_series_flag(df["Pocket_Pivot"], df.index)].copy()
-    _pp_order = [c for c in ("Pocket_Pivot_Vol_Ratio", "RS_Rating") if c in pp.columns]
-    if _pp_order:
-        pp = pp.sort_values(_pp_order, ascending=False)
-else:
-    pp = df.iloc[0:0].copy()
-# --- POCKET PIVOT END ---
 s1 = df[df.Stage1_Base].sort_values("Base_Days", ascending=False)
 
 # Momentum Candidates: objective daily fields narrow the universe; chart-only
@@ -1237,9 +1087,6 @@ master_sources = [
     # --- DARVAS BOX END ---
     ("Entry Candidates", entry_candidates, CONFLUENCE_WEIGHTS["Entry Candidates"]),
     ("Volume Breakout", brk, CONFLUENCE_WEIGHTS["Volume Breakout"]),
-    # --- POCKET PIVOT START (rollback-safe: Master List tag) ---
-    ("Pocket Pivot", pp, CONFLUENCE_WEIGHTS.get("Pocket Pivot", 8)),
-    # --- POCKET PIVOT END ---
     ("Stage 1 Bases", s1, CONFLUENCE_WEIGHTS["Stage 1 Bases"]),
     ("RS Blue Dot", blue, CONFLUENCE_WEIGHTS["RS Blue Dot"]),
     ("Minervini Pro", _entry_candidates(df, "Minervini Pro"), CONFLUENCE_WEIGHTS["Minervini Pro"]),
@@ -1247,40 +1094,48 @@ master_sources = [
 master_list = _build_confluence_frame(df, master_sources)
 # --- MASTER LIST END ---
 
-# ---------------- KPI cards + All Scans cards (overview only) ----------------
-with slot_stats:
-    if not _MP_DRILL:
-        ui.kpis([
-            ("Top Picks", len(top), f"RS ≥ {pref_rs} · trend · RS line", ""),
-            ("Trend Template", len(tt), "8 rules pass", ""),
-            ("VCP Setups", len(vcp), "tight · near pivot", ""),
-            ("Volume Breakouts", len(brk), f"last {m.BREAKOUT_RECENT_DAYS} days", ""),
-            ("Stage 1 Bases", len(s1), "early setups", ""),
-            ("RS Blue Dot", len(blue), "RS line leads", ""),
-        ])
-with slot_scans:
-    if not _MP_DRILL:
-        _scan_cards = (
-            ("Top Picks", "★", "scan-top-picks", len(top)),
-            ("Momentum Leader", "↗", "scan-momentum", len(momentum_candidates)),
-            ("Trend Template", "✓", "scan-trend", len(tt)),
-            ("VCP Setup", "◧", "scan-vcp", len(vcp)),
-            ("Darvas Box", "▣", "scan-darvas", len(darvas_master)),
-            ("Entry Candidates", "✦", "scan-entry", len(entry_candidates)),
-            ("Volume Breakout", "↥", "scan-volume", len(brk)),
-            ("Pocket Pivot", "◉", "scan-pocket", len(pp)),
-            ("Stage 1 Bases", "🌱", "scan-stage1", len(s1)),
-            ("RS Blue Dot", "●", "scan-bluedot", len(blue)),
-        )
-        st.markdown('<div class="mp-scan-head">All scans <span>Open any scan to see only its table</span></div>',
-                    unsafe_allow_html=True)
-        with st.container(key="mp-scan-grid"):
-            for _start in range(0, len(_scan_cards), 3):
-                _cols = st.columns(3, gap="small")
-                for _col, (_label, _glyph, _view, _count) in zip(_cols, _scan_cards[_start:_start + 3]):
-                    with _col:
-                        st.button(f"{_glyph}   {_label}   ·   {_count}", key=f"mpcard_{_view}",
-                                  on_click=show_view, args=(_view,), use_container_width=True)
+# ---------------- Top bar menus (need the scan counts, so they are filled here) ----------------
+MENU_COUNTS = {
+    "Top Picks": len(top), "Momentum Leader": len(momentum_candidates) if momentum_ready and momentum_market_ok else 0,
+    "Trend Template": len(tt), "VCP Setup": len(vcp), "Darvas Box": len(darvas_master),
+    "Entry Candidates": len(entry_candidates), "Volume Breakout": len(brk), "Stage 1 Bases": len(s1),
+    "RS Blue Dot": len(blue), "Master List": len(master_list),
+}
+
+
+def _card_button(key, html, label, caption=None):
+    """A card that is a real, whole-card-clickable Streamlit button (transparent button over the HTML)."""
+    with st.container(key=f"cb_{key}"):
+        st.html(html)
+        st.button(caption or f"Open {label}", key=f"btn_{key}", on_click=_pick_sidebar_screen, args=(label,))
+
+
+def _slug(label):
+    return re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_")
+
+
+def _menu_popover(container, label, key):
+    try:
+        return container.popover(label, key=key, on_change="ignore")
+    except TypeError:
+        return container.popover(label)
+
+
+_slots = {"scans": nav_scans_slot, "lists": nav_lists_slot, "research": nav_research_slot}
+_SHORT = {"scans": "Scans", "lists": "Lists", "research": "Research"}   # phone-width labels
+for _gkey, _glabel, _screens in MENU_GROUPS:
+    _n = len([s for s in _screens if s != OVERVIEW_SCREEN])
+    for _mobile in (False, True):           # two copies of each menu; CSS shows the one that fits the screen
+        _pre = "m" if _mobile else ""
+        _label = _SHORT[_gkey] if _mobile else f"{_glabel} · {_n}"
+        with _menu_popover(_slots[_gkey], _label, f"nav{_pre}_{_gkey}_{st.session_state['menu_n']}"):
+            with st.container(key=f"menu{_pre}_{_gkey}"):
+                st.html(shell.menu_head(_glabel, f"{_n} screens"))
+                for _screen in _screens:
+                    _card_button(f"menu{_pre}_{_slug(_screen)}",
+                                 shell.menu_item(MENU_ICONS[_screen], _screen, MENU_SUBS[_screen],
+                                                 MENU_COUNTS.get(_screen), active=(_screen == _screen_hint)),
+                                 _screen)
 
 
 def _reset_columns(state_key, defaults):
@@ -1389,7 +1244,7 @@ def stock_strength_map(frame, key):
     chart = (points + labels + zero_line + rs_line).properties(height=440).configure_view(
         stroke=None
     ).configure_axis(grid=True, labelFontSize=11, titleFontSize=12)
-    st.altair_chart(chart, use_container_width=True)
+    st.altair_chart(chart, width="stretch")
     st.caption("Each bubble is a stock. Positive horizontal values mean outperformance versus the scan’s "
                "benchmark; vertical position is the scanner’s separate 1–99 RS Rating. Bubble size reflects "
                "today’s volume relative to its 50-day average. Hover or tap a bubble for details.")
@@ -1426,89 +1281,14 @@ def show(frame, name, text, keys=None, sort=("RS_Rating", -1), titles=None, scan
             history_dates,
             index=history_dates.index(scan_date) if scan_date in history_dates else 0,
             key=history_key,
-            format_func=lambda value: f"Scan ({_day_label(value)})",
+            format_func=lambda value: f"Scan ({ui.fmt_day(value)})",
             help="History is retained for the most recent 30 calendar days. The Filters are applied to the selected scan.",
         )
-        st.caption(f"Results above use the {_day_label(selected_date)} scan. Header metrics still show the latest scan.")
+        st.caption(f"Results above use the {selected_date} scan. Header metrics still show the latest scan.")
     if not frame.empty:
         st.download_button("⬇️ Download CSV", frame.to_csv(index=False).encode("utf-8"),
                            file_name=f"totalmarket_{name}_{scan_date or as_of.date()}.csv", mime="text/csv",
                            key=f"dl_{name}")
-    
-
-# --- Render only a selected view's table, hiding the home dashboard ---
-def _render_view_only(key: str):
-    """Render the table for the given view key; hide KPIs, breadth, sectors."""
-    # Map view key to its data and column config
-    # All scan views use the full result data; lists/portfolio use their own pre-built frames
-    from ui import COLS_DEFAULT, table as ui_table
-
-    # Build a minimal frame with the columns each view typically shows
-    view_map = {
-        "overview": {"frame": None, "title": "All Scans overview", "desc": "Six headline cards · breadth below"},
-        "scan-top-picks": {"title": "Top Picks", "desc": "RS ≥ 80 · trend · RS line"},
-        "scan-momentum": {"title": "Momentum Leader", "desc": "Market gate · RS · near pivot"},
-        "scan-trend": {"title": "Trend Template", "desc": "All 8 Minervini rules pass"},
-        "scan-vcp": {"title": "VCP Setup", "desc": "Tight base · near pivot"},
-        "scan-darvas": {"title": "Darvas Box", "desc": "Box breakout · defined risk"},
-        "scan-entry": {"title": "Entry Candidates", "desc": "Ranked shortlist · RS + trend"},
-        "scan-volume": {"title": "Volume Breakout", "desc": "Last 3 days · above average"},
-        "scan-pocket": {"title": "Pocket Pivot", "desc": "Up day · volume above prior down-day max"},
-        "scan-stage1": {"title": "Stage 1 Bases", "desc": "Early setups · flat 30-week average"},
-        "scan-bluedot": {"title": "RS Blue Dot", "desc": "RS line at a new high"},
-        "list-top20": {"title": "Top 20", "desc": "Weekly & monthly shortlist · 20 names"},
-        "list-master": {"title": "Master List", "desc": "11 confluence tags · ranked"},
-        "portfolio": {"title": "Monthly Model Portfolio", "desc": "20 equal-weight holdings · ₹10L"},
-        "list-weekly": {"title": "Weekly Shortlist", "desc": "This week's filtered names"},
-        "list-monthly": {"title": "Monthly Shortlist", "desc": "Monthly rotation candidates"},
-        "list-mf": {"title": "MF Inflow", "desc": "Sector flows · mutual fund activity"},
-        "settings-universe": {"title": "Universe & liquidity", "desc": "The pond you fish in"},
-        "settings-rating": {"title": "Rating & momentum", "desc": "Relative strength, trend and momentum window"},
-        "settings-sector": {"title": "Sector & search", "desc": "Narrow by group, then jump to a stock"},
-        "settings-data": {"title": "Data status & reset", "desc": "Know how fresh the numbers are"},
-        "settings-appearance": {"title": "Custom screens & Appearance", "desc": "Your saved ideas, theme, density and type"},
-    }
-
-    v = view_map.get(key)
-    if not v:
-        # Unknown key: fall back to overview
-        show_view("overview")
-        return
-
-    # If this view has pre-computed data in session state, use it; otherwise show overview
-    frame = st.session_state.get(f"_frame_{key}")
-    if frame is None or frame.empty:
-        show_view("overview")
-        return
-
-    # Render the table only
-    st.title(v["title"])
-    st.markdown(f'<div class="viewhead"><b>{v["title"]}</b><span class="vd">{v["desc"]}</span></div>',
-                unsafe_allow_html=True)
-
-    # Default columns for this view type
-    defaults = COLS_DEFAULT
-    if key.startswith("scan-"):
-        defaults = ["Symbol", "Trend_State", "Company Name", "Sector", "RS_Rating"]
-    elif key.startswith("list-"):
-        defaults = ["Symbol", "Trend_State", "Company Name", "Sector", "RS_Rating"]
-    elif key.startswith("portfolio"):
-        defaults = ["Symbol", "Company Name", "Sector", "Units", "Avg_Price", "Close"]
-    elif key.startswith("settings-"):
-        # settings tables use their own column defaults from ui.COLS_SECTOR_STRENGTH etc.
-        defaults = ["Rank", "Group", "Sector_Score", "Stocks"]
-
-    visible = choose_table_columns(frame, defaults, key)
-    if visible:
-        ui_table(frame, visible, ("RS_Rating", -1), font, density,
-                 search_keys=["Symbol", "Company Name"],
-                 market_context=market_context)
-    else:
-        st.info("Select at least one column to display this table.")
-
-    # Back to overview button
-    if st.button("← Back to overview", type="secondary", use_container_width=True):
-        show_view("overview")
 
 
 def select_setup_scan(screen_key):
@@ -1533,7 +1313,7 @@ def select_setup_scan(screen_key):
         snapshot = load_scan_history(selected_date, refresh_token)
         return apply_stock_filters(snapshot), selected_date, dates, state_key
     except Exception as error:
-        st.error(f"Could not load the {_day_label(selected_date)} scan ({error}). Showing the latest scan instead.")
+        st.error(f"Could not load the {selected_date} scan ({error}). Showing the latest scan instead.")
         return df, None, [], state_key
 
 
@@ -1598,7 +1378,7 @@ def rotation_chart(rotation, group_title):
     chart = (points + labels + vertical + horizontal).properties(height=420).configure_view(
         stroke=None
     ).configure_axis(grid=True, labelFontSize=11, titleFontSize=12)
-    st.altair_chart(chart, use_container_width=True)
+    st.altair_chart(chart, width="stretch")
     return rotation
 
 
@@ -1752,13 +1532,13 @@ def chart_base_history(history: pd.DataFrame) -> pd.DataFrame:
                 tests.append(f"below the 8%-under-pivot level ({_fmt_price(line)})")
             if np.isfinite(sma50[fail]) and close_f < sma50[fail]:
                 tests.append(f"below its 50-day average ({_fmt_price(float(sma50[fail]))})")
-            then, status = f"Failed {dates[fail]:%d %b %y} · best {best:+.1f}% first", "Failed"
+            then, status = f"Failed {ui.fmt_day(dates[fail])} · best {best:+.1f}% first", "Failed"
             reason = [
-                f"On {dates[fail]:%d %b %y} the stock closed at {_fmt_price(close_f)}, " + " and ".join(tests) + ". "
+                f"On {ui.fmt_day(dates[fail])} the stock closed at {_fmt_price(close_f)}, " + " and ".join(tests) + ". "
                 "That is the first close after the breakout that broke either rule, so the base is marked Failed.",
                 f"Best = the highest price after the breakout and before it failed: {_fmt_price(best_px)} on "
-                f"{dates[best_i]:%d %b %y}, which is {best:+.1f}% above the pivot ({_fmt_price(pivot)}).",
-                f"To check by hand: open {dates[fail]:%d %b %y} on the chart and compare that day's close with the "
+                f"{ui.fmt_day(dates[best_i])}, which is {best:+.1f}% above the pivot ({_fmt_price(pivot)}).",
+                f"To check by hand: open {ui.fmt_day(dates[fail])} on the chart and compare that day's close with the "
                 "blue 50-day line and with the level 8% under the pivot."]
         else:
             close_l, sma_l = float(closes[-1]), float(sma50[-1])
@@ -1767,13 +1547,13 @@ def chart_base_history(history: pd.DataFrame) -> pd.DataFrame:
                 levels += f" and its 50-day average ({_fmt_price(sma_l)})"
             then, status = f"Holding · best {best:+.1f}% · now {now:+.1f}%", "Holding"
             reason = [
-                f"The latest close ({_fmt_price(close_l)} on {dates[-1]:%d %b %y}) is still above {levels}, so the "
+                f"The latest close ({_fmt_price(close_l)} on {ui.fmt_day(dates[-1])}) is still above {levels}, so the "
                 "breakout has not failed.",
-                f"Best so far: {_fmt_price(best_px)} on {dates[best_i]:%d %b %y} ({best:+.1f}% vs the pivot "
+                f"Best so far: {_fmt_price(best_px)} on {ui.fmt_day(dates[best_i])} ({best:+.1f}% vs the pivot "
                 f"{_fmt_price(pivot)}). Now: {now:+.1f}% vs the pivot.",
                 "It turns Failed on the first close below either level."]
         bases.append({**item, "forming": False, "vol_x": vol_x, "then": then, "status": status,
-                      "best": best, "now": now, "breakout": f"{dates[b]:%d %b %y}", "reason": reason,
+                      "best": best, "now": now, "breakout": f"{ui.fmt_day(dates[b])}", "reason": reason,
                       "volume": f"{vol_x:.1f}×" if np.isfinite(vol_x) else "—"})
 
     # Current base: the highest high since the last breakout, if price has pulled back from it.
@@ -1801,7 +1581,7 @@ def chart_base_history(history: pd.DataFrame) -> pd.DataFrame:
     for number, item in enumerate(bases, 1):
         stop_i = item["breakout_i"] if item["breakout_i"] is not None else n - 1
         rows.append({
-            "Base": f"B{number}", "Started": f"{dates[item['start_i']]:%d %b %y}",
+            "Base": f"B{number}", "Started": f"{ui.fmt_day(dates[item['start_i']])}",
             "Length": f"{max(1, round(item['span'] / 5))} wk", "Depth": f"{item['depth']:.0f}%",
             "Pivot": _fmt_price(item["pivot"]), "Breakout": item["breakout"], "Volume": item["volume"],
             "Then": item["then"],
@@ -1943,6 +1723,7 @@ def chart_vcp_history(history: pd.DataFrame) -> pd.DataFrame:
 # --- VCP BOX END ---
 
 
+@st.cache_data(ttl=3600, show_spinner=False, max_entries=60)
 def fetch_chart_payload(symbol: str, period: str) -> dict:
     """Fetch and calculate chart-only data in memory; no disk or repository writes."""
     history = load_chart_history(symbol, period)
@@ -1976,41 +1757,60 @@ def fetch_chart_payload(symbol: str, period: str) -> dict:
     }
 
 
-@st.cache_data(ttl=1800, max_entries=24, show_spinner=False)
-def _cached_chart_payload(symbol: str, period: str) -> dict:
-    """Cache the chart-only computation so Previous/Next and re-picks redraw instantly."""
-    return fetch_chart_payload(symbol, period)
-
-
 def _clear_chart_request() -> None:
     st.session_state.pop("_symbol_chart_request", None)
     st.session_state.pop("symbol_chart_dialog_data", None)
-    # Reset the switcher so the next ⓘ click starts from its own table/list.
-    st.session_state.pop("_chart_last_request", None)
-    st.session_state.pop("_chart_view_symbol", None)
-    st.session_state.pop("_chart_context_symbols", None)
-    st.session_state.pop("_chart_context_label", None)
+    st.session_state.pop("_chart_nav", None)
+    st.session_state.pop("_chart_prefetched", None)
 
 
 _DIALOG_HAS_DISMISS = True
 
 
+def _md_escape(text: str) -> str:
+    return re.sub(r"([\\`*_\[\]<>#|~$])", r"\\\1", str(text))
+
+
+def _dialog_title(symbol: str) -> str:
+    """Title row text: SYMBOL  Company name."""
+    symbol = str(symbol).strip().upper()
+    parts = [f"**{_md_escape(symbol)}**"]
+    match = result[result["Symbol"].astype(str) == symbol]
+    if not match.empty:
+        company = str(match.iloc[0].get("Company Name", "") or "")
+        if company and company.lower() != "nan":
+            parts.append(_md_escape(company))
+    return "  ".join(parts)
+
+
 _DIALOG_CSS = """<style>
-/* The stock name now lives in the chart header; hide the fixed dialog title. */
-[data-testid="stDialog"] section[role="dialog"] h2{position:absolute!important;width:1px;height:1px;
- padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+[data-testid="stDialog"] section[role="dialog"] h2{display:none}
+.st-key-chart_nav{padding:6px 44px 0 0}
+.st-key-chart_nav div[data-testid="stHorizontalBlock"]{gap:.45rem;align-items:center}
+[data-testid="stDialog"] section[role="dialog"]{background:var(--mp-surface);color:var(--mp-text)}
+[data-testid="stDialog"] section[role="dialog"] > button{color:var(--mp-text)}
+.st-key-chart_nav button{min-height:38px;background:var(--mp-surface2);color:var(--mp-text);border:1px solid var(--mp-line)}
+.st-key-chart_nav button:disabled{opacity:.45}
+.st-key-chart_nav .react-aria-ComboBox>div,.st-key-chart_nav [data-baseweb="select"]>div{background:var(--mp-surface2)!important;border:1px solid var(--mp-line)!important}
+.st-key-chart_nav input{color:var(--mp-text)!important;-webkit-text-fill-color:var(--mp-text)!important}
+.st-key-chart_nav input::placeholder{color:var(--mp-muted)!important;-webkit-text-fill-color:var(--mp-muted)!important;opacity:1}
+.st-key-chart_nav .mp-navpos{font-size:.8rem;color:var(--mp-muted);white-space:nowrap;line-height:1.2}
+.st-key-chart_nav .mp-navpos b{color:var(--mp-text)}
+@media(max-width:640px){
+  .st-key-chart_nav{padding-right:40px}
+  .st-key-chart_nav div[data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important}
+  .st-key-chart_nav div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]{flex:0 0 auto!important;width:auto!important;min-width:0!important}
+  .st-key-chart_nav div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(1){flex:1 1 auto!important}
+  .st-key-chart_nav div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(4){display:none}
+}
+[data-testid="stDialog"] section[role="dialog"] h2 p{font-size:.88rem;font-weight:500;line-height:1.35;opacity:.85}
+[data-testid="stDialog"] section[role="dialog"] h2 p strong{font-family:Georgia,"Times New Roman",serif;font-size:1.3rem;font-weight:800;letter-spacing:.01em;margin-right:6px}
+[data-testid="stDialog"] section[role="dialog"] h2 span{margin-right:0}
 [data-testid="stDialog"] section[role="dialog"] > button{z-index:20;top:10px}
-[data-testid="stDialog"] section[role="dialog"] > div:last-child{padding:12px 20px 16px}
+[data-testid="stDialog"] section[role="dialog"] > div:last-child{padding:4px 20px 16px}
 [data-testid="stDialog"] [data-testid="stVerticalBlock"]{gap:.4rem}
 [data-testid="stDialog"] [data-testid="stElementContainer"]:has(.mp-dcss){display:none}
-.st-key-chart-toolbar{padding-right:36px}
-.st-key-chart-toolbar [data-testid="stSelectbox"]{margin-bottom:0}
-.st-key-chart-toolbar .stButton>button{min-height:38px;padding:0 .5rem!important;font-size:1rem!important}
-@media(max-width:640px){
- [data-testid="stDialog"] section[role="dialog"] > div:last-child{padding:10px 10px 12px}
- .st-key-chart-toolbar{padding-right:30px}
- .st-key-chart-toolbar .stButton>button{min-height:36px}
-}
+@media(max-width:640px){[data-testid="stDialog"] section[role="dialog"] > div:last-child{padding:4px 10px 12px}}
 </style><span class="mp-dcss"></span>"""
 
 
@@ -2256,104 +2056,95 @@ def _chart_info(symbol, row, bars, benchmark) -> dict:
     return info
 
 
-def _prepare_chart_context(symbol: str) -> None:
-    """Seed the in-dialog switcher from the table/list the ⓘ button was clicked in."""
-    valid = result["Symbol"].dropna().astype(str)
-    valid_set = set(valid)
-    context = [s for s in st.session_state.get("_chart_context_symbols", []) if s in valid_set]
-    if context:
-        label = "Top 20" if _MP_VIEW == "list-top20" else selected_screen
-    else:
-        context = sorted(valid_set)
-        label = "All rated stocks"
-    if symbol not in context:  # defensive: never lose the clicked stock
-        context = sorted(valid_set)
-        label = "All rated stocks"
-    st.session_state["_chart_context_symbols"] = context
-    st.session_state["_chart_context_label"] = label
-    st.session_state["_chart_view_symbol"] = symbol
-    st.session_state["_chart_symbol_pick"] = symbol
+# ---------------- Chart dialog: search box, Previous / Next and neighbour pre-loading ----------------
+_CHART_PREFETCH_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="chart-prefetch")
 
 
-def _chart_pick_changed() -> None:
-    """Search box inside the chart dialog: redraw the same dialog for the picked stock."""
-    picked = str(st.session_state.get("_chart_symbol_pick") or "").strip()
-    if not picked:
-        return
-    st.session_state["_chart_view_symbol"] = picked
-    context = st.session_state.get("_chart_context_symbols") or []
-    if picked not in context:
-        # The user jumped outside the originating list; walk all rated stocks from here.
-        st.session_state["_chart_context_symbols"] = sorted(
-            result["Symbol"].dropna().astype(str).unique())
-        st.session_state["_chart_context_label"] = "All rated stocks"
+def _chart_current_symbol(default: str = "") -> str:
+    """The stock the dialog is showing (search / arrows update the request while the dialog stays open)."""
+    return str(st.session_state.get("_symbol_chart_request") or default).strip().upper()
+
+
+def _chart_nav_context(current: str):
+    """(symbols, label) the arrows step through: the list the click came from, else every rated stock A-Z."""
+    nav = st.session_state.get("_chart_nav") or {}
+    symbols = [s for s in nav.get("list", []) if s in chart_label_by_symbol]
+    label = str(nav.get("label") or "").strip() or "list"
+    if current not in symbols:
+        symbols = sorted(chart_label_by_symbol)
+        label = "All rated stocks (A-Z)"
+        st.session_state["_chart_nav"] = {"list": symbols, "label": label}
+    return symbols, label
+
+
+def _chart_pick_from_search() -> None:
+    label = st.session_state.get("chart_dialog_search")
+    symbol = str(label or "").split(" · ", 1)[0].strip().upper()
+    if symbol in chart_label_by_symbol:
+        st.session_state["_symbol_chart_request"] = symbol
 
 
 def _chart_step(delta: int) -> None:
-    """Previous / Next inside the chart dialog, following the originating list order."""
-    symbol = str(st.session_state.get("_chart_view_symbol") or "")
-    context = st.session_state.get("_chart_context_symbols") or []
-    if symbol not in context:
-        return
-    index = context.index(symbol) + int(delta)
-    if 0 <= index < len(context):
-        symbol = context[index]
-        st.session_state["_chart_view_symbol"] = symbol
-        st.session_state["_chart_symbol_pick"] = symbol
+    current = _chart_current_symbol()
+    symbols, _label = _chart_nav_context(current)
+    if current in symbols:
+        target = symbols.index(current) + delta
+        if 0 <= target < len(symbols):
+            st.session_state["_symbol_chart_request"] = symbols[target]
+
+
+def _prefetch_chart_payload(symbol: str, period: str) -> None:
+    try:
+        fetch_chart_payload(symbol, period)            # fills the shared cache; the next click is then instant
+    except Exception:
+        pass
+
+
+def _prefetch_neighbors(symbols, pos: int, period: str = "5y") -> None:
+    """Quietly load the next two and the previous stock so Previous / Next feel instant."""
+    done = st.session_state.setdefault("_chart_prefetched", set())
+    for j in (pos + 1, pos - 1, pos + 2):
+        if 0 <= j < len(symbols) and symbols[j] not in done:
+            done.add(symbols[j])
+            _CHART_PREFETCH_POOL.submit(_prefetch_chart_payload, symbols[j], period)
+
+
+def _chart_header(symbol: str):
+    """Search box + Previous / Next at the top of the chart dialog. Returns (symbols, position)."""
+    symbols, nav_label = _chart_nav_context(symbol)
+    pos = symbols.index(symbol) if symbol in symbols else 0
+    st.session_state["chart_dialog_search"] = chart_label_by_symbol.get(symbol, symbol)   # box always shows the open stock
+    with st.container(key="chart_nav"):
+        c_search, c_prev, c_next, c_pos = st.columns([6.2, 0.8, 0.8, 3.0], vertical_alignment="center")
+        c_search.selectbox("Search stock", chart_search_options, key="chart_dialog_search",
+                           label_visibility="collapsed", on_change=_chart_pick_from_search,
+                           placeholder="Search a Nifty Total Market stock — symbol or company…")
+        c_prev.button("◀", key="chart_nav_prev", on_click=_chart_step, args=(-1,), disabled=pos <= 0,
+                      width="stretch", help=f"Previous: {symbols[pos - 1]}" if pos > 0 else "Start of the list")
+        c_next.button("▶", key="chart_nav_next", on_click=_chart_step, args=(1,), disabled=pos >= len(symbols) - 1,
+                      width="stretch", help=f"Next: {symbols[pos + 1]}" if pos < len(symbols) - 1 else "End of the list")
+        c_pos.markdown(f'<div class="mp-navpos"><b>{pos + 1}</b> of {len(symbols)} · {_esc(nav_label)}</div>',
+                       unsafe_allow_html=True)
+    return symbols, pos
 
 
 def _show_symbol_chart_dialog(symbol: str) -> None:
-    # The dialog stays open while the user switches stocks, so prefer the live
-    # session symbol over the argument captured when it first opened.
-    symbol = str(st.session_state.get("_chart_view_symbol") or symbol).strip().upper()
-    st.markdown(_DIALOG_CSS, unsafe_allow_html=True)   # compact toolbar and spacing for this dialog
-
-    # --- CHART STOCK SWITCHER START (presentation only) ---
-    rated_symbols = sorted(result["Symbol"].dropna().astype(str).unique())
-    names = dict(zip(result["Symbol"].astype(str),
-                     result["Company Name"].fillna("").astype(str)))
-    def _chart_option(sym: str) -> str:
-        name = names.get(sym, "")
-        return f"{sym} · {name}" if name and name.lower() != "nan" else sym
-    if symbol not in rated_symbols:
-        rated_symbols = sorted(rated_symbols + [symbol])
-    rated_set = set(rated_symbols)
-    if st.session_state.get("_chart_symbol_pick") not in rated_set:
-        st.session_state["_chart_symbol_pick"] = symbol
-    context = [s for s in (st.session_state.get("_chart_context_symbols") or [])
-               if s in rated_set]
-    if symbol not in context:
-        context = rated_symbols
-        st.session_state["_chart_context_symbols"] = context
-        st.session_state["_chart_context_label"] = "All rated stocks"
-    index = context.index(symbol)
-    context_label = st.session_state.get("_chart_context_label") or "Rated stocks"
-    with st.container(key="chart-toolbar"):
-        c_pick, c_prev, c_next = st.columns([6.4, 1, 1], gap="small", vertical_alignment="center")
-        with c_pick:
-            st.selectbox("Switch stock", rated_symbols, key="_chart_symbol_pick",
-                         format_func=_chart_option, label_visibility="collapsed",
-                         placeholder="Search symbol or company…", on_change=_chart_pick_changed)
-        with c_prev:
-            st.button("←", key="chart_prev", use_container_width=True, disabled=index <= 0,
-                      on_click=_chart_step, args=(-1,), help=f"Previous stock in {context_label}")
-        with c_next:
-            st.button("→", key="chart_next", use_container_width=True,
-                      disabled=index >= len(context) - 1,
-                      on_click=_chart_step, args=(1,), help=f"Next stock in {context_label}")
-    st.caption(f"{context_label} · {index + 1} of {len(context)} · rated stocks only")
-    # --- CHART STOCK SWITCHER END ---
-
+    symbol = _chart_current_symbol(symbol)            # follows the search box / arrows while the dialog stays open
+    st.markdown(_DIALOG_CSS, unsafe_allow_html=True)   # compact spacing for this dialog
+    nav_symbols, nav_pos = _chart_header(symbol) if symbol in chart_label_by_symbol else ([], 0)
     period = "5y"  # fetched once; D/W/M and the range buttons work in the browser
-    try:
-        with st.spinner(f"Loading chart for {symbol}…"):
-            payload = _cached_chart_payload(symbol, period)
-    except Exception as exc:
-        st.error(f"Could not load chart history: {exc}")
-        if not _DIALOG_HAS_DISMISS and st.button("Close", key=f"close_chart_error_{symbol}"):
-            _clear_chart_request()
-            st.rerun()
-        return
+    payload = st.session_state.get("symbol_chart_dialog_data")
+    if not payload or payload.get("symbol") != symbol or payload.get("period") != period:
+        try:
+            with st.spinner(f"Loading daily history for {symbol}…"):
+                payload = fetch_chart_payload(symbol, period)
+            st.session_state["symbol_chart_dialog_data"] = payload
+        except Exception as exc:
+            st.error(f"Could not load chart history: {exc}")
+            if not _DIALOG_HAS_DISMISS and st.button("Close", key=f"close_chart_error_{symbol}"):
+                _clear_chart_request()
+                st.rerun()
+            return
     bars = payload["bars"]
     if not bars:
         st.info("No daily history is available for this symbol.")
@@ -2371,7 +2162,7 @@ def _show_symbol_chart_dialog(symbol: str) -> None:
     company_name = str(row.get("Company Name", "")) if row is not None else ""
     # --- FUNDAMENTALS PANEL END ---
     as_of = datetime.strptime(payload["dates"][-1], "%Y-%m-%d").date()
-    footer = (f"Chart and indicators: end-of-day data as of {_day_label(as_of)} · NSE / Yahoo Finance · "
+    footer = (f"Chart and indicators: end-of-day data as of {ui.fmt_day(as_of)} · NSE / Yahoo Finance · "
               "may contain errors · research and education only")
 
     chart_slot = st.container()   # filled below the auto-detected base table
@@ -2413,15 +2204,17 @@ def _show_symbol_chart_dialog(symbol: str) -> None:
     # --- FUNDAMENTALS PANEL START (rollback-safe) ---
     fp.render_if_requested(symbol, company_name)
     # --- FUNDAMENTALS PANEL END ---
+    if nav_symbols:
+        _prefetch_neighbors(nav_symbols, nav_pos)
     if not _DIALOG_HAS_DISMISS and st.button("Close chart", key=f"close_chart_dialog_{symbol}"):
         _clear_chart_request()
         st.rerun()
 
 
 def show_symbol_chart_dialog(symbol: str) -> None:
-    """Open the chart dialog; the in-dialog search/Prev/Next then redraw it for other stocks."""
+    """Open the chart dialog titled with the symbol and company; closing it clears the request."""
     global _DIALOG_HAS_DISMISS
-    title = "Stock chart"
+    title = "Stock chart"          # visually hidden: the search box at the top of the dialog replaces it
     try:
         decorator = st.dialog(title, width="large", on_dismiss=_clear_chart_request)
         _DIALOG_HAS_DISMISS = True
@@ -2432,6 +2225,7 @@ def show_symbol_chart_dialog(symbol: str) -> None:
 
 
 SCREEN_TABS = {
+    OVERVIEW_SCREEN: "overview",
     "Top Picks": "top",
     "Momentum Leader": "momentum",
     "Trend Template": "trend",
@@ -2441,7 +2235,6 @@ SCREEN_TABS = {
     # --- DARVAS BOX END ---
     "Entry Candidates": "entry",
     "Volume Breakout": "breakouts",
-    "Pocket Pivot": "pocket",
     "Stage 1 Bases": "bases",
     "RS Blue Dot": "blue_dot",
     # --- MASTER LIST START (rollback-safe) ---
@@ -2458,10 +2251,8 @@ SCREEN_TABS = {
     # --- MONTHLY SHORTLIST END ---
     # --- MODEL PORTFOLIO START (rollback-safe screen) ---
     "Monthly Model Portfolio": "portfolio",
+    "Momentum Portfolio": "momentum_pf",
     # --- MODEL PORTFOLIO END ---
-    # --- MOMENTUM PORTFOLIO START (rollback-safe screen) ---
-    "Momentum Portfolio": "mport",
-    # --- MOMENTUM PORTFOLIO END ---
     # --- QUANT MOMENTUM PANEL START (rollback-safe screen) ---
     "Quant Momentum": "quant",
     # --- QUANT MOMENTUM PANEL END ---
@@ -2470,6 +2261,7 @@ SCREEN_TABS = {
     "How to Use This Scanner": "guide",
 }
 SCREEN_DESCRIPTIONS = {
+    "overview": "Headline counts for every scan, market breadth and sector strength at a glance.",
     "top": "A focused shortlist of high-RS stocks passing the trend and RS-line checks.",
     "momentum": "A staged shortlist near a possible breakout, with explicit market, trend, base, RS and chart-review checks.",
     "trend": "Stocks meeting all eight Minervini Trend Template conditions.",
@@ -2479,7 +2271,6 @@ SCREEN_DESCRIPTIONS = {
     # --- DARVAS BOX END ---
     "entry": "Quality leaders at a usable entry point, scored on trend, sector, timing and risk.",
     "breakouts": "Recent price breakouts supported by elevated volume.",
-    "pocket": "Pocket pivots: an up day whose volume exceeds the largest down-day volume of the prior 10 sessions, near or reclaiming the 10/50-day average.",
     "bases": "Early sideways bases around a flat long-term moving average.",
     "blue_dot": "Stocks whose relative-strength line leads price to a 52-week high.",
     # --- MASTER LIST START (rollback-safe) ---
@@ -2497,9 +2288,7 @@ SCREEN_DESCRIPTIONS = {
     # --- MODEL PORTFOLIO START (rollback-safe screen) ---
     "portfolio": "A paper 20-stock equal-weight portfolio rebalanced from the Monthly Shortlist, with holdings, trade log and monthly NAV history.",
     # --- MODEL PORTFOLIO END ---
-    # --- MOMENTUM PORTFOLIO START (rollback-safe screen) ---
-    "mport": "A separate paper momentum portfolio: 20 equal-weight names from a top-40 rank buffer, ranked by risk-adjusted 6-1 / 12-1 momentum and rebalanced on the first trading day of each month.",
-    # --- MOMENTUM PORTFOLIO END ---
+    "momentum_pf": "A rules-based paper portfolio: rank the liquid stocks by momentum, hold 20 at equal weight and rebalance on the first trading day of each month, keeping names that stay in the top 40.",
     # --- QUANT MOMENTUM PANEL START (rollback-safe screen) ---
     "quant": "Book-style Quantitative Momentum: 12-1 return, top momentum decile, then the smoothest FIP half (max 50 names).",
     # --- QUANT MOMENTUM PANEL END ---
@@ -2511,204 +2300,146 @@ SCREEN_DESCRIPTIONS = {
 def _keep_screen_tab():
     """A tab cannot be switched off: clicking the active tab again keeps it selected."""
     if st.session_state.get("screen_tab") is None:
-        st.session_state["screen_tab"] = st.session_state.get("_last_screen_tab", "Top Picks")
+        st.session_state["screen_tab"] = st.session_state.get("_last_screen_tab", OVERVIEW_SCREEN)
 
 
-_drill_screen = MP_VIEW_SCREENS.get(_MP_VIEW)
-if _drill_screen:
-    # Reuse the existing screen branch so the real table, columns, sorting and
-    # data behaviour are untouched; only the dashboard chrome is hidden.
-    selected_screen = _drill_screen
-    st.session_state["screen_tab"] = _drill_screen
-    st.session_state["_last_screen_tab"] = _drill_screen
-else:
-    with slot_tabs:
-        with st.container(key="screen-tabs"):
-            tab_args = dict(key="screen_tab", label_visibility="collapsed", on_change=_keep_screen_tab)
-            try:
-                picked_tab = st.segmented_control("Screens", list(SCREEN_TABS), required=True, **tab_args)
-            except TypeError:  # older Streamlit: no `required`; the callback above keeps one tab selected
-                picked_tab = st.segmented_control("Screens", list(SCREEN_TABS), **tab_args)
-    selected_screen = picked_tab or st.session_state.get("_last_screen_tab", "Top Picks")
-    if selected_screen not in SCREEN_TABS:  # e.g. a session that still remembers the removed tab
-        selected_screen = "Top Picks"
-    st.session_state["_last_screen_tab"] = selected_screen
+with slot_tabs:
+    with st.container(key="screen-tabs"):
+        tab_args = dict(key="screen_tab", label_visibility="collapsed", on_change=_keep_screen_tab)
+        try:
+            picked_tab = st.segmented_control("Screens", list(SCREEN_TABS), required=True, **tab_args)
+        except TypeError:  # older Streamlit: no `required`; the callback above keeps one tab selected
+            picked_tab = st.segmented_control("Screens", list(SCREEN_TABS), **tab_args)
+selected_screen = picked_tab or st.session_state.get("_last_screen_tab", OVERVIEW_SCREEN)
+if selected_screen not in SCREEN_TABS:  # e.g. a session that still remembers the removed tab
+    selected_screen = OVERVIEW_SCREEN
+st.session_state["_last_screen_tab"] = selected_screen
 active_screen = SCREEN_TABS[selected_screen]
-
+if selected_screen != OVERVIEW_SCREEN:
+    with slot_back:
+        st.button("← Back to overview", key="back_btn", on_click=_pick_sidebar_screen, args=(OVERVIEW_SCREEN,))
 if active_screen != "chart":
     # Chart candles and derived bases are discarded when the user leaves this view.
     st.session_state.pop("chart_explorer_data", None)
 view_title_slot = v_title.empty()
 
 
-def _set_view_note(note: str = "", count=None, count_text=None, title=None, desc=None) -> None:
+def _set_view_note(note: str = "", count=None, count_text=None) -> None:
     """Title row: view name + result count + description, plus an (i) with the full rules."""
     badge = ""
     if count is not None:
         label = count_text or f"{count} stocks currently match"
         badge = f'<span class="cnt">({label})</span>'
-    heading = title or selected_screen
-    description = SCREEN_DESCRIPTIONS[active_screen] if desc is None else desc
     info = ""
     if note:
         paragraphs = note if isinstance(note, (list, tuple)) else [note]
         body = "".join(f'<span class="ln">{p}</span>' for p in paragraphs)
         found = f'<span class="ln"><b>{count}</b> stocks currently match.</span>' if count is not None else ""
-        info = (f'<span class="i" tabindex="0">i<span class="tip"><span class="th">{heading} · how it works</span>'
+        info = (f'<span class="i" tabindex="0">i<span class="tip"><span class="th">{selected_screen} · how it works</span>'
                 f'{body}{found}</span></span>')
     view_title_slot.markdown(
-        f'<div class="viewhead"><b>{heading}</b>{badge}'
-        f'<span class="vd">{description}</span>{info}</div>',
+        f'<div class="viewhead"><b>{selected_screen}</b>{badge}'
+        f'<span class="vd">{SCREEN_DESCRIPTIONS[active_screen]}</span>{info}</div>',
         unsafe_allow_html=True)
 
 
 _set_view_note()
 
-
-def _render_top20_view():
-    """Top 20 ranked list: reuses the stored weekly/monthly shortlists as-is."""
-    refresh_token = st.session_state.get("data_refresh_token", "initial")
-    mode = st.segmented_control(
-        "Top 20 list", ["Monthly", "Weekly"], default="Monthly",
-        key="mp_top20_mode", label_visibility="collapsed",
-    ) or "Monthly"
-    loader = load_monthly_shortlist if mode == "Monthly" else load_weekly_shortlist
-    try:
-        data = loader(refresh_token)
-    except Exception as error:
-        st.warning(f"Could not load the Top 20 list ({error}). Run the shortlist workflow once.")
-        data = {"snapshots": []}
-    snapshots = [s for s in data.get("snapshots", []) if str(s.get("date", ""))[:10]]
-    if not snapshots:
-        _set_view_note("No ranked snapshot is stored yet.",
-                       title="Top 20", desc="Weekly & monthly shortlist · 20 names")
-        st.info(f"No {mode.lower()} Top 20 snapshot yet. Run **Actions → "
-                f"{'Monthly' if mode == 'Monthly' else 'Weekly'} shortlist → Run workflow** once.")
-        return
-    dates = [str(s["date"])[:10] for s in snapshots]
-    chosen = st.selectbox(
-        "Top 20 list", dates, index=0,
-        format_func=_day_label,
-        key=f"mp_top20_date_{mode}",
-    )
-    snap = snapshots[dates.index(chosen)]
-    rows = snap.get("rows", [])
-    if not rows:
-        st.info("This snapshot has no names.")
-        return
-    frame = pd.DataFrame(rows)
-    _set_view_note(
-        f"<b>{mode} Top 20</b> ranked from the {_day_label(snap.get('scan_date', as_of.date()))} scan, "
-        f"priced at the {_day_label(snap.get('price_date') or snap.get('scan_date', as_of.date()))} day-end close. "
-        "This is the stored ranked shortlist; it is not a new calculation.",
-        count=len(frame), title="Top 20", desc="Weekly & monthly shortlist · 20 names",
-    )
-    defaults = ["Symbol", "Confluence_Score", "Tier", "Filter_Count", "In_Filters",
-                "RS_Rating", "TT_Score", "Close", "Selection_Date", "Sector", "Company Name"]
-    defaults = [c for c in defaults if c in frame.columns]
-    visible = choose_table_columns(frame, defaults, "mp_top20")
-    if visible:
-        ui.table(frame, visible, ("Confluence_Score", -1), font, density,
-                 search_keys=["Symbol", "Company Name"], market_context=market_context,
-                 titles={"Confluence_Score": "Confluence", "Filter_Count": "# filters",
-                         "In_Filters": "In filters"})
-    else:
-        st.info("Select at least one column to display this table.")
-
-
-def _render_settings_view(key: str):
-    """Read-only settings summary. The live controls stay in the existing sidebar."""
-    meta = {
-        "settings-universe": ("Universe & liquidity", "The pond you fish in, before any scan rule is applied."),
-        "settings-rating": ("Rating & momentum", "Relative strength, trend and the momentum window."),
-        "settings-sector": ("Sector & search", "Narrow by group, then jump straight to a stock."),
-        "settings-data": ("Data status & reset", "Know how fresh the numbers are, then start clean."),
-        "settings-appearance": ("Custom screens & Appearance", "Your saved ideas, theme, density and type."),
-    }
-    title, desc = meta.get(key, ("Settings", "Filters and presentation."))
-    _set_view_note(desc, title=title, desc=desc)
-
-    if key == "settings-universe":
-        rows = [
-            ("Universe", "Nifty Total Market"),
-            ("Liquid stocks only", "On" if liquid_only else "Off"),
-            ("Market cap above", f"₹{min_cap:,} crore" if cap_ok else "Unavailable"),
-            ("Include unknown cap", "On" if incl_unknown else "Off"),
-            ("Rated stocks", f"{len(result)} of {n_universe}"),
-            ("Liquid stocks", f"{n_liquid}"),
-        ]
-    elif key == "settings-rating":
-        rows = [
-            ("Minimum RS Rating", min_rs),
-            ("RS for Top Picks", pref_rs),
-            ("RSI above (Top Picks)", rsi_min),
-            ("Momentum window", "12 months, skipping the latest month"),
-            ("Market gate", "Passed" if market_context.get("market_state") == "Risk-on" else market_context.get("market_state", "—")),
-        ]
-    elif key == "settings-sector":
-        rows = [
-            ("Sector filter", ", ".join(pick_sector) if pick_sector else "All sectors"),
-            ("Search text", q.strip() if q.strip() else "—"),
-            ("Sectors available", len(result["Sector"].dropna().unique()) if "Sector" in result else 0),
-            ("Rows after filters", len(df)),
-        ]
-    elif key == "settings-data":
-        rows = [
-            ("Prices as of", _day_label(as_of)),
-            ("Last updated", _day_label(fetched_at) + f", {fetched_at:%H:%M} IST"),
-            ("Data mode", "Saved daily scan" if mode == "saved" else "Live calculation"),
-            ("Coverage", f"{len(result)} of {n_universe} stocks rated"),
-            ("Liquid universe", f"{n_liquid} stocks"),
-            ("Age", f"{age_days} day{'s' if age_days != 1 else ''}"),
-        ]
-    else:
-        rows = [
-            ("Theme", ui.active_theme().title()),
-            ("Table density", density),
-            ("Font", font),
-            ("Custom screens", f"{len(st.session_state.get('custom_screen_metrics', []))} metrics selected"),
-            ("Saved tables", "Column choices are kept for this session"),
-        ]
-
-    row_html = "".join(
-        f'<div class="mp-set-row"><span>{_esc(str(label))}</span><b>{_esc(str(value))}</b></div>'
-        for label, value in rows
-    )
-    st.markdown(
-        f'<div class="mp-set-grid"><div class="mp-set-card">'
-        f'<div class="mp-set-title">{_esc(title)}</div>'
-        f'<div class="mp-set-sub">{_esc(desc)}</div>{row_html}</div></div>',
-        unsafe_allow_html=True,
-    )
-    if key == "settings-data":
-        c_reset, c_reload = st.columns(2)
-        with c_reset:
-            st.button("🧹 Reset filters", use_container_width=True, key="mp_set_reset",
-                      on_click=reset_filters)
-        with c_reload:
-            if st.button("🔄 Reload data", use_container_width=True, key="mp_set_reload"):
-                reload_latest_data()
-    st.caption("These values come from the sidebar filters and update automatically. "
-               "Open the sidebar to change them; calculations and data are untouched.")
-
-
 requested_chart_symbol = st.session_state.get("_symbol_chart_request")
 if requested_chart_symbol:
     valid_symbols = set(result["Symbol"].dropna().astype(str))
-    requested_symbol = str(requested_chart_symbol).strip().upper()
-    if requested_symbol in valid_symbols:
-        # A fresh ⓘ click (re)seeds the list the chart should step through.
-        if st.session_state.get("_chart_last_request") != requested_symbol:
-            st.session_state["_chart_last_request"] = requested_symbol
-            _prepare_chart_context(requested_symbol)
-        show_symbol_chart_dialog(st.session_state.get("_chart_view_symbol") or requested_symbol)
+    if str(requested_chart_symbol) in valid_symbols:
+        show_symbol_chart_dialog(str(requested_chart_symbol))
     else:
         st.warning("That symbol is not in the current scanner universe.")
 
-if _MP_VIEW == "list-top20":
-    _render_top20_view()
-elif _MP_VIEW.startswith("settings-"):
-    _render_settings_view(_MP_VIEW)
+# ---------------- Overview page (landing screen) ----------------
+MOM_OVERVIEW_COLS = ["Symbol", "RS_Rating", "Pct_To_Pivot", "Pct_From_52W_High", "Pct_Above_50SMA",
+                     "Base_Depth_%", "Chg_1D_%", "RS_Line_Near_High", "Sector", "Company Name"]
+
+
+def render_overview():
+    """Hero with six clickable scan cards, then breadth, signals, momentum and sector panels."""
+    pills = [("As of", ui.fmt_day(as_of), False), ("Updated", f"{ui.fmt_day(fetched_at)}, {fetched_at:%H:%M} IST", False),
+             (f"{len(result)}", f"of {n_universe} stocks rated", False), (f"{n_liquid}", "liquid", True),
+             ("Breadth", market_context["market_state"], False)]
+    desc = ("Every scan refreshed together. Counts follow the current filters; breadth and sector strength "
+            "always use the <b>liquid universe</b>.")
+    cards = (("Top Picks", len(top), "hot", "★", "Top Picks", f"RS ≥ {pref_rs} · trend · RS line"),
+             ("Trend Template", len(tt), "c2 blue", "✓", "Trend Template", "8 rules pass"),
+             ("VCP Setup", len(vcp), "c3 good", "◧", "VCP Setups", "tight · near pivot"),
+             ("Volume Breakout", len(brk), "c4 amber", "↥", "Volume Breakouts", f"last {m.BREAKOUT_RECENT_DAYS} days"),
+             ("Stage 1 Bases", len(s1), "c5", "🌱", "Stage 1 Bases", "early setups"),
+             ("RS Blue Dot", len(blue), "c6 muted", "●", "RS Blue Dot", "RS line leads"))
+    with st.container(key="today"):
+        st.html(shell.hero_top(f"Today · data to {ui.fmt_day(as_of)}", "All scans at a glance", desc, pills,
+                               "Yahoo Finance end-of-day prices · liquid universe"))
+        with st.container(key="todaylinks", horizontal=True):
+            st.button("▤ Master List", key="tl_master", type="tertiary", on_click=_pick_sidebar_screen, args=("Master List",))
+            st.button("◫ Model Portfolio", key="tl_pf", type="tertiary", on_click=_pick_sidebar_screen,
+                      args=("Monthly Model Portfolio",))
+            st.html('<a class="x-tlink" href="#breadth"><span class="x-li">↗</span>Breadth &amp; Sectors</a>')
+        with st.container(key="kpis"):
+            for col, (screen, count, css, icon, label, sub) in zip(st.columns(6), cards):
+                with col:
+                    _card_button(f"kpi_{_slug(screen)}", shell.kpi_card(css, icon, label, f"{count:,}", sub), screen)
+
+    groups = m.sector_strength(result, min_stocks=3)
+    h1, h2 = st.columns([6, 1], vertical_alignment="bottom")
+    h1.html(shell.section_head("Market internals", "Breadth & Sectors",
+                               "Participation across the liquid universe, followed by relative strength by sector. "
+                               "These figures ignore the stock filters.",
+                               shell.chip(f"Liquid only · {market_context['stocks']:,}", True)
+                               + shell.chip(f"As of {ui.fmt_day(as_of)}")).replace(
+                                   '<div class="x-section-head">', '<div class="x-section-head" id="breadth">', 1))
+    if not groups.empty:
+        h2.download_button("⬇ CSV", groups.to_csv(index=False).encode("utf-8"),
+                           file_name=f"marketpulse_sectors_{as_of.date()}.csv", mime="text/csv",
+                           key="dl_overview_sectors", width="content")
+
+    lead = ", ".join(groups.head(2)["Group"]) if len(groups) >= 2 else "a few groups"
+    state = market_context["market_state"]
+    head = {"Supportive": "Broad participation.", "Weak": "Narrow and weak.", "Mixed": "Mixed, not broad."}.get(state, state)
+    note = (f"<b>{head}</b> {market_context['pct_above_200']:.0f}% of liquid stocks sit above their 200-day average and "
+            f"{market_context['pct_above_50']:.0f}% above the 50-day. Leadership is concentrated in {lead}.")
+    left, right = st.columns([1.42, 1])
+    left.html(shell.breadth_panel(market_context))
+    right.html(shell.signals_panel(market_context, note))
+
+    mom_ok = bool(momentum_ready and momentum_market_ok)
+    mom_frame = momentum_candidates if mom_ok else momentum_candidates.iloc[0:0]
+    with st.container(key="panel_momentum"):
+        st.html(shell.panel_head("Momentum Leader", f"· {min(12, len(mom_frame))} of {len(mom_frame)} stocks shown",
+                                 shell.badge("Market gate ✓ · pivot ≤ 10%" if mom_ok else "Market gate off",
+                                             "good" if mom_ok else "warn")))
+        ui.table(mom_frame.head(12), MOM_OVERVIEW_COLS, ("Pct_To_Pivot", 1), font, density,
+                 search_keys=["Symbol", "Company Name"], market_context=market_context)
+        st.html(shell.table_foot("Click a column to sort · search matches symbol or company name"))
+        st.button("Open the full Momentum Leader list →", key="open_mom", on_click=_pick_sidebar_screen,
+                  args=("Momentum Leader",))
+
+    if not groups.empty:
+        liquid_groups = result[result["Liquid"] & result["Sector"].notna()]
+        rot = liquid_groups.groupby("Sector").agg(rs3=("RS_Excess_3M_%", "median"), imp=("RS_Improving", "mean"),
+                                                  n=("Symbol", "size")).dropna()
+        rot = rot[rot.n >= 3]
+        quad = np.select([(rot.rs3 >= 0) & (rot.imp >= .5), (rot.rs3 < 0) & (rot.imp >= .5), (rot.rs3 >= 0) & (rot.imp < .5)],
+                         ["Leading", "Improving", "Weakening"], default="Lagging")
+        with st.container(key="panel_sector"):
+            st.html(shell.panel_head("Sector strength", f"· {len(groups)} sectors", shell.badge("Ranked by score")))
+            st.html('<div class="x-panel-body" style="padding-bottom:0">'
+                    + shell.quad_band(pd.Series(quad).value_counts().to_dict()) + "</div>")
+            ui.table(groups, ui.COLS_SECTOR_STRENGTH, ("Rank", 1), font, density, titles={"Group": "Sector"},
+                     search_keys=["Group"], search_label="Search sector")
+            st.html(shell.table_foot("Score = 50% median RS Rating · 25% share with RS ≥ 80 · "
+                                     "25% share passing the Trend Template"))
+            st.button("Open the full Breadth & Sectors screen →", key="open_more", on_click=_pick_sidebar_screen,
+                      args=("Breadth & Sectors",))
+
+
+slot_view.__enter__()          # everything below renders inside the screen panel; closed before the footer
+if active_screen == "overview":
+    render_overview()
 elif active_screen == "top":
     show(top, "top_picks", f"Passes all 8 Trend Template conditions, <b>RS ≥ {pref_rs}</b>, RS line within 5% "
                            f"of its 52-week high and <b>RSI &gt; {rsi_min}</b>.")
@@ -2770,7 +2501,7 @@ elif active_screen == "chart":
         with c2:
             chart_period = st.selectbox("History", ["1y", "2y", "5y"], index=1, key="chart_explorer_period")
         with c3:
-            load_chart = st.form_submit_button("Load chart", type="primary", use_container_width=True)
+            load_chart = st.form_submit_button("Load chart", type="primary", width="stretch")
     if load_chart:
         try:
             with st.spinner(f"Fetching {chart_period} of daily history for {chart_symbol}…"):
@@ -2855,7 +2586,7 @@ elif active_screen == "chart":
         else:
             st.info("No confirmed Darvas boxes were found in this chart data.")
         # --- DARVAS BOX END ---
-        st.caption(f"{len(loaded['bars'])} daily candles · prices through {last_day:%d %b %Y} · source: Yahoo Finance. Chart history, RS series, base records, VCP pivot boxes and Darvas boxes are session-only and are not saved to project files.")
+        st.caption(f"{len(loaded['bars'])} daily candles · prices through {ui.fmt_day(last_day)} · source: Yahoo Finance. Chart history, RS series, base records, VCP pivot boxes and Darvas boxes are session-only and are not saved to project files.")
     elif loaded:
         st.info("Choose the loaded symbol and history range above, or load a new chart.")
 elif active_screen == "trend":
@@ -2985,32 +2716,6 @@ elif active_screen == "breakouts":
          f"{int(m.MAX_BASE_DEPTH * 100)}%, closing in the upper half of the day's range.",
          ui.COLS_PATTERN, ("Breakout_Days_Ago", 1), scan_date=selected_scan_date,
          history_dates=history_dates, history_key=history_key)
-elif active_screen == "pocket":
-    # --- POCKET PIVOT START (rollback-safe: additive screen only) ---
-    scan_frame, selected_scan_date, history_dates, history_key = select_setup_scan("pocket")
-    # Older archived scans (saved before this feature) do not contain Pocket Pivot columns.
-    # Fall back to the latest computed scan so the screen works immediately after deploy.
-    if "Pocket_Pivot" not in scan_frame.columns and "Pocket_Pivot" in df.columns:
-        scan_frame = df
-        selected_scan_date = None
-        history_dates, history_key = [], "pocket"
-        st.info("Pocket Pivot was added after the selected archived scan was saved. Showing the latest computed scan instead.")
-    if "Pocket_Pivot" in scan_frame.columns:
-        historical_pocket = scan_frame[_series_flag(scan_frame["Pocket_Pivot"], scan_frame.index)].copy()
-    else:
-        historical_pocket = scan_frame.iloc[0:0].copy()
-        st.warning("This scan data was generated before Pocket Pivot was added, so Pocket Pivot can't be evaluated for this date. Run the Daily scan / rebuild `latest.csv` with the updated code (or wait for the next scheduled Daily scan) to populate Pocket Pivot results.")
-    _hp_order = [c for c in ("Pocket_Pivot_Vol_Ratio", "RS_Rating") if c in historical_pocket.columns]
-    if _hp_order:
-        historical_pocket = historical_pocket.sort_values(_hp_order, ascending=False)
-    show(historical_pocket, "pocket_pivots",
-         f"<b>Pocket Pivot</b>: an up day whose volume exceeds the largest down-day volume of the prior "
-         f"{m.POCKET_PIVOT_LOOKBACK} sessions, with the day's low within 2% of the 10/50-day average, "
-         f"close above the 50-day average, upper half of the day's range, and not more than "
-         f"{m.POCKET_PIVOT_MAX_EXT_50:g}% above the 50-day average. Confirm the base on the chart.",
-         ui.COLS_POCKET, ("Pocket_Pivot_Vol_Ratio", -1), scan_date=selected_scan_date,
-         history_dates=history_dates, history_key=history_key)
-    # --- POCKET PIVOT END ---
 elif active_screen == "bases":
     show(s1, "stage1_bases",
          "<b>Stage 1</b> = price around a flat 150-day (30-week) average after a decline, with a sideways base of "
@@ -3068,7 +2773,7 @@ elif active_screen == "mf_inflow":
     elif fetch_error:
         st.warning(f"{fetch_error} Upload the final CSV below to use this page.")
     elif fetched_at is not None:
-        source_text = f"Public Trendlyne feed fetched {_day_label(fetched_at.astimezone(IST))}, {fetched_at.astimezone(IST):%H:%M} IST"
+        source_text = f"Public Trendlyne feed fetched {ui.fmt_day(fetched_at.astimezone(IST))}, {fetched_at.astimezone(IST):%H:%M} IST"
 
     if not inflow.empty:
         st.caption(
@@ -3103,7 +2808,7 @@ elif active_screen == "weekly":
         week_dates = [str(s["date"])[:10] for s in snapshots]
         selected_week = st.selectbox(
             "Weekly list", week_dates, index=0,
-            format_func=_day_label,
+            format_func=lambda value: ui.fmt_day(value),
             key="weekly_shortlist_date",
         )
         week_index = week_dates.index(selected_week)
@@ -3112,43 +2817,13 @@ elif active_screen == "weekly":
         previous_rows = previous.get("rows", []) if previous else []
         previous_symbols = {str(r.get("Symbol", "")) for r in previous_rows}
 
-        shown_symbols = {str(r.get("Symbol", "")) for r in snap.get("rows", [])} | previous_symbols
-        live_closes = {}
-        try:
-            live_closes = load_day_end_closes(tuple(sorted(s for s in shown_symbols if s)))
-        except Exception:
-            live_closes = {}
         current_close = {}
         if {"Symbol", "Close"}.issubset(result.columns):
             for _, row in result.iterrows():
                 current_close[str(row["Symbol"])] = pd.to_numeric(row["Close"], errors="coerce")
-        for symbol, mark in live_closes.items():
-            if mark.get("price") is not None:
-                current_close[symbol] = float(mark["price"])
-        live_dates = [str(mark.get("date", ""))[:10] for mark in live_closes.values() if mark.get("date")]
-        latest_close_date = max(live_dates) if live_dates else str(
-            snap.get("price_date") or snap.get("scan_date") or "")[:10]
-
-        # Legacy snapshots saved before the day-end fix hold a scan close as their
-        # selection price. Restate those from the snapshot date's day-end close.
-        legacy_symbols = tuple(sorted({str(r.get("Symbol", "")).upper() for r in snap.get("rows", [])
-                                       if str(r.get("Symbol", "")) and not r.get("Price_Date")}))
-        selection_closes = {}
-        if legacy_symbols:
-            try:
-                selection_closes = load_day_end_closes_asof(legacy_symbols, str(snap.get("date", ""))[:10])
-            except Exception:
-                selection_closes = {}
-
-        def _selected(row):
-            stored = pd.to_numeric(row.get("Close_At_Selection", row.get("Close")), errors="coerce")
-            mark = selection_closes.get(str(row.get("Symbol", "")).upper(), {})
-            if not row.get("Price_Date") and mark.get("price") is not None:
-                return float(mark["price"])
-            return stored
 
         def _gain(row):
-            selected = _selected(row)
+            selected = pd.to_numeric(row.get("Close_At_Selection", row.get("Close")), errors="coerce")
             now = current_close.get(str(row.get("Symbol", "")))
             if pd.isna(selected) or pd.isna(now) or float(selected) <= 0:
                 return None
@@ -3189,9 +2864,7 @@ elif active_screen == "weekly":
                     "TT_Score": row.get("TT_Score"),
                     "Stage": row.get("Stage", ""),
                     "Close": current_close.get(symbol, row.get("Close")),
-                    "Price_Date": str(live_closes.get(symbol.upper(), {}).get("date")
-                                      or snap.get("price_date") or "")[:10],
-                    "Selected_Close": _selected(row),
+                    "Selected_Close": row.get("Close_At_Selection", row.get("Close")),
                     "Gain_Since_Selection_%": _gain(row),
                     "Selection_Date": str(row.get("Selection_Date", snap.get("date", "")))[:10],
                     "Weeks_Held": _weeks_held(symbol),
@@ -3213,26 +2886,24 @@ elif active_screen == "weekly":
             ("Names this week", len(weekly_frame), selected_week, ""),
             ("Added this week", added_count, "vs previous Sunday", ""),
             ("Average gain", f"{weekly_gains.mean():+.1f}%" if not weekly_gains.empty else "–",
-             f"vs {_day_label(latest_close_date)} close" if latest_close_date else "vs latest close", ""),
+             "vs latest scan", ""),
         ])
-        st.caption(f"Selected from the {_day_label(snap.get('scan_date', as_of.date()))} scan · "
-                   f"selection and gain prices use the day-end close "
-                   f"({_day_label(latest_close_date) if latest_close_date else 'latest session'}) · "
+        st.caption(f"Selected from the {ui.fmt_day(snap.get('scan_date', as_of.date()))} scan · "
                    f"generated {str(snap.get('generated_at', ''))[:19].replace('T', ' ')} IST · "
                    f"stored in data/weekly (13 Sunday snapshots max).")
 
         show(weekly_frame, "weekly_shortlist",
              "<b>Weekly Shortlist</b> is created every Sunday at 5 PM IST from the saved daily scan. "
              "It ranks the same <b>Master List</b> built from all 11 scanner filters by Confluence Score, "
-             "RS Rating and # filters, then stores the top 20 at the day-end close. "
-             "<b>Gain since selection</b> compares that day-end close with the latest day-end close. "
+             "RS Rating and # filters, then stores the top 20 with their selection close. "
+             "<b>Gain since selection</b> compares that close with the latest scan. "
              "<b>Added / Removed</b> compares this Sunday with the previous Sunday. "
              "Thirteen snapshots (about three months) are kept.",
              ui.COLS_WEEKLY, ("Confluence_Score", -1),
              titles={"Confluence_Score": "Confluence", "In_Filters": "In filters",
                      "Filter_Count": "# filters", "Tier": "Tier",
                      "Change": "Added / Removed", "Gain_Since_Selection_%": "Gain since selection",
-                     "Selected_Close": "Close at selection", "Price_Date": "Close date"},
+                     "Selected_Close": "Close at selection"},
              scan_date=None)
 
         if not removed_frame.empty:
@@ -3243,7 +2914,7 @@ elif active_screen == "weekly":
                      titles={"Confluence_Score": "Confluence", "In_Filters": "In filters",
                              "Filter_Count": "# filters", "Tier": "Tier",
                              "Change": "Added / Removed", "Gain_Since_Selection_%": "Gain since selection",
-                             "Selected_Close": "Close at selection", "Price_Date": "Close date"},
+                             "Selected_Close": "Close at selection"},
                      search_keys=["Symbol", "Company Name"])
             st.download_button("⬇️ Download removed CSV",
                                removed_frame.to_csv(index=False).encode("utf-8"),
@@ -3266,7 +2937,7 @@ elif active_screen == "monthly":
         month_dates = [str(s["date"])[:10] for s in snapshots]
         selected_month = st.selectbox(
             "Monthly list", month_dates, index=0,
-            format_func=_day_label,
+            format_func=lambda value: ui.fmt_day(value),
             key="monthly_shortlist_date",
         )
         month_index = month_dates.index(selected_month)
@@ -3275,43 +2946,13 @@ elif active_screen == "monthly":
         previous_rows = previous.get("rows", []) if previous else []
         previous_symbols = {str(r.get("Symbol", "")) for r in previous_rows}
 
-        shown_symbols = {str(r.get("Symbol", "")) for r in snap.get("rows", [])} | previous_symbols
-        live_closes = {}
-        try:
-            live_closes = load_day_end_closes(tuple(sorted(s for s in shown_symbols if s)))
-        except Exception:
-            live_closes = {}
         current_close = {}
         if {"Symbol", "Close"}.issubset(result.columns):
             for _, row in result.iterrows():
                 current_close[str(row["Symbol"])] = pd.to_numeric(row["Close"], errors="coerce")
-        for symbol, mark in live_closes.items():
-            if mark.get("price") is not None:
-                current_close[symbol] = float(mark["price"])
-        live_dates = [str(mark.get("date", ""))[:10] for mark in live_closes.values() if mark.get("date")]
-        latest_close_date = max(live_dates) if live_dates else str(
-            snap.get("price_date") or snap.get("scan_date") or "")[:10]
-
-        # Legacy snapshots saved before the day-end fix hold a scan close as their
-        # selection price. Restate those from the snapshot date's day-end close.
-        legacy_symbols = tuple(sorted({str(r.get("Symbol", "")).upper() for r in snap.get("rows", [])
-                                       if str(r.get("Symbol", "")) and not r.get("Price_Date")}))
-        selection_closes = {}
-        if legacy_symbols:
-            try:
-                selection_closes = load_day_end_closes_asof(legacy_symbols, str(snap.get("date", ""))[:10])
-            except Exception:
-                selection_closes = {}
-
-        def _selected(row):
-            stored = pd.to_numeric(row.get("Close_At_Selection", row.get("Close")), errors="coerce")
-            mark = selection_closes.get(str(row.get("Symbol", "")).upper(), {})
-            if not row.get("Price_Date") and mark.get("price") is not None:
-                return float(mark["price"])
-            return stored
 
         def _gain(row):
-            selected = _selected(row)
+            selected = pd.to_numeric(row.get("Close_At_Selection", row.get("Close")), errors="coerce")
             now = current_close.get(str(row.get("Symbol", "")))
             if pd.isna(selected) or pd.isna(now) or float(selected) <= 0:
                 return None
@@ -3352,9 +2993,7 @@ elif active_screen == "monthly":
                     "TT_Score": row.get("TT_Score"),
                     "Stage": row.get("Stage", ""),
                     "Close": current_close.get(symbol, row.get("Close")),
-                    "Price_Date": str(live_closes.get(symbol.upper(), {}).get("date")
-                                      or snap.get("price_date") or "")[:10],
-                    "Selected_Close": _selected(row),
+                    "Selected_Close": row.get("Close_At_Selection", row.get("Close")),
                     "Gain_Since_Selection_%": _gain(row),
                     "Selection_Date": str(row.get("Selection_Date", snap.get("date", "")))[:10],
                     "Months_Held": _months_held(symbol),
@@ -3376,27 +3015,24 @@ elif active_screen == "monthly":
             ("Names this month", len(monthly_frame), selected_month, ""),
             ("Added this month", added_count, "vs previous month", ""),
             ("Average gain", f"{monthly_gains.mean():+.1f}%" if not monthly_gains.empty else "–",
-             f"vs {_day_label(latest_close_date)} close" if latest_close_date else "vs latest close", ""),
+             "vs latest scan", ""),
         ])
-        st.caption(f"Selected from the {_day_label(snap.get('scan_date', as_of.date()))} scan · "
-                   f"selection and gain prices use the day-end close "
-                   f"({_day_label(latest_close_date) if latest_close_date else 'latest session'}) · "
+        st.caption(f"Selected from the {ui.fmt_day(snap.get('scan_date', as_of.date()))} scan · "
                    f"generated {str(snap.get('generated_at', ''))[:19].replace('T', ' ')} IST · "
                    f"stored in data/monthly (13 monthly snapshots max).")
 
         show(monthly_frame, "monthly_shortlist",
              "<b>Monthly Shortlist</b> is created on the 1st of every month at 5 PM IST from the saved daily scan. "
              "It ranks the same <b>Master List</b> built from all 11 scanner filters by Confluence Score, "
-             "RS Rating and # filters, then stores the top 20 at the day-end close. "
-             "<b>Gain since selection</b> compares that day-end close with the latest day-end close. "
+             "RS Rating and # filters, then stores the top 20 with their selection close. "
+             "<b>Gain since selection</b> compares that close with the latest scan. "
              "<b>Added / Removed</b> compares this month with the previous month. "
              "Thirteen snapshots (about one year) are kept.",
              ui.COLS_MONTHLY, ("Confluence_Score", -1),
              titles={"Confluence_Score": "Confluence", "In_Filters": "In filters",
                      "Filter_Count": "# filters", "Tier": "Tier",
                      "Change": "Added / Removed", "Gain_Since_Selection_%": "Gain since selection",
-                     "Selected_Close": "Close at selection", "Months_Held": "Months held",
-                     "Price_Date": "Close date"},
+                     "Selected_Close": "Close at selection", "Months_Held": "Months held"},
              scan_date=None)
 
         if not removed_frame.empty:
@@ -3407,8 +3043,7 @@ elif active_screen == "monthly":
                      titles={"Confluence_Score": "Confluence", "In_Filters": "In filters",
                              "Filter_Count": "# filters", "Tier": "Tier",
                              "Change": "Added / Removed", "Gain_Since_Selection_%": "Gain since selection",
-                             "Selected_Close": "Close at selection", "Months_Held": "Months held",
-                             "Price_Date": "Close date"},
+                             "Selected_Close": "Close at selection", "Months_Held": "Months held"},
                      search_keys=["Symbol", "Company Name"])
             st.download_button("⬇️ Download removed CSV",
                                removed_frame.to_csv(index=False).encode("utf-8"),
@@ -3425,69 +3060,46 @@ elif active_screen == "portfolio":
         model_state = {}
     if not model_state or not model_state.get("holdings"):
         st.info("No Monthly Model Portfolio yet. Run **Actions → Model portfolio → Run workflow** once. "
-                "It buys the current Monthly Shortlist in equal weight at the rebalance-day day-end close "
-                "(Yahoo Finance). After that it rebalances automatically in the first week of each month.")
+                "It buys the current Monthly Shortlist in equal weight using the latest saved scan. "
+                "After that it rebalances automatically in the first week of each month.")
     else:
-        holding_symbols = tuple(sorted(str(h.get("symbol", "")) for h in model_state.get("holdings", []) if h.get("symbol")))
-        try:
-            live_closes = load_day_end_closes(holding_symbols)
-        except Exception:
-            live_closes = {}
-        prices = portfolio.state_price_map(model_state, result, closes=live_closes)
+        prices = portfolio.price_map(result)
         totals = portfolio.summary(model_state, prices)
         holdings = portfolio.holdings_frame(model_state, prices)
         trades = portfolio.trades_frame(model_state)
+        history = portfolio.nav_frame(model_state)
         start_capital = totals["start_capital"]
         inception = str(model_state.get("inception", ""))[:10]
         last_rebalance = str(model_state.get("last_rebalance", ""))[:10]
         last_snapshot = (model_state.get("snapshots") or [{}])[-1]
         scan_date = str(last_snapshot.get("scan_date", ""))[:10] or as_of.date().isoformat()
-        price_date = portfolio.latest_price_date(prices, scan_date) or scan_date
-
-        history = portfolio.nav_frame(model_state)
-        # Show the latest day-end mark as an extra NAV point until the next rebalance,
-        # so the history does not stop at the previous month's rebalance date.
-        if price_date:
-            last_date = str(history["Date"].astype(str).iloc[-1])[:10] if not history.empty else ""
-            if price_date > last_date:
-                history = pd.concat([history, pd.DataFrame([{
-                    "Date": price_date,
-                    "Portfolio_Value": totals["nav"],
-                    "Return_%": totals["return_pct"],
-                    "Cash": totals["cash"],
-                    "Names": totals["names"],
-                    "Price_Date": price_date,
-                    "Scan_Date": scan_date,
-                }])], ignore_index=True)
 
         ui.kpis([
-            ("Portfolio value", portfolio.inr(totals['nav']), f"paper · started {inception}", ""),
+            ("Portfolio value", portfolio.inr(totals['nav']), f"paper · started {ui.fmt_day(inception)}", ""),
             ("Total return", f"{totals['return_pct']:+.1f}%", f"vs {portfolio.inr(start_capital)}", ""),
             ("Invested", f"{totals['invested_pct']:.1f}%", f"{portfolio.inr(totals['holdings_value'])} in stocks", ""),
             ("Cash", portfolio.inr(totals['cash']), "rounding residual", ""),
-            ("Holdings", f"{totals['names']} / {portfolio.MAX_HOLDINGS}", f"rebalanced {last_rebalance}", ""),
+            ("Holdings", f"{totals['names']} / {portfolio.MAX_HOLDINGS}", f"rebalanced {ui.fmt_day(last_rebalance)}", ""),
         ])
-        st.caption(f"Paper portfolio, no real money · equal weight at each rebalance · latest rebalance {last_rebalance} · "
-                   f"values at the {_day_label(price_date)} day-end close (Yahoo Finance) · "
-                   f"no brokerage, slippage or taxes.")
+        st.caption(f"Paper portfolio, no real money · equal weight at each rebalance · latest rebalance {ui.fmt_day(last_rebalance)} · "
+                   f"prices from the {ui.fmt_day(scan_date)} scan · no brokerage, slippage or taxes.")
 
         if len(history) >= 2:
             chart_data = history.dropna(subset=["Return_%"])
             line = alt.Chart(chart_data).mark_line(point=True, color="#3b82f6").encode(
                 x=alt.X("Date:T", title=None),
                 y=alt.Y("Return_%:Q", title="Return %"),
-                tooltip=[alt.Tooltip("Date:T", title="Date"),
+                tooltip=[alt.Tooltip("Date:T", title="Date", format="%a %d-%m-%Y"),
                          alt.Tooltip("Return_%:Q", title="Return %", format="+.1f"),
                          alt.Tooltip("Portfolio_Value:Q", title="Value", format=",.0f")],
             ).properties(height=220)
-            st.altair_chart(line, use_container_width=True)
+            st.altair_chart(line, width="stretch")
         else:
             st.caption("The NAV chart appears after the second monthly rebalance.")
 
         st.markdown("#### Current holdings")
         ui.table(holdings, ui.COLS_PORTFOLIO, ("Position_Value", -1), font, density,
-                 titles={"Avg_Price": "Avg price", "Price_Date": "Close date",
-                         "Position_Value": "Position value",
+                 titles={"Avg_Price": "Avg price", "Position_Value": "Position value",
                          "Weight_%": "Weight", "P&L_%": "P&L", "Days_Held": "Days held"},
                  search_keys=["Symbol", "Company Name"])
         st.download_button("⬇️ Download holdings CSV",
@@ -3515,190 +3127,115 @@ elif active_screen == "portfolio":
                            file_name="model_portfolio_trades.csv",
                            mime="text/csv", key="dl_portfolio_trades")
 
-        st.markdown("#### NAV history")
-        st.caption("Monthly rebalance rows plus the latest day-end mark in the current month.")
+        st.markdown("#### Monthly NAV history")
         ui.table(history, ui.COLS_PORTFOLIO_HISTORY, ("Date", -1), font, density,
                  titles={"Portfolio_Value": "Portfolio value", "Return_%": "Return",
-                         "Names": "Holdings", "Price_Date": "Day-end close",
-                         "Scan_Date": "Scan date"},
+                         "Names": "Holdings", "Scan_Date": "Price scan"},
                  search_keys=["Date"])
 # --- MODEL PORTFOLIO END ---
 # --- MOMENTUM PORTFOLIO START (rollback-safe screen) ---
-elif active_screen == "mport":
+elif active_screen == "momentum_pf":
     refresh_token = st.session_state.get("data_refresh_token", "initial")
     try:
-        mom_state = load_momentum_portfolio(refresh_token)
+        mstate = load_momentum_portfolio(refresh_token)
     except Exception as error:
         st.warning(f"Could not load the Momentum Portfolio ({error}).")
-        mom_state = {}
-    if not mom_state or not mom_state.get("holdings"):
-        st.info("No Momentum Portfolio yet. Run **Actions → Momentum portfolio → Run workflow** once "
-                "(or `python momentum_portfolio.py --start`). It ranks the eligible universe on "
-                "risk-adjusted 6-1 / 12-1 momentum, buys the top 20 at 5% each from Rs 5,00,000, "
-                "and rebalances on the first trading day of every month.")
+        mstate = {}
+    if not mstate or not mstate.get("holdings"):
+        st.info("No Momentum Portfolio yet. Run **Actions → Momentum portfolio → Run workflow** once. It ranks the liquid "
+                "stocks by momentum, buys the top 20 in equal weight with ₹5,00,000 of paper capital and then "
+                "rebalances on the first trading day of every month.")
     else:
-        # Roll the stored marks forward to the latest completed session so the screen does
-        # not lag between the 3:30 pm close and the evening workflow run. The live rebuild is
-        # in memory only; the scheduled job still writes the saved state.
-        held_tickers = [str(h.get("ticker") or f"{h.get('symbol', '')}.NS")
-                        for h in mom_state.get("holdings", [])]
-        try:
-            live_prices = momentum_prices(tuple(sorted(set(held_tickers + list(momentum.BENCHMARKS)))))
-            if live_prices is not None and not live_prices.empty:
-                live_date = str(pd.Timestamp(live_prices.index.max()).date())
-                mom_state = momentum.refresh_portfolio(mom_state, live_prices, as_of=live_date)
-        except Exception:
-            pass
-        totals = momentum.summary(mom_state)
-        holdings = momentum.holdings_frame(mom_state)
-        candidates = momentum.candidates_frame(mom_state)
-        monthly = momentum.monthly_log_frame(mom_state)
-        trades = momentum.trades_frame(mom_state)
-        sectors = momentum.sector_frame(mom_state)
-        history = momentum.nav_frame(mom_state)
-        stats = momentum.performance(mom_state)
-        start_capital = totals["start_capital"]
-        inception = str(mom_state.get("inception", ""))[:10]
-        last_rebalance = str(mom_state.get("last_rebalance", ""))[:10]
-        last_month = str(mom_state.get("last_rebalance_month") or "")[:7]
-        mark_date = str(totals.get("mark_date") or last_rebalance)[:10]
-        today = datetime.now(IST).date()
-        next_rebalance = (
-            momentum.first_business_day(today)
-            if last_month < today.strftime("%Y-%m")
-            else momentum.next_rebalance_date(today)
-        )
-        regime = mom_state.get("regime") or {}
-        regime_on = bool(mom_state.get("regime_enabled"))
-        if not regime_on:
-            regime_text = "Off"
-        elif regime.get("risk_off"):
-            regime_text = "Risk-off · 50% equity"
-        else:
-            regime_text = "Risk-on · fully invested"
+        mom_prices = portfolio.price_map(result)
+        msum = mom_pf.summary(mstate)
+        m_holdings = portfolio.holdings_frame(mstate, mom_prices)
+        m_holdings["Buy_Date"] = m_holdings["Symbol"].map({h["symbol"]: h.get("buy_date", "") for h in mstate["holdings"]})
+        m_trades = portfolio.trades_frame(mstate)
+        m_nav = mom_pf.nav_frame(mstate)
+        m_last = (mstate.get("rebalances") or [{}])[-1]
+        m_inception = str(mstate.get("inception", ""))[:10]
+        m_last_date = str(mstate.get("last_rebalance", ""))[:10]
+        m_next = (pd.Timestamp(m_last_date or as_of) + pd.offsets.MonthBegin(1)).strftime("%b %Y")
+        m_cards = [
+            ("Portfolio value", portfolio.inr(msum["nav"]), f"paper · started {ui.fmt_day(m_inception)}", ""),
+            ("Total return", f"{msum['return_pct']:+.1f}%", f"vs {portfolio.inr(msum['start_capital'])}", ""),
+        ]
+        if msum["bench_return_pct"] is not None:
+            m_cards.append(("vs Nifty 500", f"{msum['return_pct'] - msum['bench_return_pct']:+.1f}%",
+                            f"benchmark {msum['bench_return_pct']:+.1f}% since start", ""))
+        m_cards += [
+            ("Cash", portfolio.inr(msum["cash"]), f"{100 - msum['invested_pct']:.1f}% of value · share rounding", ""),
+            ("Holdings", f"{msum['names']} / {mom_pf.PORTFOLIO_SIZE}", f"rebalanced {ui.fmt_day(m_last_date)}", ""),
+            ("Next rebalance", m_next, "first trading day", ""),
+        ]
+        ui.kpis(m_cards)
+        st.caption(f"Paper portfolio, no real money · top {mom_pf.CANDIDATE_POOL} by momentum are the candidates, "
+                   f"{mom_pf.PORTFOLIO_SIZE} held at equal weight · no brokerage, slippage or taxes · "
+                   f"value as of the day-end close of {ui.fmt_day(msum['last_date'])}. Buy prices are the day-end close on "
+                   "the buy date; the scan is only used after the market has closed.")
 
-        ui.kpis([
-            ("Portfolio value", momentum.inr(totals["nav"]), f"paper · started {inception}", ""),
-            ("Total return", f"{totals['return_pct']:+.1f}%", f"vs {momentum.inr(start_capital)}", ""),
-            ("Invested", f"{totals['invested_pct']:.1f}%", f"{momentum.inr(totals['holdings_value'])} in stocks", ""),
-            ("Cash", momentum.inr(totals["cash"]), "whole-share residual", ""),
-            ("Holdings", f"{totals['names']} / {momentum.MAX_HOLDINGS}", f"next rebalance {next_rebalance.strftime('%d-%m-%Y')}", ""),
-        ])
-        st.caption(f"Paper portfolio, no real money · 5% equal weight at rebalance · rank buffer keeps a name while "
-                   f"it stays in the top {momentum.POOL_SIZE} · sector cap {momentum.SECTOR_CAP} of {momentum.MAX_HOLDINGS} · "
-                   f"last rebalance {last_rebalance} · values marked at the {mark_date} day-end close "
-                   f"(Yahoo Finance) · no brokerage, slippage or taxes.")
-
-        reg_col, next_col = st.columns(2)
-        with reg_col:
-            st.markdown(f"**Market regime:** {regime_text}")
-            if regime_on and regime.get("benchmark_close") is not None:
-                st.caption(f"Nifty 500 {regime.get('benchmark_close'):,.0f} vs 200-DMA "
-                           f"{regime.get('benchmark_ma200'):,.0f} · {regime.get('below_200_streak', 0)} "
-                           f"of {momentum.REGIME_CONFIRM_DAYS} sessions below.")
-            elif not regime_on:
-                st.caption("Optional switch, off by default. When on, five consecutive month-end closes below the "
-                           "Nifty 500 200-DMA cut the portfolio to the top 10 at 5% plus 50% cash.")
-        with next_col:
-            st.markdown(f"**Next rebalance:** {next_rebalance.strftime('%d-%m-%Y')}")
-            st.caption("Ranks use the last trading day of the prior month; trades execute at the first trading "
-                       "day's close. A missed month catches up on the next run in the same month.")
-
-        st.markdown("#### Performance")
-        ui.kpis([
-            ("Total return", f"{stats['total_return_pct']:+.1f}%", "since inception", ""),
-            ("CAGR", f"{stats['cagr_pct']:+.1f}%", "annualised", ""),
-            ("Max drawdown", f"{stats['max_drawdown_pct']:.1f}%", "peak to trough", ""),
-            ("Volatility", f"{stats['volatility_pct']:.1f}%", "annualised daily", ""),
-            ("Sharpe", f"{stats['sharpe']:.2f}", "zero risk-free rate", ""),
-        ])
-        ui.kpis([
-            ("Turnover", f"{stats['turnover_x']:.2f}x", "traded / average NAV since inception", ""),
-            ("Win rate", "-" if stats.get("win_rate_pct") is None else f"{stats['win_rate_pct']:.0f}%",
-             "closed round-trips", ""),
-            ("Avg holding", "-" if stats.get("avg_holding_days") is None else f"{stats['avg_holding_days']:.0f} days",
-             "closed positions", ""),
-            ("Benchmark", "-" if totals.get("benchmark_return_pct") is None
-             else f"{totals['benchmark_return_pct']:+.1f}%", "Nifty 500 since inception", ""),
-            ("Candidates", f"{len(candidates)}", f"top {momentum.POOL_SIZE} pool", ""),
-        ])
-
-        if len(history) >= 2:
-            chart_data = history.dropna(subset=["Return_%"])
-            base = alt.Chart(chart_data).encode(
+        if len(m_nav) >= 2:
+            lines = m_nav.melt(id_vars="Date", value_vars=["Portfolio_Index", "Benchmark_Index"],
+                               var_name="Series", value_name="Value").dropna(subset=["Value"])
+            lines["Series"] = lines["Series"].map({"Portfolio_Index": "Momentum Portfolio", "Benchmark_Index": "Nifty 500"})
+            chart = alt.Chart(lines).mark_line().encode(
                 x=alt.X("Date:T", title=None),
-                tooltip=[alt.Tooltip("Date:T", title="Date"),
-                         alt.Tooltip("Portfolio_Value:Q", title="Portfolio", format=",.0f"),
-                         alt.Tooltip("Benchmark_Value:Q", title="Nifty 500", format=",.0f"),
-                         alt.Tooltip("Return_%:Q", title="Return %", format="+.1f"),
-                         alt.Tooltip("Benchmark_Return_%:Q", title="Benchmark %", format="+.1f")],
-            )
-            portfolio_line = base.mark_line(color="#3b82f6").encode(
-                y=alt.Y("Return_%:Q", title="Return %"))
-            bench_data = chart_data.dropna(subset=["Benchmark_Return_%"])
-            bench_line = alt.Chart(bench_data).mark_line(color="#94a3b8", strokeDash=[4, 3]).encode(
-                x=alt.X("Date:T", title=None),
-                y=alt.Y("Benchmark_Return_%:Q", title="Return %"),
-                tooltip=[alt.Tooltip("Date:T", title="Date"),
-                         alt.Tooltip("Benchmark_Return_%:Q", title="Benchmark %", format="+.1f")],
-            )
-            st.altair_chart((portfolio_line + bench_line).properties(height=240), use_container_width=True)
-            st.caption("Blue: portfolio return since inception. Dashed grey: Nifty 500 over the same window.")
+                y=alt.Y("Value:Q", title="Value (start = 100)", scale=alt.Scale(zero=False)),
+                color=alt.Color("Series:N", title=None, scale=alt.Scale(domain=["Momentum Portfolio", "Nifty 500"],
+                                                                         range=["#3b82f6", "#94a3b8"])),
+                tooltip=[alt.Tooltip("Date:T", title="Date", format="%a %d-%m-%Y"), alt.Tooltip("Series:N"),
+                         alt.Tooltip("Value:Q", format=".1f")],
+            ).properties(height=240)
+            st.altair_chart(chart, width="stretch")
         else:
-            st.caption("The NAV chart appears once at least two sessions of forward history have been recorded.")
+            st.caption("The value chart appears after the second daily update.")
 
-        st.markdown("#### Current holdings")
-        ui.table(holdings, ui.COLS_MOMENTUM_HOLDINGS, ("Position_Value", -1), font, density,
-                 titles={"Momentum_Rank": "Momentum #", "Avg_Price": "Avg price",
-                         "Position_Value": "Position value", "Weight_%": "Weight", "P&L_%": "P&L",
-                         "Days_Held": "Days held", "Entry_Date": "Entry date"},
-                 search_keys=["Symbol", "Company Name"])
-        st.download_button("⬇️ Download holdings CSV",
-                           holdings.to_csv(index=False).encode("utf-8"),
-                           file_name=f"momentum_portfolio_holdings_{last_rebalance}.csv",
-                           mime="text/csv", key="dl_momentum_holdings")
-
-        st.markdown(f"#### Top {momentum.POOL_SIZE} candidates")
-        st.caption("Ranked on the risk-adjusted score. Status shows held names, new entries, names kept in the "
-                   "rank buffer, and blocked names (sector cap or price above the 5% affordability cap).")
-        ui.table(candidates, ui.COLS_MOMENTUM_POOL, ("Momentum_Rank", 1), font, density,
-                 titles={"Momentum_Rank": "Momentum #", "Momentum_Score": "Score",
-                         "Return_6M_%": "6-1 return", "Return_12M_%": "12-1 return",
-                         "Std_Dev_%": "12m std dev", "Z_6M": "Z 6m", "Z_12M": "Z 12m",
-                         "RS_Rating": "RS Rating"},
-                 search_keys=["Symbol", "Company Name"])
-        st.download_button("⬇️ Download candidates CSV",
-                           candidates.to_csv(index=False).encode("utf-8"),
-                           file_name=f"momentum_portfolio_candidates_{last_rebalance}.csv",
-                           mime="text/csv", key="dl_momentum_candidates")
-
-        st.markdown("#### Monthly rebalance log")
-        ui.table(monthly, ui.COLS_MOMENTUM_MONTHLY, ("Month", -1), font, density,
-                 titles={"Rebalance_Date": "Rebalance", "Portfolio_Value": "Portfolio value",
-                         "Return_%": "Return", "Scan_Date": "Price scan"},
-                 empty="The first monthly rebalance is due on the first trading day of next month.",
-                 search_keys=["Month"])
-
-        st.markdown("#### Sector exposure")
-        ui.table(sectors, ui.COLS_MOMENTUM_SECTORS, ("Weight_%", -1), font, density,
-                 titles={"Position_Value": "Position value", "Weight_%": "Weight", "Limit": "Sector limit"},
-                 search_keys=["Sector"])
-
-        st.markdown("#### Trade log")
-        ui.table(trades, ui.COLS_TRADES, ("Trade_Date", -1), font, density,
-                 empty="No trades yet.",
-                 titles={"Trade_Date": "Date", "Trade_Price": "Price", "Trade_Value": "Value",
-                         "Cash_After": "Cash after"},
-                 search_keys=["Symbol", "Company Name"])
-
-        st.markdown("#### Daily NAV history")
-        ui.table(history, ui.COLS_MOMENTUM_NAV, ("Date", -1), font, density,
-                 empty="NAV history starts with the next marked session.",
-                 titles={"Portfolio_Value": "Portfolio value", "Return_%": "Return",
-                         "Benchmark_Value": "Nifty 500 value", "Benchmark_Return_%": "Nifty 500 return",
-                         "Names": "Holdings"},
-                 search_keys=["Date"])
+        t_hold, t_rank, t_trade, t_hist = st.tabs(["Holdings", f"Top {mom_pf.CANDIDATE_POOL} ranking", "Trade log", "Rebalance history"])
+        with t_hold:
+            st.caption("**Buy price** = day-end close on the **Buy date** (average if topped up). **Day-end close** = the latest "
+                       "completed session. P&L compares the two.")
+            ui.table(m_holdings, ui.COLS_MOM_HOLDINGS, ("Position_Value", -1), font, density,
+                     titles={"Avg_Price": "Buy price", "Close": "Day-end close", "Position_Value": "Position value",
+                             "Weight_%": "Weight", "P&L_%": "P&L", "Days_Held": "Days held"},
+                     search_keys=["Symbol", "Company Name"])
+            st.download_button("⬇️ Download holdings CSV", m_holdings.to_csv(index=False).encode("utf-8"),
+                               file_name=f"momentum_portfolio_holdings_{m_last_date}.csv", mime="text/csv",
+                               key="dl_momentum_holdings")
+        with t_rank:
+            m_pool = mom_pf.pool_frame(m_last)
+            st.caption(f"Ranked on {ui.fmt_day(m_last.get('rank_date'))} (the last trading day before the rebalance) · "
+                       f"{m_last.get('eligible', 0)} eligible stocks · score = 35% return/risk, 25% 6-month return, "
+                       "20% smoothness, 20% nearness to the 52-week high.")
+            ui.table(m_pool, ui.COLS_MOM_RANK, ("Rank", 1), font, density, search_keys=["Symbol", "Company Name"])
+            exited_now = m_last.get("exited") or []
+            if exited_now:
+                st.markdown("**Sold at this rebalance:** " + " · ".join(f"{e['symbol']} ({e['reason']})" for e in exited_now))
+            if m_last.get("skipped"):
+                st.markdown("**Skipped candidates:** " + " · ".join(f"{s['symbol']} (rank {s['rank']}: {s['reason']})"
+                                                                    for s in m_last["skipped"][:12]))
+            st.download_button("⬇️ Download ranking CSV", m_pool.to_csv(index=False).encode("utf-8"),
+                               file_name=f"momentum_ranking_{m_last_date}.csv", mime="text/csv", key="dl_momentum_ranking")
+        with t_trade:
+            ui.table(m_trades, ui.COLS_TRADES, ("Trade_Date", -1), font, density, search_keys=["Symbol", "Company Name"])
+            st.download_button("⬇️ Download trade log CSV", m_trades.to_csv(index=False).encode("utf-8"),
+                               file_name="momentum_portfolio_trades.csv", mime="text/csv", key="dl_momentum_trades")
+        with t_hist:
+            ui.table(mom_pf.history_frame(mstate), ui.COLS_MOM_HISTORY, ("Date", -1), font, density)
+        with st.expander("How this portfolio works"):
+            st.markdown(
+                f"- **Universe:** liquid, rated, EQ-series stocks with a market cap of at least ₹{mom_pf.MIN_MARKET_CAP_CR:,.0f} crore, "
+                "a positive 12-1 month return and a price above the 200-day average.\n"
+                f"- **Ranking:** every month, as of the last trading day of the previous month. The top {mom_pf.CANDIDATE_POOL} are the candidates.\n"
+                f"- **Holdings:** {mom_pf.PORTFOLIO_SIZE} stocks, equal weight (5% each), whole shares. Trades are filled at the first-trading-day "
+                "close of the saved scan.\n"
+                f"- **Rebalance rule:** a holding that is still in the top {mom_pf.CANDIDATE_POOL} is kept; one that falls out is sold; the freed slots "
+                f"are filled by the best-ranked candidates not already held (at most {mom_pf.MAX_PER_SECTOR} per sector; a stock priced above one "
+                "slot cannot be bought and is skipped).\n"
+                f"- **No costs** are modelled. Changes smaller than {mom_pf.REBALANCE_TOLERANCE:.0%} of the portfolio are not traded.\n"
+                "- An educational paper portfolio, not investment advice; past results do not predict future returns.")
 # --- MOMENTUM PORTFOLIO END ---
+
+
 # --- QUANT MOMENTUM PANEL START (rollback-safe screen) ---
 elif active_screen == "quant":
     qm_source = result.copy()
@@ -3713,7 +3250,7 @@ elif active_screen == "quant":
         qm_tickers = tuple(qm_universe["Ticker"].astype(str).tolist())
 
         qm_run = st.button("🚀 Run Quant Momentum screen", type="primary",
-                           use_container_width=True, key="qm_run_screen")
+                           width="stretch", key="qm_run_screen")
 
         if qm_run:
             with st.spinner(f"Downloading adjusted prices for {len(qm_tickers)} Nifty Total Market stocks…"):
@@ -3753,7 +3290,7 @@ elif active_screen == "quant":
                 leader = qm_frame.iloc[0]
                 best_fip = pd.to_numeric(qm_frame.get("FIP"), errors="coerce").min()
                 qm_dates = pd.to_datetime(qm_frame.get("QM_As_Of"), errors="coerce").dropna()
-                qm_as_of = _day_label(qm_dates.max()) if not qm_dates.empty else "–"
+                qm_as_of = ui.fmt_day(qm_dates.max()) if not qm_dates.empty else "–"
                 ui.kpis([
                     ("QM names", len(qm_frame), f"from {len(qm_tickers)} Nifty Total Market stocks", "", "📈"),
                     ("Top 12-1", f"{leader.get('Symbol', '–')}", _qm_pct(leader.get("QM_12_1_%")), "", "⚡"),
@@ -3942,17 +3479,17 @@ else:
         The <b>Confluence Score</b> rewards quality plus multiple confirmations, with tiers <b>A ≥ 85</b>,
         <b>B 70–84</b> and <b>C &lt; 70</b>. Use it as a shortlist map, not as an automatic buy signal.</p></div>
         <div class="guide-card"><h4>Weekly Shortlist</h4><p>Every Sunday at 5 PM IST the job saves the top 20 names from
-        the 11-filter Master List, their day-end close at selection and the added / removed changes versus the
-        previous Sunday. Gain since selection compares two day-end closes. Thirteen weekly lists are retained.</p></div>
+        the 11-filter Master List, their price at selection and the added / removed changes versus the previous Sunday.
+        Gain since selection is recalculated from the latest saved scan. Thirteen weekly lists are retained.</p></div>
         <div class="guide-card"><h4>Monthly Shortlist</h4><p>On the 1st of every month at 5 PM IST the job saves the top
-        20 names from the same 11-filter Master List, their day-end close at selection and the added / removed changes
-        versus the previous month. Gain since selection compares two day-end closes. Thirteen monthly lists are
-        retained.</p></div>
+        20 names from the same 11-filter Master List, their price at selection and the added / removed changes versus
+        the previous month. Gain since selection is recalculated from the latest saved scan. Thirteen monthly lists
+        are retained.</p></div>
         <div class="guide-card"><h4>Monthly Model Portfolio</h4><p>A paper portfolio that buys the Monthly Shortlist in equal
-        weight (20 names, about 5% each) and rebalances in the first week of each month. Every trade and valuation uses
-        the day-end close (Yahoo Finance), whole shares are used, and the leftover cash stays in the portfolio. The tab
-        shows holdings, the BUY / SELL trade log and the monthly NAV history. It is a learning record, not a real money
-        account, and no brokerage, slippage or taxes are applied.</p></div>
+        weight (20 names, about 5% each) and rebalances in the first week of each month. Prices come from the saved
+        scan, whole shares are used, and the leftover cash stays in the portfolio. The tab shows holdings, the
+        BUY / SELL trade log and the monthly NAV history. It is a learning record, not a real money account, and no
+        brokerage, slippage or taxes are applied.</p></div>
         <div class="guide-card"><h4>Stage 1 bases</h4><p>Stocks around a flat 150-day average with a sideways base.
         These are early watch-list candidates; the scanner does not call a base a confirmed uptrend.</p></div>""",
                     unsafe_allow_html=True)
@@ -4004,48 +3541,49 @@ else:
     labels and market context are based on historical data; they can be delayed, incomplete or wrong and do not
     predict future returns. Optional drawings stay in your browser only and never change scan results.</div>""",
                 unsafe_allow_html=True)
-    st.caption(f"Data as of {as_of:%d %b %Y}. RS ratings require sufficient price history; calculated scan coverage is {len(result)} stocks.")
+    st.caption(f"Data as of {ui.fmt_day(as_of)}. RS ratings require sufficient price history; calculated scan coverage is {len(result)} stocks.")
 
-with st.expander("Notes & limitations"):
-    st.markdown(
-        f"- **Data:** calculated once every weekday evening (about 5 pm IST, after the market closes) and saved "
-        f"to the app's `data/` folder. The app reads those bundled CSV files first; it only uses a remote dataset "
-        f"when `MARKETPULSE_DATA_URL` is configured. The shortlist and portfolio screens also fetch cached day-end "
-        f"closes from Yahoo Finance so paper trades and valuations use the same close you see on Yahoo.\n"
-        f"- **Universe:** the Nifty Total Market list from NSE (Nifty 500 + Nifty Microcap 250, about 750 stocks). "
-        f"Placeholder `DUMMY…` rows are ignored; a few REIT units are included as NSE lists them.\n"
-        f"- **RS Rating** ranks every rated stock in this universe (1-99). Stocks with less than 12 months of "
-        f"price history, or with no Yahoo Finance data, are not rated.\n"
-        f"- **Momentum context:** 3- and 6-month relative returns compare each stock with the Nifty 500. "
-        f"**RS Δ vs benchmark** in the chart header compares stock and benchmark returns over each listed lookback; "
-        f"it is not a true RS rating recalculated by timeframe. "
-        f"The 20-day up/down volume ratio compares volume on rising and falling sessions; ≥1.25 is "
-        f"up-volume dominant and ≤0.80 is down-volume dominant. This is not delivery or participant-flow data.\n"
-        f"- **Trend status and extension labels are screening heuristics, not forecasts.** Strong trend requires "
-        f"Stage 2, TT score ≥6/8, RS ≥80, and positive, improving 3-month relative strength. Developing uses "
-        f"Stage 2, TT ≥5/8, RS ≥70, and positive 3-month relative strength. Weakening marks Stage 4, or "
-        f"negative 3-month relative strength combined with TT ≤3 or down-volume dominance. Extended means price is at least "
-        f"{m.EXTENSION_WARN_PCT:.0f}% above its 50-day SMA. Market breadth is Supportive at ≥60% above both "
-        f"the 50- and 200-day SMAs, Weak when fewer than 40% are above either, and Mixed otherwise.\n"
-        f"- **Liquid** = {LIQ_TEXT} (close × volume). The *Liquid stocks only* switch filters the stock lists; "
-        f"breadth and sector figures always use liquid stocks.\n"
-        f"- **Sectors** are NSE's 22 sectors, taken from the NSE index constituent list.\n"
-        f"- **Market cap** = shares outstanding (Yahoo Finance, cached for a week) × the latest close, in ₹ crore. "
-        f"Yahoo's share counts are occasionally stale or off for small companies, so treat borderline cases with care.\n"
-        f"- 52-week high/low use closing prices, not intraday extremes.\n"
-        f"- **Stages** use the 150-day SMA (about the 30-week average): Stage 2 = price above a rising average, "
-        f"Stage 4 = below a falling one; Stage 1/3 = flat average after a decline/advance.\n"
-        f"- **VCP, bases and breakouts are rule-based approximations** computed on daily closes/highs/lows. "
-        f"They will flag some patterns a human would reject and miss others, so always confirm on the chart.\n"
-        f"- **Drawing tools** are optional browser-side overlays saved per symbol and timeframe. Delete removes the "
-        f"last drawing and Clear all removes every drawing for that symbol/timeframe only; they never affect scan "
-        f"data, screens or other charts.\n"
-        f"- RS Line is measured against the Nifty 500 index (Yahoo Finance); Yahoo data can have gaps.\n"
-        f"- Educational tool, not investment advice."
-    )
+if active_screen == "overview":      # shown on the landing page only
+    with st.expander("Notes & limitations"):
+        st.markdown(
+            f"- **Data:** calculated once every weekday evening (about 5 pm IST, after the market closes) and saved "
+            f"to the app's `data/` folder. The app reads those bundled CSV files first; it only uses a remote dataset "
+            f"when `MARKETPULSE_DATA_URL` is configured, and never calls Yahoo from the browser.\n"
+            f"- **Universe:** the Nifty Total Market list from NSE (Nifty 500 + Nifty Microcap 250, about 750 stocks). "
+            f"Placeholder `DUMMY…` rows are ignored; a few REIT units are included as NSE lists them.\n"
+            f"- **RS Rating** ranks every rated stock in this universe (1-99). Stocks with less than 12 months of "
+            f"price history, or with no Yahoo Finance data, are not rated.\n"
+            f"- **Momentum context:** 3- and 6-month relative returns compare each stock with the Nifty 500. "
+            f"**RS Δ vs benchmark** in the chart header compares stock and benchmark returns over each listed lookback; "
+            f"it is not a true RS rating recalculated by timeframe. "
+            f"The 20-day up/down volume ratio compares volume on rising and falling sessions; ≥1.25 is "
+            f"up-volume dominant and ≤0.80 is down-volume dominant. This is not delivery or participant-flow data.\n"
+            f"- **Trend status and extension labels are screening heuristics, not forecasts.** Strong trend requires "
+            f"Stage 2, TT score ≥6/8, RS ≥80, and positive, improving 3-month relative strength. Developing uses "
+            f"Stage 2, TT ≥5/8, RS ≥70, and positive 3-month relative strength. Weakening marks Stage 4, or "
+            f"negative 3-month relative strength combined with TT ≤3 or down-volume dominance. Extended means price is at least "
+            f"{m.EXTENSION_WARN_PCT:.0f}% above its 50-day SMA. Market breadth is Supportive at ≥60% above both "
+            f"the 50- and 200-day SMAs, Weak when fewer than 40% are above either, and Mixed otherwise.\n"
+            f"- **Liquid** = {LIQ_TEXT} (close × volume). The *Liquid stocks only* switch filters the stock lists; "
+            f"breadth and sector figures always use liquid stocks.\n"
+            f"- **Sectors** are NSE's 22 sectors, taken from the NSE index constituent list.\n"
+            f"- **Market cap** = shares outstanding (Yahoo Finance, cached for a week) × the latest close, in ₹ crore. "
+            f"Yahoo's share counts are occasionally stale or off for small companies, so treat borderline cases with care.\n"
+            f"- 52-week high/low use closing prices, not intraday extremes.\n"
+            f"- **Stages** use the 150-day SMA (about the 30-week average): Stage 2 = price above a rising average, "
+            f"Stage 4 = below a falling one; Stage 1/3 = flat average after a decline/advance.\n"
+            f"- **VCP, bases and breakouts are rule-based approximations** computed on daily closes/highs/lows. "
+            f"They will flag some patterns a human would reject and miss others, so always confirm on the chart.\n"
+            f"- **Drawing tools** are optional browser-side overlays saved per symbol and timeframe. Delete removes the "
+            f"last drawing and Clear all removes every drawing for that symbol/timeframe only; they never affect scan "
+            f"data, screens or other charts.\n"
+            f"- RS Line is measured against the Nifty 500 index (Yahoo Finance); Yahoo data can have gaps.\n"
+            f"- Educational tool, not investment advice."
+        )
 
-with st.expander("Disclaimer & data sources"):
-    st.markdown("""
+slot_view.__exit__(None, None, None)
+
+_DISCLAIMER_HTML = """
     <style>
     .policy-wrap{border:1px solid var(--mp-line);border-radius:14px;background:var(--mp-surface);
       padding:18px 20px;box-shadow:0 6px 18px var(--mp-shadow);margin:2px 0 12px}
@@ -4086,4 +3624,11 @@ with st.expander("Disclaimer & data sources"):
       <p style="margin-top:12px"><b>Markets carry risk of loss.</b> Do your own research and consult a SEBI-registered
       investment adviser before making investment decisions.</p>
     </div>
-    """, unsafe_allow_html=True)
+    """
+
+if active_screen == "overview":      # shown on the landing page only
+    with st.expander("Disclaimer & data sources"):
+        st.markdown(_DISCLAIMER_HTML, unsafe_allow_html=True)
+
+if active_screen == "overview":      # footer band: landing page only
+    st.html(shell.footer(f"{ui.fmt_day(scan_fetched_at)}, {scan_fetched_at:%H:%M} IST", ui.fmt_day(as_of)))

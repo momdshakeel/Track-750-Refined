@@ -7,6 +7,30 @@ from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
 
+# Display format for dates shown to the reader: "Mon 01-12-2026". Set to 2 for "Mon 01-12-26".
+# This only changes what is DRAWN; stored data, CSV downloads and calculations keep ISO dates.
+DATE_YEAR_DIGITS = 4
+_DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+
+def fmt_day(value, default="–"):
+    """'2026-12-01' / date / Timestamp -> 'Tue 01-12-2026' (unparseable text is returned unchanged)."""
+    from datetime import date, datetime
+    if value is None or str(value).strip() in ("", "NaT", "nan", "None"):
+        return default
+    try:
+        if isinstance(value, datetime):
+            day = value.date()
+        elif isinstance(value, date):
+            day = value
+        else:
+            day = datetime.strptime(str(value).strip()[:10], "%Y-%m-%d").date()
+    except (ValueError, AttributeError):
+        return str(value)
+    year = f"{day.year:04d}" if DATE_YEAR_DIGITS != 2 else f"{day.year % 100:02d}"
+    return f"{_DAY_NAMES[day.weekday()]} {day.day:02d}-{day.month:02d}-{year}"
+
+
 _TABLE_COMPONENT = components.declare_component(
     "marketpulse_result_table", path=str(Path(__file__).with_name("table_component"))
 )
@@ -45,12 +69,12 @@ def font_family(name: str) -> str:
 _THEMES = {
     "light": dict(
         BG="#f4f7fc", SURFACE="#ffffff", SURFACE2="#eef3fa", TEXT="#101c30",
-        MUTED="#60728d", LINE="#d9e3f0", ACCENT="#0284c7", ACCENT2="#7c3aed",
+        MUTED="#3b4d66", LINE="#d9e3f0", ACCENT="#0284c7", ACCENT2="#7c3aed",
         GOOD="#059669", BAD="#e11d48", SHADOW="rgba(16,28,48,.09)",
         GLOW="rgba(2,132,199,.11)", HEROA="#e2f4ff", HEROB="#efe9ff"),
     "dark": dict(
         BG="#0a1120", SURFACE="#111c2e", SURFACE2="#18273e", TEXT="#e8f0ff",
-        MUTED="#96a9c6", LINE="#2a3d5c", ACCENT="#22d3ee", ACCENT2="#a78bfa",
+        MUTED="#aebfda", LINE="#2a3d5c", ACCENT="#22d3ee", ACCENT2="#a78bfa",
         GOOD="#34d399", BAD="#fb7185", SHADOW="rgba(0,0,0,.38)",
         GLOW="rgba(34,211,238,.13)", HEROA="#102b40", HEROB="#251d46"),
 }
@@ -158,16 +182,16 @@ div[data-baseweb="select"]>div,.stTextInput input{border-radius:10px!important}
 .meter .mh b{font-size:1.25rem;letter-spacing:-.01em}
 .meter .mt{height:8px;border-radius:99px;background:var(--line);margin-top:8px;overflow:hidden}
 .meter .mf{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent2))}
-.meter .mn{font-size:.72rem;opacity:.6;margin-top:6px}
+.meter .mn{font-size:.72rem;opacity:.82;margin-top:6px}
 .advdec{display:flex;height:14px;border-radius:99px;overflow:hidden;margin:6px 0 4px;background:var(--line)}
 .advdec .a{background:#10b981}.advdec .d{background:#ef4444}
 .advlbl{display:flex;justify-content:space-between;font-size:.8rem;font-weight:600;margin-bottom:14px}
-.tabnote{opacity:.72;font-size:.88rem;line-height:1.5;margin:2px 0 6px;max-width:1000px;overflow-wrap:anywhere}
+.tabnote{opacity:.9;font-size:.88rem;line-height:1.5;margin:2px 0 6px;max-width:1000px;overflow-wrap:anywhere}
 .tabnote b{font-weight:600}
 .screen-info{display:flex;flex-direction:column;justify-content:center;min-height:72px;padding:4px 2px}
-.screen-info .kicker{font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;opacity:.55;font-weight:700}
+.screen-info .kicker{font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;opacity:.78;font-weight:700}
 .screen-info .heading{font-size:1.05rem;font-weight:700;line-height:1.2;margin:3px 0}
-.screen-info .description{font-size:.82rem;line-height:1.4;opacity:.7}
+.screen-info .description{font-size:.82rem;line-height:1.4;opacity:.9}
 .st-key-screen-library-control{padding:8px 10px 1px;border-radius:12px;
 background:linear-gradient(110deg,color-mix(in srgb,var(--accent) 10%,var(--soft)),var(--soft));
 border:1px solid color-mix(in srgb,var(--accent) 26%,var(--line))}
@@ -355,89 +379,6 @@ section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p{
  .st-key-top-controls [data-testid="stHorizontalBlock"]{max-width:100%;margin-left:0}
 }
 /* --- GROUPED WORKSPACE SIDEBAR END --- */
-/* --- TOP NAV / ALL SCANS GUI START (presentation only) --- */
-.st-key-top-controls{padding:1px 0 3px}
-.mp-topbrand{display:flex;align-items:center;gap:10px;min-width:0}
-.mp-toplogo{width:38px;height:38px;flex:none;border-radius:12px;display:grid;place-items:center;color:#fff;
- background:linear-gradient(135deg,var(--mp-accent),var(--mp-accent2));box-shadow:0 6px 16px var(--mp-shadow)}
-.mp-topname{display:flex;flex-direction:column;line-height:1.06;min-width:0}
-.mp-topname b{font-size:1.04rem;font-weight:800;letter-spacing:-.025em;color:var(--mp-text);white-space:nowrap}
-.mp-topname .mp-pulse{color:var(--mp-accent)}
-.mp-topname .num{font-size:.72rem;font-weight:800;color:var(--mp-accent);letter-spacing:.08em}
-.mp-topname small{font-size:.62rem;font-weight:650;color:var(--mp-muted);margin-top:3px;
- white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-key-mp-topnav [data-testid="stHorizontalBlock"]{gap:4px!important}
-.st-key-mp-topnav [data-testid="stPopover"]{min-width:0}
-.st-key-mp-topnav [data-testid="stPopoverButton"]{
- justify-content:center!important;background:transparent!important;border:1px solid transparent!important;
- border-radius:10px!important;color:var(--mp-muted)!important;font-weight:750!important;
- min-height:38px;padding:.15rem .35rem!important;box-shadow:none!important;width:100%;white-space:nowrap}
-.st-key-mp-topnav [data-testid="stPopoverButton"]:hover{
- color:var(--mp-accent)!important;background:var(--mp-surface2)!important;border-color:var(--mp-line)!important}
-.st-key-mp-topnav [data-testid="stPopoverButton"] p{font-size:.8rem!important;font-weight:750!important}
-[data-testid="stPopoverBody"]:has(.mp-menu-head){
- padding:6px!important;border:1px solid var(--mp-line)!important;border-radius:13px!important;
- background:var(--mp-surface)!important;box-shadow:0 18px 44px var(--mp-shadow)!important;
- min-width:250px!important;max-height:min(72vh,620px)!important;overflow:auto!important}
-[data-testid="stPopoverBody"]:has(.mp-menu-head) .stButton>button{
- justify-content:flex-start!important;text-align:left!important;border:0!important;background:transparent!important;
- box-shadow:none!important;padding:.32rem .5rem!important;min-height:32px!important;border-radius:8px!important;
- width:100%!important}
-[data-testid="stPopoverBody"]:has(.mp-menu-head) .stButton>button p{
- font-size:.8rem!important;font-weight:650!important;text-align:left!important}
-[data-testid="stPopoverBody"]:has(.mp-menu-head) .stButton>button:hover{
- background:var(--mp-surface2)!important;color:var(--mp-accent)!important}
-[data-testid="stPopoverBody"]:has(.mp-menu-head) .stButton>button[kind="primary"]{
- background:var(--mp-glow)!important;color:var(--mp-accent)!important}
-.mp-menu-head{font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;color:var(--mp-muted);
- font-weight:800;padding:7px 7px 3px}
-.st-key-mp-scan-grid [data-testid="stHorizontalBlock"]{gap:8px!important}
-.st-key-mp-scan-grid .stButton>button{
- justify-content:flex-start!important;text-align:left!important;min-height:54px;border-radius:13px!important;
- border:1px solid var(--mp-line)!important;background:linear-gradient(155deg,var(--mp-surface),var(--mp-surface2))!important;
- box-shadow:0 4px 12px var(--mp-shadow)!important;padding:.4rem .7rem!important;transition:transform .15s,border-color .15s}
-.st-key-mp-scan-grid .stButton>button p{font-size:.82rem!important;font-weight:700!important;text-align:left!important}
-.st-key-mp-scan-grid .stButton>button:hover{
- border-color:var(--mp-accent)!important;color:var(--mp-accent)!important;transform:translateY(-1px)}
-.mp-scan-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
- font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--mp-muted);font-weight:800;
- margin:4px 2px 7px}
-.mp-scan-head span{font-size:.66rem;letter-spacing:0;text-transform:none;font-weight:600;opacity:.8}
-.st-key-mp-back{padding:2px 0 0}
-.st-key-mp-back button{background:transparent!important;border:1px solid var(--mp-line)!important;
- border-radius:9px!important;min-height:31px!important;padding:.1rem .55rem!important}
-.st-key-mp-back button p{font-size:.77rem!important;font-weight:650!important}
-.st-key-mp-back button:hover{border-color:var(--mp-accent)!important;color:var(--mp-accent)!important}
-.mp-set-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin:4px 0 12px}
-.mp-set-card{border:1px solid var(--mp-line);border-radius:15px;padding:14px 16px;
- background:linear-gradient(155deg,var(--mp-surface),var(--mp-surface2));box-shadow:0 5px 16px var(--mp-shadow)}
-.mp-set-title{font-size:1rem;font-weight:800;letter-spacing:-.01em;color:var(--mp-text)}
-.mp-set-sub{font-size:.78rem;line-height:1.45;color:var(--mp-muted);margin:3px 0 10px}
-.mp-set-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;
- padding:8px 0;border-top:1px solid var(--mp-line);font-size:.82rem}
-.mp-set-row span{color:var(--mp-muted);font-weight:600}
-.mp-set-row b{color:var(--mp-text);font-weight:750;text-align:right;overflow-wrap:anywhere}
-@media (max-width:1200px){
- .st-key-mp-topnav [data-testid="stPopoverButton"]{padding:.1rem .2rem!important}
- .st-key-mp-topnav [data-testid="stPopoverButton"] p{font-size:.74rem!important}
- .st-key-mp-topnav [data-testid="stPopoverButton"] [data-testid="stIconMaterial"]{display:none!important}
-}
-@media (max-width:640px){
- .mp-topbrand{padding:0}
- .mp-topname b{font-size:.97rem}
- .mp-topname small{display:none}
- .st-key-mp-topnav [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;gap:2px!important}
- .st-key-mp-topnav [data-testid="stHorizontalBlock"]>div[data-testid="stColumn"]{
-  flex:1 1 0!important;width:auto!important;min-width:0!important}
- .st-key-mp-topnav [data-testid="stPopoverButton"]{min-height:34px;padding:.1rem .15rem!important}
- .st-key-mp-topnav [data-testid="stPopoverButton"] p{font-size:.71rem!important}
- .st-key-mp-scan-grid [data-testid="stHorizontalBlock"]{flex-wrap:wrap!important}
- .st-key-mp-scan-grid [data-testid="stHorizontalBlock"]>div[data-testid="stColumn"]{
-  flex:1 1 calc(50% - .5rem)!important;width:auto!important;min-width:0!important}
- .st-key-mp-scan-grid .stButton>button{min-height:48px;padding:.35rem .5rem!important}
- .st-key-mp-scan-grid .stButton>button p{font-size:.75rem!important}
-}
-/* --- TOP NAV / ALL SCANS GUI END --- */
 </style>
 """
 
@@ -590,9 +531,9 @@ SPEC = {
     "Darvas_In_Box_Days": dict(t="In box days", type="n0", pri=2),
     "Darvas_Pct_To_Top": dict(t="To box top", type="pct", pri=2),
     "Darvas_Stop": dict(t="Stop", type="n2", pri=2),
-    "Darvas_Top_Date": dict(t="Top date", type="text", pri=3, left=True),
-    "Darvas_Bottom_Date": dict(t="Bottom date", type="text", pri=3, left=True),
-    "Darvas_Breakout_Date": dict(t="Breakout date", type="text", pri=3, left=True),
+    "Darvas_Top_Date": dict(t="Top date", type="date", pri=3, left=True),
+    "Darvas_Bottom_Date": dict(t="Bottom date", type="date", pri=3, left=True),
+    "Darvas_Breakout_Date": dict(t="Breakout date", type="date", pri=3, left=True),
     "Darvas_Reason": dict(t="Box details", type="txt", pri=3, left=True),
     "Darvas_OK": dict(t="Darvas match", type="chk", pri=3),
     # --- DARVAS BOX END ---
@@ -609,7 +550,7 @@ SPEC = {
     "MF_Month_Chg_%": dict(t="MF month chg %", type="spct", pri=1),
     # --- MF INFLOW PANEL END ---
     # --- WEEKLY SHORTLIST START (rollback-safe) ---
-    "Selection_Date": dict(t="Selected", type="text", pri=1, left=True),
+    "Selection_Date": dict(t="Selected", type="date", pri=1, left=True),
     "Selected_Close": dict(t="Close at selection", type="n2", pri=2),
     "Gain_Since_Selection_%": dict(t="Gain since selection", type="spct", pri=1),
     "Change": dict(t="Added / Removed", type="text", pri=1, left=True),
@@ -625,16 +566,34 @@ SPEC = {
     "Weight_%": dict(t="Weight", type="pct", pri=1),
     "P&L_%": dict(t="P&L", type="spct", pri=1),
     "Days_Held": dict(t="Days held", type="n0", pri=2),
-    "Trade_Date": dict(t="Trade date", type="text", pri=1, left=True),
+    "Trade_Date": dict(t="Trade date", type="date", pri=1, left=True),
     "Action": dict(t="Action", type="text", pri=1, left=True),
     "Trade_Price": dict(t="Trade price", type="n2", pri=2),
     "Trade_Value": dict(t="Trade value", type="money", pri=1),
     "Reason": dict(t="Reason", type="txt", pri=2, left=True),
     "Cash_After": dict(t="Cash after", type="money", pri=3),
     "Portfolio_Value": dict(t="Portfolio value", type="money", pri=1),
+    # --- MOMENTUM PORTFOLIO columns ---
+    "Buy_Date": dict(t="Buy date", type="date", pri=1, left=True),
+    "Momentum_Score": dict(t="Momentum score", type="bar", pri=1),
+    "Ret_12_1_%": dict(t="12-1M return", type="spct", pri=1),
+    "Ret_6M_%": dict(t="6M return", type="spct", pri=1),
+    "Vol_%": dict(t="Volatility", type="pct", pri=2),
+    "Risk_Adj_12_1": dict(t="Return / risk", type="n2", pri=2),
+    "Smoothness": dict(t="Smoothness", type="n1", pri=2),
+    "Near_High_%": dict(t="vs 52W high", type="spct", pri=2),
+    "Status": dict(t="Status", type="text", pri=1, left=True),
+    "Rank_Date": dict(t="Ranked on", type="date", pri=2, left=True),
+    "Eligible": dict(t="Eligible", type="n0", pri=2),
+    "Kept": dict(t="Kept", type="n0", pri=1),
+    "Entered": dict(t="Entered", type="n0", pri=1),
+    "Exited": dict(t="Exited", type="n0", pri=1),
+    "Entered_List": dict(t="Entered", type="txt", pri=2, left=True),
+    "Exited_List": dict(t="Exited", type="txt", pri=2, left=True),
+    "NAV_After": dict(t="Value after", type="money", pri=1),
     "Return_%": dict(t="Return", type="spct", pri=1),
-    "Date": dict(t="Date", type="text", pri=1, left=True),
-    "Scan_Date": dict(t="Price scan", type="text", pri=2, left=True),
+    "Date": dict(t="Date", type="date", pri=1, left=True),
+    "Scan_Date": dict(t="Price scan", type="date", pri=2, left=True),
     "Names": dict(t="Holdings", type="n0", pri=1),
     # --- MODEL PORTFOLIO END ---
     # --- QUANT MOMENTUM PANEL START (rollback-safe columns) ---
@@ -649,28 +608,6 @@ SPEC = {
     "QM_History": dict(t="Price days", type="n0", pri=3),
     "QM_As_Of": dict(t="QM as of", type="text", pri=3, left=True),
     # --- QUANT MOMENTUM PANEL END ---
-    # --- MOMENTUM PORTFOLIO START (rollback-safe) ---
-    "Momentum_Score": dict(t="Score", type="n2", pri=1),
-    "Return_6M_%": dict(t="6-1 return", type="spct", pri=1),
-    "Return_12M_%": dict(t="12-1 return", type="spct", pri=1),
-    "Std_Dev_%": dict(t="12m std dev", type="pct", pri=2),
-    "Ratio_6M": dict(t="6m ratio", type="n2", pri=3),
-    "Ratio_12M": dict(t="12m ratio", type="n2", pri=3),
-    "Z_6M": dict(t="Z 6m", type="n2", pri=2),
-    "Z_12M": dict(t="Z 12m", type="n2", pri=2),
-    "Weighted_Z": dict(t="Weighted Z", type="n2", pri=2),
-    "Status": dict(t="Status", type="text", pri=1, left=True),
-    "Entry_Date": dict(t="Entry date", type="text", pri=2, left=True),
-    "Month": dict(t="Month", type="text", pri=1, left=True),
-    "Rebalance_Date": dict(t="Rebalance", type="text", pri=1, left=True),
-    "Entries": dict(t="Entries", type="n0", pri=2),
-    "Exits": dict(t="Exits", type="n0", pri=2),
-    "Regime": dict(t="Regime", type="text", pri=2, left=True),
-    "Limit": dict(t="Sector limit", type="n0", pri=3),
-    "Cash": dict(t="Cash", type="money", pri=3),
-    "Benchmark_Value": dict(t="Benchmark", type="money", pri=2),
-    "Benchmark_Return_%": dict(t="Benchmark return", type="spct", pri=1),
-    # --- MOMENTUM PORTFOLIO END ---
     "Stop_Distance_%": dict(t="Stop distance", type="pct", pri=2),
     "Pivot": dict(t="Pivot", type="n2", pri=2),
     "Pct_To_Pivot": dict(t="To pivot", type="pct", pri=1),
@@ -678,11 +615,6 @@ SPEC = {
     "Breakout_Days_Ago": dict(t="When", type="ago", pri=2),
     "Breakout_Vol_x": dict(t="Breakout vol", type="mult", pri=2),
     "Vol_x_50d": dict(t="Vol today", type="mult", pri=3),
-    # --- POCKET PIVOT START (rollback-safe: additive columns only) ---
-    "Pocket_Pivot": dict(t="Pocket pivot", type="chk", pri=2),
-    "Pocket_Pivot_Vol_Ratio": dict(t="Pocket pivot vol ×", type="mult", pri=2),
-    "Pocket_Pivot_DownVol_Max": dict(t="Prior down-vol max", type="n0", pri=3),
-    # --- POCKET PIVOT END ---
     "Stage1_Base": dict(t="Stage 1 base", type="chk", pri=3),
     "Base_Days": dict(t="Base length", type="days", pri=2),
     "Base_Depth_%": dict(t="Base depth", type="pct", pri=3),
@@ -726,11 +658,6 @@ COLS_DARVAS = ["Symbol", "Darvas_Status", "RS_Rating", "TT_Score", "Stage", "Dar
                "Darvas_Breakout_Days_Ago", "Darvas_In_Box_Days", "Darvas_Pct_To_Top",
                "Close", "Chg_1D_%", "Pct_From_52W_High", "Sector", "Company Name", "Darvas_Reason"]
 # --- DARVAS BOX END ---
-# --- POCKET PIVOT START (rollback-safe: additive column set) ---
-COLS_POCKET = ["Symbol", "Pocket_Pivot", "Pocket_Pivot_Vol_Ratio", "RS_Rating", "Stage", "TT_Score",
-               "Pct_Above_50SMA", "Pct_To_Pivot", "Breakout_Days_Ago", "Breakout_Vol_x", "Vol_x_50d",
-               "Close", "Chg_1D_%", "Liquid", "Sector", "Company Name"]
-# --- POCKET PIVOT END ---
 COLS_ENTRY = ["Symbol", "Entry_Score", "Entry_Type", "RS_Rating", "TT_Score", "Sector_Strength",
               "Sector_Rank", "Pivot", "Pct_To_Pivot", "Breakout_Days_Ago", "Breakout_Vol_x",
               "VCP_Breakout_Days_Ago", "VCP_Breakout_Vol_x", "Pct_Above_50SMA", "Extension_State",
@@ -749,21 +676,25 @@ COLS_MF_INFLOW = ["Symbol", "Confluence_Score", "Tier", "MF_Month_Chg_%", "Filte
 # --- MF INFLOW PANEL END ---
 # --- WEEKLY SHORTLIST START (rollback-safe) ---
 COLS_WEEKLY = ["Symbol", "Confluence_Score", "Tier", "Filter_Count", "In_Filters",
-               "Change", "Selection_Date", "Weeks_Held", "Selected_Close", "Close", "Price_Date",
+               "Change", "Selection_Date", "Weeks_Held", "Selected_Close", "Close",
                "Gain_Since_Selection_%", "RS_Rating", "TT_Score", "Stage", "Sector", "Company Name"]
 # --- WEEKLY SHORTLIST END ---
 # --- MONTHLY SHORTLIST START (rollback-safe) ---
 COLS_MONTHLY = ["Symbol", "Confluence_Score", "Tier", "Filter_Count", "In_Filters",
-                "Change", "Selection_Date", "Months_Held", "Selected_Close", "Close", "Price_Date",
+                "Change", "Selection_Date", "Months_Held", "Selected_Close", "Close",
                 "Gain_Since_Selection_%", "RS_Rating", "TT_Score", "Stage", "Sector", "Company Name"]
 # --- MONTHLY SHORTLIST END ---
 # --- MODEL PORTFOLIO START (rollback-safe) ---
 COLS_PORTFOLIO = ["Symbol", "Company Name", "Sector", "Units", "Avg_Price", "Close",
-                  "Price_Date", "Position_Value", "Weight_%", "P&L_%", "Days_Held"]
+                  "Position_Value", "Weight_%", "P&L_%", "Days_Held"]
 COLS_TRADES = ["Trade_Date", "Action", "Symbol", "Company Name", "Units", "Trade_Price",
                "Trade_Value", "Reason", "Cash_After"]
-COLS_PORTFOLIO_HISTORY = ["Date", "Portfolio_Value", "Return_%", "Cash", "Names",
-                          "Price_Date", "Scan_Date"]
+COLS_PORTFOLIO_HISTORY = ["Date", "Portfolio_Value", "Return_%", "Cash", "Names", "Scan_Date"]
+COLS_MOM_HOLDINGS = ["Symbol", "Company Name", "Sector", "Buy_Date", "Units", "Avg_Price", "Close", "Position_Value",
+                     "Weight_%", "P&L_%", "Days_Held"]
+COLS_MOM_RANK = ["Rank", "Symbol", "Company Name", "Sector", "Momentum_Score", "Ret_12_1_%", "Ret_6M_%", "Vol_%",
+                 "Risk_Adj_12_1", "Smoothness", "Near_High_%", "Close", "Status"]
+COLS_MOM_HISTORY = ["Date", "Rank_Date", "Eligible", "Kept", "Entered", "Exited", "Entered_List", "Exited_List", "NAV_After"]
 # --- MODEL PORTFOLIO END ---
 # --- QUANT MOMENTUM PANEL START (rollback-safe defaults) ---
 COLS_QUANT_MOMENTUM = ["Symbol", "QM_Rank", "QM_12_1_%", "FIP", "QM_Quality",
@@ -771,19 +702,6 @@ COLS_QUANT_MOMENTUM = ["Symbol", "QM_Rank", "QM_12_1_%", "FIP", "QM_Quality",
                        "Stage", "QM_Pos_Days_%", "QM_Neg_Days_%", "QM_History",
                        "QM_As_Of", "Sector", "Company Name"]
 # --- QUANT MOMENTUM PANEL END ---
-# --- MOMENTUM PORTFOLIO START (rollback-safe columns) ---
-COLS_MOMENTUM_HOLDINGS = ["Symbol", "Company Name", "Sector", "Momentum_Rank", "Units",
-                          "Avg_Price", "Close", "Position_Value", "Weight_%", "P&L_%",
-                          "Days_Held", "Entry_Date"]
-COLS_MOMENTUM_POOL = ["Momentum_Rank", "Symbol", "Company Name", "Sector", "Momentum_Score",
-                      "Return_6M_%", "Return_12M_%", "Std_Dev_%", "Z_6M", "Z_12M",
-                      "RS_Rating", "Close", "Status"]
-COLS_MOMENTUM_MONTHLY = ["Month", "Rebalance_Date", "Portfolio_Value", "Return_%", "Cash",
-                         "Names", "Entries", "Exits", "Regime", "Scan_Date"]
-COLS_MOMENTUM_SECTORS = ["Sector", "Stocks", "Position_Value", "Weight_%", "Limit"]
-COLS_MOMENTUM_NAV = ["Date", "Portfolio_Value", "Return_%", "Benchmark_Value",
-                     "Benchmark_Return_%", "Cash", "Names"]
-# --- MOMENTUM PORTFOLIO END ---
 COLS_SECTOR_STRENGTH = ["Rank", "Group", "Sector_Score", "Stocks", "Median_RS", "Avg_RS", "Avg_RS_Change",
                         "Pct_RS80", "Pct_TT_Pass", "Pct_Above_200", "Pct_Stage2", "TT_Pass_Count", "Blue_Dots",
                         "Avg_Weighted_Return_%", "Top_Stocks"]
@@ -804,7 +722,7 @@ overscroll-behavior:contain;scrollbar-width:thin;-webkit-overflow-scrolling:touc
 table{border-collapse:separate;border-spacing:0;width:100%;min-width:max-content}
 th{position:sticky;top:0;z-index:3;padding:0 12px;height:42px;text-align:right;white-space:nowrap;cursor:pointer;
 user-select:none;font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;font-weight:700;
-color:color-mix(in srgb,var(--fg) 78%,var(--bg));background:color-mix(in srgb,var(--accent) 8%,var(--bg));
+color:color-mix(in srgb,var(--fg) 94%,var(--bg));background:color-mix(in srgb,var(--accent) 8%,var(--bg));
 border-bottom:1px solid color-mix(in srgb,var(--accent) 24%,var(--line))}
 th:hover{color:var(--fg)}
 th.l,td.l{text-align:left}
@@ -826,13 +744,13 @@ background:var(--soft);color:var(--accent);font:700 11px/18px var(--ff);cursor:p
 @media(pointer:coarse){.info-btn{width:24px;height:24px;line-height:22px}.info-btn::after{inset:-10px}}
 .info-btn:hover{background:var(--accent);color:#fff}
 .ell{display:inline-block;max-width:210px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;
-color:color-mix(in srgb,var(--fg) 70%,var(--bg))}
+color:color-mix(in srgb,var(--fg) 86%,var(--bg))}
 .badge{display:inline-block;min-width:38px;text-align:center;padding:2px 9px;border-radius:999px;font-weight:700}
 .c1{background:#059669;color:#fff}
 .c2{background:color-mix(in srgb,#10b981 22%,var(--bg));color:var(--g)}
 .c3{background:color-mix(in srgb,#f59e0b 24%,var(--bg));color:var(--a)}
 html.dark .c3{color:#fbbf24}
-.c4{background:var(--soft);color:color-mix(in srgb,var(--fg) 75%,var(--bg))}
+.c4{background:var(--soft);color:color-mix(in srgb,var(--fg) 88%,var(--bg))}
 .c5{background:color-mix(in srgb,#ef4444 18%,var(--bg));color:var(--r)}
 .chipx{display:inline-block;padding:2px 10px;border-radius:8px;font-size:.78rem;font-weight:600}
 .s1{background:color-mix(in srgb,#3b82f6 18%,var(--bg));color:var(--b)}
@@ -846,10 +764,10 @@ html.dark .s3{color:#fbbf24}
 .ta{background:color-mix(in srgb,#10b981 20%,var(--bg));color:var(--g)}
 .tb{background:color-mix(in srgb,#f59e0b 22%,var(--bg));color:var(--a)}
 html.dark .tb{color:#fbbf24}
-.tc{background:var(--soft);color:color-mix(in srgb,var(--fg) 70%,var(--bg))}
+.tc{background:var(--soft);color:color-mix(in srgb,var(--fg) 86%,var(--bg))}
 .chipsx{display:flex;flex-wrap:wrap;gap:4px;max-width:340px}
 .chipx2{display:inline-block;padding:2px 7px;border-radius:6px;font-size:.72rem;font-weight:600;white-space:nowrap;
-background:var(--soft);border:1px solid var(--line);color:color-mix(in srgb,var(--fg) 80%,var(--bg))}
+background:var(--soft);border:1px solid var(--line);color:color-mix(in srgb,var(--fg) 92%,var(--bg))}
 .chipx2.key{background:color-mix(in srgb,var(--accent) 10%,var(--bg));border-color:color-mix(in srgb,var(--accent) 35%,var(--line));color:var(--accent)}
 /* --- MASTER LIST END --- */
 .seg{display:inline-flex;gap:2px;vertical-align:middle;margin-right:7px}
@@ -866,13 +784,13 @@ box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
 .bar .t{flex:1;height:8px;border-radius:99px;background:var(--soft);overflow:hidden}
 .bar .f{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent2))}
 .bar b{min-width:24px;text-align:right}
-.txt{color:color-mix(in srgb,var(--fg) 85%,var(--bg))}
-.empty{text-align:center;padding:36px 12px;opacity:.6}
+.txt{color:color-mix(in srgb,var(--fg) 97%,var(--bg))}
+.empty{text-align:center;padding:36px 12px;opacity:.82}
 .searchbar{display:flex;align-items:center;gap:10px;margin:0 0 8px}
 .searchbar input{flex:1;min-width:0;padding:9px 12px;border:1px solid var(--line);border-radius:9px;
 background:var(--bg);color:var(--fg);font:inherit;outline:none}
 .searchbar input:focus{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 18%,transparent)}
-.count{font-size:.82rem;opacity:.65;white-space:nowrap}
+.count{font-size:.82rem;opacity:.85;white-space:nowrap}
 @media (max-width:620px){td,th{padding:0 8px}html,body{font-size:12.5px}}
 @media (max-width:420px){.searchbar{gap:6px}.searchbar input{font-size:16px;padding:9px}.count{font-size:.72rem}}
 </style></head><body>
@@ -885,6 +803,9 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const fx=(v,d)=>v==null?'<span class="faint">–</span>':Number(v).toFixed(d);
 const sg=(v,d,suf)=>v==null?'<span class="faint">–</span>':'<span class="'+(v>0?'up':v<0?'dn':'faint')+'">'+(v>0?'+':'')+Number(v).toFixed(d)+suf+'</span>';
 let sk=P.sort[0],sd=P.sort[1];
+const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function fmtDay(v){const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(v==null?'':v));if(!m)return v;
+  const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));return DOW[d.getUTCDay()]+' '+m[3]+'-'+m[2]+'-'+(P.yd==2?m[1].slice(2):m[1]);}
 const pc=c=>(c.pri==2?'p2':c.pri==3?'p3':'')+(c.left?' l':'');
 let query='';
 function cell(c,r){
@@ -896,6 +817,7 @@ function cell(c,r){
     case 'cr':return k+(v==null?'<span class="faint">–</span>':Number(v).toLocaleString('en-IN',{maximumFractionDigits:1}))+'</td>';
     case 'txt':return k+'<span class="ell" title="'+esc(v)+'">'+esc(v)+'</span></td>';
     case 'text':return k+(v?'<span class="txt">'+esc(v)+'</span>':'<span class="faint">–</span>')+'</td>';
+    case 'date':return k+(v?'<span class="txt">'+esc(fmtDay(v))+'</span>':'<span class="faint">–</span>')+'</td>';
     case 'rs':{if(v==null)return k+'–</td>';const q=v>=90?'c1':v>=80?'c2':v>=70?'c3':v>=50?'c4':'c5';return k+'<span class="badge '+q+'">'+v+'</span></td>';}
     case 'chg':return k+(v>0?'<span class="up">▲ '+v+'</span>':v<0?'<span class="dn">▼ '+Math.abs(v)+'</span>':'<span class="faint">0</span>')+'</td>';
     case 'sgn1':return k+sg(v,1,'')+'</td>';
@@ -937,7 +859,7 @@ function draw(){
     document.getElementById('count').textContent=query?rows.length+' of '+P.rows.length+' rows':P.rows.length+' rows';}
   document.querySelectorAll('th').forEach(th=>th.onclick=()=>{const k=th.dataset.k;
     if(k===sk)sd=-sd;else{sk=k;sd=P.cols.find(c=>c.k===k).left?1:-1;}draw();});
-  document.querySelectorAll('.info-btn').forEach(btn=>btn.onclick=e=>{e.stopPropagation();window.parent.postMessage({type:'marketpulse:chart-request',symbol:btn.dataset.symbol,nonce:Date.now()},'*');});
+  document.querySelectorAll('.info-btn').forEach(btn=>btn.onclick=e=>{e.stopPropagation();const sc=P.cols.find(c=>c.type==='sym');window.parent.postMessage({type:'marketpulse:chart-request',symbol:btn.dataset.symbol,nonce:Date.now(),order:sc?rows.map(r=>r[sc.k]).filter(Boolean):[]},'*');});
 }
 if(P.searchLabel)document.getElementById('search').addEventListener('input',e=>{query=e.target.value.trim().toLocaleLowerCase();draw();});
 // follow the Streamlit theme (light / dark / custom) live
@@ -967,7 +889,7 @@ def table(df, keys, sort, font="Inter", density="Comfortable",
     height = (120 if not data else min(len(data) * rowh + 46, 640)) + 48
     payload = json.dumps({"cols": cols, "rows": data, "searchRows": search_rows,
                           "searchLabel": search_label if search_keys else "",
-                          "sort": list(sort), "empty": empty}).replace("</", "<\\/")
+                          "sort": list(sort), "empty": empty, "yd": DATE_YEAR_DIGITS}).replace("</", "<\\/")
     html = (_TABLE_HTML
             .replace("__IMPORT__", f"@import url('{font_url(font)}');" if font_url(font) else "")
             .replace("__FAMILY__", font_family(font))
@@ -983,13 +905,27 @@ def table(df, keys, sort, font="Inter", density="Comfortable",
         if nonce and nonce != st.session_state.get("_last_table_chart_click"):
             st.session_state["_last_table_chart_click"] = nonce
             st.session_state["_symbol_chart_request"] = str(clicked["symbol"])
-            # Remember this table's order so the chart dialog can offer Previous / Next.
-            if "Symbol" in df.columns:
-                st.session_state["_chart_context_symbols"] = list(
-                    dict.fromkeys(df["Symbol"].dropna().astype(str).tolist()))
-            else:
-                st.session_state.pop("_chart_context_symbols", None)
+            # Remember the list this click came from so the chart dialog can step Previous / Next through it.
+            order = clicked.get("order")
+            if not (isinstance(order, list) and order):
+                order = _chart_nav_order(df, sort)           # fall back to the table's default order
+            st.session_state["_chart_nav"] = {"list": [str(x) for x in order if x][:1500],
+                                              "label": str(st.session_state.get("screen_tab") or "")}
             st.rerun()
+
+
+def _chart_nav_order(df, sort):
+    """Symbols of a table in its default display order (for the chart dialog's Previous / Next)."""
+    if "Symbol" not in df.columns:
+        return []
+    frame = df
+    try:
+        key, direction = sort
+        if key in frame.columns:
+            frame = frame.sort_values(key, ascending=(direction > 0), kind="stable", na_position="last")
+    except Exception:
+        frame = df
+    return frame["Symbol"].dropna().astype(str).tolist()
 
 
 def _embed(html: str, height: int) -> None:
@@ -1014,18 +950,18 @@ body{display:flex;flex-direction:column;gap:4px}
 .r{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .sym{font:800 24px/1.05 Georgia,"Times New Roman",serif;letter-spacing:.01em}
 .co{font-size:14px;font-weight:600}
-.sub{opacity:.62;font-size:12px}
+.sub{opacity:.85;font-size:12px}
 .pill{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;
 color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent)}
 .pill.solid{color:#fff;background:var(--c)}
 .px{font:700 24px/1 system-ui,sans-serif}
 .chg{font-weight:700;font-size:13px}
 .up{color:var(--up)}.dn{color:var(--dn)}
-.lab{font-weight:700;opacity:.8}
+.lab{font-weight:700;opacity:.95}
 .rsd{font-weight:700;font-size:12px}
 .rsp{display:inline-flex;align-items:baseline;flex-wrap:wrap;font-size:11.5px;opacity:.95;margin-left:6px}
 .rsp b{font-weight:700}
-.rsp .k{opacity:.6;margin-left:7px;margin-right:2px}
+.rsp .k{opacity:.8;margin-left:7px;margin-right:2px}
 #tb{display:flex;flex-direction:column;gap:4px}
 #bar,#chips{display:flex;align-items:center;gap:8px;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
 @media(min-width:1000px){#tb{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 6px}#bar,#chips{display:contents}}
@@ -1058,9 +994,9 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
 #chart{position:absolute;inset:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;touch-action:none}
 #lg{position:absolute;left:10px;right:auto;top:7px;z-index:3;pointer-events:none;font-size:11.5px;line-height:1.5;max-width:calc(100% - 92px);text-align:left}
 #lg>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#lg .m{opacity:.6;margin-left:6px}#lg .dt{font-weight:600;margin-right:4px}
+#lg .m{opacity:.82;margin-left:6px}#lg .dt{font-weight:600;margin-right:4px}
 #lg .hl{color:#2563eb;font-weight:600}
-#ft{font-size:10.5px;opacity:.6;text-align:right}
+#ft{font-size:10.5px;opacity:.8;text-align:right}
 .err{padding:16px;opacity:.75}
 @media(max-width:1149px){.sn{display:none}}
 @media(max-width:700px){#lg{font-size:10px;max-width:calc(100% - 72px)}.tools{left:6px;top:34px;bottom:6px;gap:4px}.tools #tdraw{width:26px;height:26px;min-width:26px;opacity:.62}.tools #tdraw svg{width:13px;height:13px}.tools button{width:132px;font-size:10px}}
@@ -1080,12 +1016,12 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
  <button class="chip on" id="t_s50" style="--c:#2563eb" title="Simple moving average of the last 50 closes"><i></i>SMA 50</button>
  <button class="chip on" id="t_s150" style="--c:#2563eb" title="Simple moving average of the last 150 closes"><i></i>SMA 150</button>
  <button class="chip on" id="t_s200" style="--c:#2563eb" title="Simple moving average of the last 200 closes"><i></i>SMA 200</button>
+ <button class="chip on" id="t_cross" style="--c:#0a6b35" title="Dark green up arrow: SMA 10 crosses above SMA 20 · dark red down arrow: SMA 10 crosses below SMA 20 (works on Daily, Weekly and Monthly bars)"><i class="b"></i>SMA 10/20 cross</button>
  <button class="chip on" id="t_vol" style="--c:#10b981" title="Volume with its 50-day average"><i class="b"></i>Volume</button>
  <button class="chip on" id="t_rs" style="--c:#16a34a" title="Price relative to the benchmark index"><i></i>RS line</button>
  <button class="chip on" id="t_vcp" style="--c:#0891b2" title="Show scanner VCP pivot boxes from the last 12 months — left/right boundaries, bottom and breakout markers"><i class="b"></i>VCP pivot boxes</button>
  <button class="chip on" id="t_base" style="--c:#3b82f6" title="Show base markers — detected bases, numbered oldest first"><i class="b"></i>Base markers</button>
  <button class="chip on" id="t_darvas" style="--c:#8b5cf6" title="Show Darvas boxes — automatic box top, bottom / stop and breakout marker"><i class="b"></i>Darvas boxes</button>
- <button class="chip on" id="t_cross" style="--c:#166534" title="SMA 10/20 cross arrows — dark green up when SMA 10 crosses above SMA 20, dark red down when it crosses below"><i class="b"></i>SMA 10/20 cross</button>
 </div>
 </div>
 <div id="wrap">
@@ -1123,7 +1059,7 @@ const $=id=>document.getElementById(id);
 const SPANS={D:{'3M':63,'6M':126,'1Y':252,'2Y':504,'5Y':1260},W:{'3M':13,'6M':26,'1Y':52,'2Y':104,'5Y':260},M:{'3M':3,'6M':6,'1Y':12,'2Y':24,'5Y':60}};
 const RLIST=['3M','6M','1Y','2Y','5Y'],PERIOD={D:'day',W:'week',M:'month'};
 const MAS=[10,20,50,150,200];
-const on={s10:true,s20:true,s50:true,s150:true,s200:true,vol:true,rs:true,vcp:true,base:true,darvas:true,cross:true};
+const on={s10:true,s20:true,s50:true,s150:true,s200:true,cross:true,vol:true,rs:true,vcp:true,base:true,darvas:true};
 const DRAW_GID='mpDraw';
 const TOOLS={
   trend:{name:'segment',styles:{line:{color:'#f59e0b',size:1.8}}},
@@ -1147,20 +1083,13 @@ let drawHidden=false,activeTool=null,hist=[],future=[],lastSnap='';
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=v=>v==null?'–':Number(v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const sgn=(v,d=1)=>(v>=0?'+':'−')+Math.abs(v).toFixed(d);
-/* Dates: weekday + DD-MM-YYYY (e.g. Mon 07-12-2026), always in IST. */
-const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const p2=n=>String(n).padStart(2,'0');
-const istParts=ts=>{const d=new Date(Number(ts)+330*60000);return {y:d.getUTCFullYear(),m:d.getUTCMonth(),d:d.getUTCDate(),w:d.getUTCDay()};};
-const fmtTs=ts=>{const p=istParts(ts);return DOW[p.w]+' '+p2(p.d)+'-'+p2(p.m+1)+'-'+p.y;};
-const fmtISO=s=>{const m=String(s==null?'':s).match(/^(\d{4})-(\d{2})-(\d{2})/);if(!m)return String(s==null?'':s);
-  const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));return DOW[d.getUTCDay()]+' '+m[3]+'-'+m[2]+'-'+m[1];};
 
 /* ---------- header ---------- */
 function header(){
   if(!I){$('hd').style.display='none';return;}
   const up=I.change>=0,st=String(I.stage||''),sn=parseInt((st.match(/\d/)||[0])[0]);
   const sc={1:'#64748b',2:'#15803d',3:'#d97706',4:'#dc2626'}[sn]||'#64748b';
-  let r2='<div class="r"><span class="px">'+fmt(I.price).replace(/\.00$/,'')+'</span><span class="chg '+(up?'up':'dn')+'">'+sgn(I.change,2)+'%<span class="asof">'+(I.asOf?' on '+esc(fmtISO(I.asOf)):'')+'</span></span>';
+  let r2='<div class="r"><span class="px">'+fmt(I.price).replace(/\.00$/,'')+'</span><span class="chg '+(up?'up':'dn')+'">'+sgn(I.change,2)+'%<span class="asof">'+(I.asOf?' on '+esc(I.asOf):'')+'</span></span>';
   if(I.rs!=null)r2+='<span class="lab">RS</span><span class="pill solid" style="--c:#15803d">'+I.rs+'</span>'+(I.rsChange?'<span class="rsd '+(I.rsChange>0?'up':'dn')+'">'+(I.rsChange>0?'+':'')+I.rsChange+'</span>':'');
   if(I.ttScore!=null)r2+='<span class="pill'+(I.ttPass?' solid':'')+'" style="--c:'+(I.ttPass?'#059669':'#d97706')+'" title="Minervini Trend Template: 8 price/volume conditions. All 8 must pass.">TT '+I.ttScore+'/8'+(I.ttPass?' ✓':'')+'</span>';
   if(st)r2+='<span class="pill solid" style="--c:'+sc+'">'+esc(st)+'</span>';
@@ -1189,8 +1118,10 @@ function readTheme(){
   r.setProperty('--up',dark?'#34d399':'#16a34a');r.setProperty('--dn',dark?'#f87171':'#dc2626');
   pal={text:a(.78),grid:a(dark?.08:.06),line:a(.22),
     s10:dark?'#e5e7eb':'#111827',s20:'#d4a017',s50:'#3b82f6',s150:'#8b5cf6',s200:dark?'#f87171':'#991b1b',ema21:'#d4a017',
-    up:'#22a06b',dn:'#e5484d'};
+    up:'#22a06b',dn:'#e5484d',
+    xUp:dark?'#22c55e':'#0a6b35',xDn:dark?'#ff5d6c':'#a31515',xOut:dark?'rgba(10,17,32,.92)':'rgba(255,255,255,.96)'};
   MAS.forEach(n=>$('t_s'+n).style.setProperty('--c',pal['s'+n]));
+  $('t_cross').style.setProperty('--c',pal.xUp);
   return pal;
 }
 const NARROW=()=>innerWidth<560;
@@ -1208,6 +1139,41 @@ function chartStyles(){
     xAxis:axis,yAxis:axis,separator:{color:pal.line},
     crosshair:{horizontal:{line:{color:pal.line},text:{backgroundColor:tip,color:'#fff'}},vertical:{line:{color:pal.line},text:{backgroundColor:tip,color:'#fff'}}}};
 }
+
+/* ---------- SMA 10 / SMA 20 cross markers (display only; computed from the bars on screen) ---------- */
+let crossCache={key:'',pts:[]};
+function crossPoints(list){
+  const n=list.length,key=n+'|'+(n?list[0].timestamp+'|'+list[n-1].timestamp+'|'+list[n-1].close:'');
+  if(crossCache.key===key)return crossCache.pts;
+  const pts=[];let s10=0,s20=0,last=0;
+  for(let i=0;i<n;i++){
+    const c=list[i].close;s10+=c;s20+=c;
+    if(i>=10)s10-=list[i-10].close;
+    if(i>=20)s20-=list[i-20].close;
+    if(i>=19){                                   // both averages have a full window
+      const d=s10/10-s20/20,sg=d>1e-9?1:(d<-1e-9?-1:0);
+      if(sg!==0){if(last!==0&&sg!==last)pts.push({i:i,up:sg>0});last=sg;}   // first bar on the other side = the cross
+    }
+  }
+  crossCache={key:key,pts:pts};return pts;
+}
+
+/* ---------- date display: "Mon 01-12-2026" (stored/ISO dates are untouched) ---------- */
+const MP_DAY=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Kolkata',weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'});
+function dayText(ts){const o={};MP_DAY.formatToParts(new Date(ts)).forEach(p=>{o[p.type]=p.value;});
+  return o.weekday+' '+o.day+'-'+o.month+'-'+(P.yd==2?o.year.slice(-2):o.year);}
+function monthText(ts){const o={};MP_DAY.formatToParts(new Date(ts)).forEach(p=>{o[p.type]=p.value;});
+  return o.month+'-'+(P.yd==2?o.year.slice(-2):o.year);}
+const MP_FORMATTER={formatDate:({dateTimeFormat,timestamp,template,type})=>{
+  if(type==='crosshair'||type==='tooltip'){
+    if(/^YYYY-MM-DD/.test(template))return dayText(timestamp);     // daily / weekly bars and drawing points
+    if(template==='YYYY-MM')return monthText(timestamp);           // monthly bars
+  }
+  const d={};dateTimeFormat.formatToParts(new Date(timestamp)).forEach(({type:t,value})=>{       // library default (axis ticks)
+    if(t==='year')d.YYYY=value;else if(t==='month')d.MM=value;else if(t==='day')d.DD=value;
+    else if(t==='hour')d.HH=value==='24'?'00':value;else if(t==='minute')d.mm=value;else if(t==='second')d.ss=value;});
+  return template.replace(/YYYY|MM|DD|HH|mm|ss/g,k=>d[k]);
+}};
 
 /* ---------- data ---------- */
 function aggregate(kind){
@@ -1240,9 +1206,9 @@ const IND={
   vol:()=>{chart.createIndicator({name:'VOL',calcParams:[50],createTooltipDataSource:BLANK,
         styles:{lines:[{color:pal.ema21,size:1.2,style:'solid',smooth:false,dashedValue:[2,2]}]}},false);sizePane('VOL',78);},
   rs:()=>{chart.createIndicator('MP_RS_LINE',false);sizePane('MP_RS_LINE',92);},
-  cross:()=>{chart.createIndicator({name:'MP_SMA_CROSS',paneId:'candle_pane',createTooltipDataSource:BLANK},true);}
+  cross:()=>chart.createIndicator({name:'MP_CROSS',paneId:'candle_pane',createTooltipDataSource:BLANK},true)
 };
-const DEL={vol:'VOL',rs:'MP_RS_LINE',cross:'MP_SMA_CROSS'};
+const DEL={vol:'VOL',rs:'MP_RS_LINE',cross:'MP_CROSS'};
 MAS.forEach(n=>{
   IND['s'+n]=()=>chart.createIndicator({id:'sma'+n,name:'MA',calcParams:[n],paneId:'candle_pane',createTooltipDataSource:BLANK,
     styles:{lines:[{color:pal['s'+n],size:n>=150?1.5:1.2,style:'solid',smooth:false,dashedValue:[2,2]}]}},true);
@@ -1421,7 +1387,7 @@ function legend(i){
   const d=P.bars,n=Math.min(252,d.length);let hi=-1,lo=1e18;
   for(let j=d.length-n;j<d.length;j++){if(d[j].high>hi)hi=d[j].high;if(d[j].low<lo)lo=d[j].low;}
   const cl=d[d.length-1].close;
-  const dt=k.timestamp?fmtTs(k.timestamp):(k.date?fmtISO(k.date):'');
+  const dt=k.date?dayText(k.timestamp):'';
   $('lg').innerHTML='<div><span class="dt">'+dt+'</span><span class="m">O</span> '+fmt(k.open)+'<span class="m">H</span> '+fmt(k.high)+'<span class="m">L</span> '+fmt(k.low)+
     '<span class="m">C</span> '+fmt(k.close)+' <b class="'+c+'">'+sgn(chg,2)+'%</b></div>'+
     '<div class="hl">52w high '+fmt(hi).replace(/\.00$/,'')+' ('+sgn((cl/hi-1)*100,1)+'%) <span style="opacity:.6;font-weight:400">· low '+fmt(lo).replace(/\.00$/,'')+'</span></div>';
@@ -1475,54 +1441,25 @@ function start(){
         ctx.beginPath();ctx.moveTo(x,yh);ctx.lineTo(x,yl);ctx.moveTo(x,yc);ctx.lineTo(x+tick,yc);ctx.stroke();
       }
       return true;}});}catch(e){}
-  /* --- SMA 10/20 CROSS START (browser-only marker layer) --- */
-  let crossCache={key:'',up:null,dn:null};
-  function crossSets(list){
-    const last=list[list.length-1];
-    const key=list.length+'|'+(list[0]?list[0].timestamp:'')+'|'+(last?last.timestamp:'')+'|'+(last?last.close:'');
-    if(crossCache.key===key&&crossCache.up&&crossCache.dn)return crossCache;
-    const up=new Set(),dn=new Set();
-    if(list.length>20){
-      let s10=0,s20=0,p10=null,p20=null;
-      for(let i=0;i<list.length;i++){
-        const c=Number(list[i].close);
-        s10+=c;s20+=c;
-        if(i>=10)s10-=Number(list[i-10].close);
-        if(i>=20)s20-=Number(list[i-20].close);
-        const a10=i>=9?s10/10:null,a20=i>=19?s20/20:null;
-        if(a10!=null&&a20!=null&&p10!=null&&p20!=null){
-          if(p10<=p20&&a10>a20)up.add(i);
-          else if(p10>=p20&&a10<a20)dn.add(i);
-        }
-        p10=a10;p20=a20;
-      }
-    }
-    crossCache={key:key,up:up,dn:dn};
-    return crossCache;
-  }
-  try{klinecharts.registerIndicator({name:'MP_SMA_CROSS',shortName:'10/20',series:'price',precision:2,figures:[],calc:l=>l.map(()=>({})),
+  try{klinecharts.registerIndicator({name:'MP_CROSS',shortName:'X',series:'price',precision:2,figures:[],calc:l=>l.map(()=>({})),
     draw:({ctx,chart:c,xAxis,yAxis})=>{
-      if(!on.cross)return true;
-      const list=c.getDataList(),vr=c.getVisibleRange();
-      if(!list||!list.length||!vr)return true;
-      const sets=crossSets(list);
-      if(!sets.up.size&&!sets.dn.size)return true;
-      const bs=c.getBarSpace().bar||6,sz=Math.max(3,Math.min(6,bs*.55)),off=Math.max(6,Math.min(15,bs*.6));
-      const upC=dark?'#22c55e':'#166534',dnC=dark?'#ef4444':'#991b1b';
-      ctx.save();
-      for(let i=Math.max(0,vr.from);i<Math.min(list.length,vr.to);i++){
-        const k=list[i],x=xAxis.convertToPixel(i);
-        if(sets.up.has(i)){
-          const y=yAxis.convertToPixel(k.low)+off;
-          ctx.fillStyle=upC;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-sz,y+sz*1.5);ctx.lineTo(x+sz,y+sz*1.5);ctx.closePath();ctx.fill();
-        }else if(sets.dn.has(i)){
-          const y=yAxis.convertToPixel(k.high)-off;
-          ctx.fillStyle=dnC;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-sz,y-sz*1.5);ctx.lineTo(x+sz,y-sz*1.5);ctx.closePath();ctx.fill();
-        }
-      }
-      ctx.restore();
+      const list=c.getDataList(),vr=c.getVisibleRange(),bs=c.getBarSpace().bar;
+      const sc=Math.max(.85,Math.min(1.3,bs/6)),hw=5*sc,hh=7.5*sc,sw=1.7*sc,sl=5.5*sc,gap=4;   // small, bold arrow
+      ctx.lineWidth=1;ctx.lineJoin='round';
+      crossPoints(list).forEach(p=>{
+        if(p.i<vr.from||p.i>=vr.to)return;
+        const k=list[p.i];if(!k)return;
+        const x=xAxis.convertToPixel(p.i);
+        ctx.fillStyle=p.up?pal.xUp:pal.xDn;ctx.strokeStyle=pal.xOut;ctx.beginPath();
+        if(p.up){const y=yAxis.convertToPixel(k.low)+gap;           // tip just below the low of the crossing bar
+          ctx.moveTo(x,y);ctx.lineTo(x+hw,y+hh);ctx.lineTo(x+sw,y+hh);ctx.lineTo(x+sw,y+hh+sl);
+          ctx.lineTo(x-sw,y+hh+sl);ctx.lineTo(x-sw,y+hh);ctx.lineTo(x-hw,y+hh);}
+        else{const y=yAxis.convertToPixel(k.high)-gap;               // tip just above the high of the crossing bar
+          ctx.moveTo(x,y);ctx.lineTo(x+hw,y-hh);ctx.lineTo(x+sw,y-hh);ctx.lineTo(x+sw,y-hh-sl);
+          ctx.lineTo(x-sw,y-hh-sl);ctx.lineTo(x-sw,y-hh);ctx.lineTo(x-hw,y-hh);}
+        ctx.closePath();ctx.fill();ctx.stroke();
+      });
       return true;}});}catch(e){}
-  /* --- SMA 10/20 CROSS END --- */
   try{klinecharts.registerOverlay({name:'mpBase',totalStep:3,lock:true,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
     createPointFigures:({coordinates,bounding,overlay})=>{
       if(!coordinates||coordinates.length<2)return [];
@@ -1659,7 +1596,8 @@ function start(){
       let x0=Math.min(coordinates[0].x,coordinates[1].x),x1=Math.max(coordinates[0].x,coordinates[1].x);
       x0=Math.max(0,x0);x1=Math.min(bounding.width,x1);
       const pts=overlay.points||[];
-      const ds=i=>{const p=pts[i];return p&&typeof p.timestamp==='number'?fmtTs(p.timestamp):'';};
+      const ds=i=>{const p=pts[i];return p&&typeof p.timestamp==='number'
+        ?dayText(p.timestamp):'';};
       const lab=ds(0)+' → '+ds(1);
       const out=[{type:'rect',attrs:{x:x0,y:0,width:Math.max(2,x1-x0),height:bounding.height},
         styles:{style:'fill',color:dark?'rgba(14,165,233,.12)':'rgba(14,165,233,.08)'}}];
@@ -1669,20 +1607,12 @@ function start(){
         styles:{color:'#0ea5e9',size:10.5,backgroundColor:'transparent',borderSize:0}});
       return out;
     }});}catch(e){}
-  chart=klinecharts.init('chart');chart.setTimezone('Asia/Kolkata');chart.setStyles(chartStyles());
+  chart=klinecharts.init('chart');chart.setTimezone('Asia/Kolkata');chart.setFormatter(MP_FORMATTER);chart.setStyles(chartStyles());
   chart.setSymbol({ticker:P.symbol,pricePrecision:2,volumePrecision:0});chart.setPeriod({span:1,type:'day'});
-  chart.setLocale('en-US');
-  chart.setFormatter({formatDate:({timestamp,template,type})=>{
-    if(timestamp==null||!Number.isFinite(Number(timestamp)))return '';
-    const p=istParts(timestamp),long=type==='tooltip'||type==='crosshair';
-    if(long)return tf==='M'?(MON[p.m]+' '+p.y):fmtTs(timestamp);
-    const tpl=String(template||'');
-    if(tf==='M'||(/YYYY/.test(tpl)&&!/DD/.test(tpl)))return MON[p.m]+' '+p.y;
-    return p2(p.d)+'-'+p2(p.m+1)+'-'+p.y;
-  }});
-  chart.setDataLoader({getBars:({callback})=>callback(data)});
+  chart.setLocale('en-US');chart.setDataLoader({getBars:({callback})=>callback(data)});
   ['s10','s20','s50','s150','s200','vol','rs'].forEach(k=>IND[k]());
-  setType('hlc');
+  setType($('ctype').value);   // default chart type = whatever the dropdown has selected (HLC bars)
+  if(on.cross){try{IND.cross();}catch(e){}}   // SMA 10/20 cross arrows (chip default ON)
   chart.subscribeAction('onCrosshairChange',c=>{
     if(!c||c.x==null){legend();return;}
     let i;
@@ -1693,7 +1623,6 @@ function start(){
   $('chart').addEventListener('mouseup',()=>setTimeout(commitDraw,40));
   $('chart').addEventListener('contextmenu',()=>setTimeout(commitDraw,60));
   setTimeout(()=>{
-    if(on.cross&&!chart.getIndicators({name:'MP_SMA_CROSS'}).length)IND.cross();
     drawBases();drawVcp();drawDarvas();restoreDraw(readSaved());setDrawHidden(readHidden(),false);
     const cur=serializeDraw();hist=[cur];future=[];lastSnap=JSON.stringify(cur);
     setRange(rng);legend();
@@ -1717,8 +1646,9 @@ function setType(v){
 $('ctype').onchange=e=>setType(e.target.value);
 $('zin').onclick=()=>{const b=chart.getBarSpace().bar;chart.setBarSpace(Math.min(50,b*1.3));document.querySelectorAll('#rng button').forEach(x=>x.classList.remove('on'));};
 $('zout').onclick=()=>{const b=chart.getBarSpace().bar;chart.setBarSpace(Math.max(1,b/1.3));document.querySelectorAll('#rng button').forEach(x=>x.classList.remove('on'));};
-['s10','s20','s50','s150','s200','vol','rs','vcp','base','darvas','cross'].forEach(k=>$('t_'+k).onclick=()=>{
+['s10','s20','s50','s150','s200','cross','vol','rs','vcp','base','darvas'].forEach(k=>$('t_'+k).onclick=()=>{
   on[k]=!on[k];$('t_'+k).classList.toggle('on',on[k]);
+  if(k==='cross'){try{if(on[k])IND.cross();else dropInd(k);}catch(e){}return;}
   /* --- VCP BOX START (rollback-safe toggle) --- */
   if(k==='vcp'){drawVcp();return;}
   /* --- VCP BOX END --- */
@@ -1781,7 +1711,7 @@ def chart_explorer(bars, symbol: str, base_start: str, base_end: str, pivot: flo
               for row in (darvas_history or []) if row.get("_top_date")]
     # --- DARVAS BOX END ---
     payload = json.dumps({"symbol": symbol, "bars": bars, "start": base_start or "", "end": base_end or "",
-                          "pivot": float(pivot or 0), "bases": bases,
+                          "pivot": float(pivot or 0), "bases": bases, "yd": DATE_YEAR_DIGITS,
                           # --- VCP BOX START (rollback-safe payload) ---
                           "vcp": vcp,
                           # --- VCP BOX END ---

@@ -48,6 +48,10 @@ BENCHMARKS = ["^CRSLDX", "^NSEI"]  # Nifty 500, fallback Nifty 50 (for RS Line)
 TRADING_DAYS_52W = 252
 
 
+_BENCH_CHART_CACHE = {}          # (benchmark ticker, period) -> (fetched at, cleaned close series)
+_BENCH_CHART_TTL = 3600          # the index history is identical for every stock: download it once an hour
+
+
 def download_chart_history(symbol: str, period: str = "2y") -> pd.DataFrame:
     """Fetch one symbol's daily OHLCV for the interactive chart; never writes to disk."""
     if period not in {"1y", "2y", "5y"}:
@@ -75,17 +79,23 @@ def download_chart_history(symbol: str, period: str = "2y") -> pd.DataFrame:
     frame["Benchmark_Close"] = np.nan
     for benchmark in BENCHMARKS:
         try:
-            index_frame = yf.download(
-                benchmark, period=period, interval="1d", auto_adjust=True,
-                progress=False, threads=False, timeout=25,
-            )
-            if isinstance(index_frame.columns, pd.MultiIndex):
-                index_frame.columns = index_frame.columns.get_level_values(0)
-            if "Close" not in index_frame:
-                continue
-            index_close = pd.to_numeric(index_frame["Close"], errors="coerce")
-            index_close.index = pd.to_datetime(index_close.index).tz_localize(None).normalize()
-            index_close = index_close[~index_close.index.duplicated(keep="last")].sort_index()
+            hit = _BENCH_CHART_CACHE.get((benchmark, period))
+            if hit and time.time() - hit[0] < _BENCH_CHART_TTL:
+                index_close = hit[1]                         # same data, no second Yahoo round trip
+            else:
+                index_frame = yf.download(
+                    benchmark, period=period, interval="1d", auto_adjust=True,
+                    progress=False, threads=False, timeout=25,
+                )
+                if isinstance(index_frame.columns, pd.MultiIndex):
+                    index_frame.columns = index_frame.columns.get_level_values(0)
+                if "Close" not in index_frame:
+                    continue
+                index_close = pd.to_numeric(index_frame["Close"], errors="coerce")
+                index_close.index = pd.to_datetime(index_close.index).tz_localize(None).normalize()
+                index_close = index_close[~index_close.index.duplicated(keep="last")].sort_index()
+                if index_close.notna().any():
+                    _BENCH_CHART_CACHE[(benchmark, period)] = (time.time(), index_close)
             aligned = index_close.reindex(frame.index).ffill()
             if aligned.notna().any():
                 frame["Benchmark_Close"] = aligned
@@ -150,10 +160,6 @@ VCP_BOX_CLUSTER_PCT = 5.0        # ...when their pivots are within this %
 BREAKOUT_LOOKBACK = 60           # must close above the prior 60-session high
 BREAKOUT_VOL_X = 1.5             # volume >= 1.5x the prior 50-day average
 BREAKOUT_RECENT_DAYS = 3         # look back over the last 3 sessions
-
-# ---- Pocket Pivot (Gil Morales / Chris Kacher style, objective volume test) ----
-POCKET_PIVOT_LOOKBACK = 10       # look back over prior 10 sessions for down-day volume
-POCKET_PIVOT_MAX_EXT_50 = 10.0   # avoid buys extended >10% above 50-day SMA
 
 # --- DARVAS BOX START (rollback-safe: additive columns only) ---
 # Nicolas Darvas's original box idea, made mechanical: a high near the 52-week high
@@ -905,30 +911,6 @@ def pattern_table(prices, ohlcv, idx):
                 vcp_ret[col] = (px.iloc[-1] / px.iloc[-1 - k] - 1) * 100
                 break
 
-    # --- Pocket Pivot (additive): up close, volume > max down-day volume of prior 10 sessions ---
-    prev_close = p.shift(1)
-    down_day_vol = vol.where(p < prev_close)
-    pp_down_max = down_day_vol.shift(1).rolling(POCKET_PIVOT_LOOKBACK).max()
-    pp_today_up = p > prev_close
-    pp_vol_ok = vol > pp_down_max
-    sma10 = p.rolling(10).mean()
-    sma50 = p.rolling(50).mean()
-    ext_10 = (p / sma10 - 1) * 100
-    ext_50 = (p / sma50 - 1) * 100
-    # "At / moving up through" the 10- or 50-day average: price sits within 5%
-    # of either average, or crosses back above it on the signal session.
-    pp_at_ma = ((ext_10.abs() <= 5) | (ext_50.abs() <= 5)
-                | ((p >= sma10) & (prev_close <= sma10))
-                | ((p >= sma50) & (prev_close <= sma50)))
-    # Keep the setup constructive: not extended above the 50-day average.
-    pp_not_extended = (ext_50 <= POCKET_PIVOT_MAX_EXT_50) | sma50.isna()
-    pp_context = (stage["Stage_Num"] == 2) | base["Base_Forming"] | (p >= sma50)
-    pp = (pp_today_up & pp_vol_ok & pp_at_ma & pp_not_extended & pp_context).fillna(False)
-    pp_vol_ratio = (vol / pp_down_max).replace([np.inf, -np.inf], np.nan)
-    pocket_pivot = pp.iloc[-1].astype(bool)
-    pocket_pivot_vol_ratio = pp_vol_ratio.iloc[-1].round(2)
-    pocket_pivot_down_max = pp_down_max.iloc[-1]
-
     out = pd.DataFrame({
         "Stage": stage["Stage"], "Stage_Num": stage["Stage_Num"],
         "SMA150_Slope_%": stage["SMA150_Slope_%"],
@@ -948,9 +930,6 @@ def pattern_table(prices, ohlcv, idx):
         # --- VCP BOX END ---
         "Vol_Breakout": days_ago.notna(), "Breakout_Days_Ago": days_ago,
         "Breakout_Vol_x": brk_vol.round(2), "Vol_x_50d": vol_x_today,
-        "Pocket_Pivot": pocket_pivot,
-        "Pocket_Pivot_Vol_Ratio": pocket_pivot_vol_ratio,
-        "Pocket_Pivot_DownVol_Max": pocket_pivot_down_max.round(0),
         "Up_Down_Vol_Ratio_20D": up_down_ratio,
         "Volume_Pressure_20D": volume_pressure,
         # --- MINERVINI PRO START (rollback-safe) ---
@@ -1072,8 +1051,7 @@ def build_table(prices, bench, meta, ohlcv=None, shares=None):
              "Darvas_Stop", "Darvas_Top_Date", "Darvas_Bottom_Date", "Darvas_Breakout_Date",
              "Darvas_Reason",
              # --- DARVAS BOX END ---
-             "Vol_Breakout", "Pocket_Pivot", "Pocket_Pivot_Vol_Ratio",
-             "Liquid", "Avg_Value_Cr", "Market_Cap_Cr",
+             "Vol_Breakout", "Liquid", "Avg_Value_Cr", "Market_Cap_Cr",
              "RS_Line_New_High", "RS_Line_Near_High",
              "RS_Blue_Dot", "RS_Line_Uptrend", "RSI14", "Close", "Chg_1D_%", "Pct_From_52W_High",
              "Pct_Above_52W_Low", "SMA50", "SMA150", "SMA200", "Market_Above_10SMA",

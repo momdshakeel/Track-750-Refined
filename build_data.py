@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 
 import nse500_rs_rating as m
+import scan_guard
 
 OUT = "data"
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -59,7 +60,17 @@ def main():
             time.sleep(90)
     else:
         sys.exit("ERROR: Yahoo Finance returned too little data - keeping the previous results.")
+    # A scan run while the market is open would store Yahoo's LIVE price as that day's close. Keep completed sessions only.
+    md, dropped_bar = scan_guard.drop_unfinished_session(md)
+    if dropped_bar:
+        print(f"Dropped the unfinished {dropped_bar} bar (run before {scan_guard.CLOSE_CUTOFF:%H:%M} IST): the scan "
+              "uses the last completed session.")
     prices = md["Close"]
+    # Stocks whose final bar is not posted yet would silently carry yesterday's close forward: list them so no job trades them.
+    ticker_symbol = dict(zip(meta["Ticker"], meta["Symbol"])) if "Symbol" in meta.columns else {}
+    stale_symbols = sorted(ticker_symbol.get(t, scan_guard.ticker_to_symbol(t)) for t in scan_guard.stale_last_bar(md))
+    if stale_symbols:
+        print(f"{len(stale_symbols)} stocks have no final bar for {prices.index[-1].date()} yet (flagged as stale).")
 
     age = (datetime.now(IST).date() - prices.index[-1].date()).days
     if age > MAX_DATA_AGE_DAYS:
@@ -96,6 +107,7 @@ def main():
     info = m.save_results(result, as_of, OUT, extra={
         "universe": int(len(meta)), "prices": int(prices.shape[1]),
         "market_cap_known": int(result["Market_Cap_Cr"].notna().sum()),
+        "stale_prices": stale_symbols, "intraday_bar_dropped": bool(dropped_bar),
         "seconds": int(time.time() - t0)})
     print(f"Saved {OUT}/latest.csv: {info['rated']} stocks rated, {info['liquid']} liquid, "
           f"prices as of {info['as_of']} ({info['seconds']}s)")
