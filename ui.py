@@ -1060,6 +1060,15 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
 #lg>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #lg .m{opacity:.6;margin-left:6px}#lg .dt{font-weight:600;margin-right:4px}
 #lg .hl{color:#2563eb;font-weight:600}
+/* --- HOVER INFO START (rollback-safe) --- */
+#hinfo{position:absolute;display:none;z-index:4;pointer-events:none;min-width:150px;max-width:240px;
+  padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);
+  font-size:11px;line-height:1.45;box-shadow:0 6px 16px rgba(0,0,0,.10)}
+#hinfo .hd{font-weight:700;margin-bottom:4px;opacity:.9}
+#hinfo .row{display:flex;justify-content:space-between;gap:10px;white-space:nowrap}
+#hinfo .k{opacity:.78}
+#hinfo .v{font-weight:700;font-variant-numeric:tabular-nums}
+/* --- HOVER INFO END --- */
 #ft{font-size:10.5px;opacity:.6;text-align:right}
 .err{padding:16px;opacity:.75}
 @media(max-width:1149px){.sn{display:none}}
@@ -1114,7 +1123,7 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
     <button type="button" id="uhide" title="Hide or show your drawings">🙈 Hide drawing</button>
   </div>
 </div>
-<div id="lg"></div><div id="chart"></div></div>
+<div id="lg"></div><div id="hinfo"></div><div id="chart"></div></div>
 <div id="ft"></div>
 <script src="__KLINE_SRC__"></script>
 <script>
@@ -1421,6 +1430,66 @@ function drawDarvas(){
 }
 /* --- DARVAS BOX END --- */
 
+/* ---------- hover info popup (per-candle, chip-aware) ---------- */
+const volFmt=v=>{
+  const n=Number(v);
+  if(!Number.isFinite(n)||n<=0)return '-';
+  if(n>=1e7)return (n/1e7).toFixed(2)+' Cr';
+  if(n>=1e5)return (n/1e5).toFixed(2)+' L';
+  return Math.round(n).toLocaleString('en-IN');
+};
+let smaCache={key:'',vals:null};
+function smaValues(){
+  const list=data,last=list[list.length-1];
+  const key=list.length+'|'+(list[0]?list[0].timestamp:'')+'|'+(last?last.timestamp:'')+'|'+(last?last.close:'');
+  if(smaCache.key===key&&smaCache.vals)return smaCache.vals;
+  const vals={};
+  MAS.forEach(n=>{
+    const arr=new Array(list.length).fill(null);let sum=0;
+    for(let i=0;i<list.length;i++){
+      const c=Number(list[i].close);sum+=c;
+      if(i>=n)sum-=Number(list[i-n].close);
+      if(i>=n-1)arr[i]=sum/n;
+    }
+    vals['s'+n]=arr;
+  });
+  smaCache={key:key,vals:vals};
+  return vals;
+}
+function hideHinfo(){try{const el=$('hinfo');if(el){el.style.display='none';el.innerHTML='';}}catch(e){}}
+function showHinfo(i,x,y){
+  const k=data[i];if(!k){hideHinfo();return;}
+  const rows=[],sv=smaValues();
+  MAS.forEach(n=>{
+    const key='s'+n;
+    if(!on[key])return;
+    const v=sv[key]?sv[key][i]:null;
+    rows.push([key,'SMA '+n,v==null?'-':fmt(v),pal[key]]);
+  });
+  if(on.rs&&k.rs!=null){
+    const a=data[rsBase],b0=(a&&a.rs)?a.rs:1;
+    const pct=(k.rs/b0-1)*100;
+    rows.push(['rs','RS line',sgn(pct,2)+'%',dark?'#4ade80':'#15803d']);
+  }
+  if((on.vol||on.hve)&&k.volume!=null){
+    const up=Number(k.close)>=Number(k.open);
+    rows.push(['vol','Volume',volFmt(k.volume),up?pal.up:pal.dn]);
+  }
+  if(!rows.length){hideHinfo();return;}
+  const dt=k.timestamp?fmtTs(k.timestamp):(k.date?fmtISO(k.date):'');
+  let html='<div class="hd">'+esc(dt)+'</div>';
+  rows.forEach(r=>{html+='<div class="row"><span class="k" style="color:'+r[3]+'">'+r[1]+'</span>'+
+    '<span class="v" style="color:'+r[3]+'">'+r[2]+'</span></div>';});
+  const el=$('hinfo'),wrap=$('wrap');
+  el.innerHTML=html;el.style.display='block';
+  const rr=wrap.getBoundingClientRect(),w=el.offsetWidth,h=el.offsetHeight;
+  let left=x+14,top=y-h-12;
+  if(left+w>rr.width-6)left=x-w-14;
+  if(left<6)left=6;
+  if(top<6)top=y+14;
+  if(top+h>rr.height-6)top=Math.max(6,rr.height-h-6);
+  el.style.left=left+'px';el.style.top=top+'px';
+}
 /* ---------- legend (OHLC + 52-week) ---------- */
 function legend(i){
   const k=data[i]||data[data.length-1],p=data[(data.indexOf(k))-1];
@@ -1457,7 +1526,7 @@ function setTF(t){
     $('t_hve').classList.toggle('on', !!on.hve);
     drawBases();drawVcp();drawDarvas();restoreDraw(readSaved());setDrawHidden(readHidden(),false);
     const cur=serializeDraw();hist=[cur];future=[];lastSnap=JSON.stringify(cur);
-    setRange(rng);legend();
+    setRange(rng);legend();hideHinfo();
   },160);
 }
 
@@ -1759,12 +1828,16 @@ function start(){
   // --- HVE/HVY/HVQ VOLUME END ---
   setType('hlc');
   chart.subscribeAction('onCrosshairChange',c=>{
-    if(!c||c.x==null){legend();return;}
+    if(!c||c.x==null){legend();hideHinfo();return;}
     let i;
     try{const r=chart.convertFromPixel({x:c.x,y:c.y},{paneId:'candle_pane'});i=r&&r.dataIndex;}catch(e){}
-    legend(typeof i==='number'&&i>=0&&i<data.length?i:undefined);
+    const ok=typeof i==='number'&&i>=0&&i<data.length;
+    legend(ok?i:undefined);
+    // --- HOVER INFO START (chip-aware popup) ---
+    if(ok)showHinfo(i,c.x,c.y);else hideHinfo();
+    // --- HOVER INFO END ---
   });
-  $('chart').addEventListener('mouseleave',()=>legend());
+  $('chart').addEventListener('mouseleave',()=>{legend();hideHinfo();});
   $('chart').addEventListener('mouseup',()=>setTimeout(commitDraw,40));
   $('chart').addEventListener('contextmenu',()=>setTimeout(commitDraw,60));
   setTimeout(()=>{
