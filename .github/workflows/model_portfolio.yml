@@ -1,4 +1,5 @@
 # First week of every month at 6:30 PM IST (13:00 UTC), after the daily scan.
+# Trades and marks use the rebalance-day day-end close (Yahoo Finance).
 # Manual runs bootstrap the first paper portfolio on any day.
 name: Model portfolio
 

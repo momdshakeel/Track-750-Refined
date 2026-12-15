@@ -1,9 +1,10 @@
-# First day of every month at 5:00 PM IST (11:30 UTC). Uses the saved daily scan, no Yahoo fetch.
+# First day of every month at 5:30 PM IST (12:00 UTC). Ranks the saved daily scan
+# and records the day-end close (Yahoo Finance) for the last completed session.
 name: Monthly shortlist
 
 on:
   schedule:
-    - cron: "30 11 1 * *"
+    - cron: "0 12 1 * *"
   workflow_dispatch:
 
 permissions:

@@ -1,10 +1,10 @@
 # Runs the scanner every weekday after the Indian market closes and saves the results to data/.
-# 11:30 UTC = 5:00 PM IST. You can also start it by hand: Actions tab -> Daily scan -> Run workflow.
+# 11:00 UTC = 4:30 PM IST. You can also start it by hand: Actions tab -> Daily scan -> Run workflow.
 name: Daily scan
 
 on:
   schedule:
-    - cron: "30 11 * * 1-5"
+    - cron: "0 11 * * 1-5"
   workflow_dispatch:
 
 permissions:

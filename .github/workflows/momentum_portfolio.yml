@@ -5,7 +5,7 @@ name: Momentum portfolio
 
 on:
   schedule:
-    # Weekdays at 6:00 PM IST, after the 5:00 PM daily scan has refreshed data/latest.csv.
+    # Weekdays at 6:00 PM IST, after the 4:30 PM daily scan has refreshed data/latest.csv.
     - cron: "30 12 * * 1-5"
   workflow_dispatch:
 

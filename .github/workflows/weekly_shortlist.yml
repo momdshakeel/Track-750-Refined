@@ -1,9 +1,10 @@
-# Every Sunday at 5:00 PM IST (11:30 UTC). Uses the saved daily scan, no Yahoo fetch.
+# Every Sunday at 9:00 AM IST (03:30 UTC). Ranks the saved daily scan and records
+# the day-end close (Yahoo Finance) for the last completed session.
 name: Weekly shortlist
 
 on:
   schedule:
-    - cron: "30 11 * * 0"
+    - cron: "30 3 * * 0"
   workflow_dispatch:
 
 permissions:
