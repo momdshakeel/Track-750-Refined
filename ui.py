@@ -1027,7 +1027,7 @@ color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent)}
 .rsp b{font-weight:700}
 .rsp .k{opacity:.6;margin-left:7px;margin-right:2px}
 #tb{display:flex;flex-direction:column;gap:4px}
-#bar,#chips{display:flex;align-items:center;gap:8px;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+#bar,#chips{display:flex;align-items:center;gap:8px;overflow:visible;white-space:nowrap;position:relative;flex-wrap:wrap}
 @media(min-width:1000px){#tb{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 6px}#bar,#chips{display:contents}}
 #bar::-webkit-scrollbar,#chips::-webkit-scrollbar{display:none}
 .tools{position:absolute;left:10px;top:48px;bottom:8px;z-index:6;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
@@ -1054,6 +1054,27 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
 .chip i{width:10px;height:3px;border-radius:2px;background:var(--c)}
 .chip i.b{height:9px;width:9px;border-radius:2px}
 .chip.on{opacity:1;background:var(--soft)}
+.ind{position:relative;flex:none}
+.ind #indbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:transparent;color:inherit;border-radius:8px;font:inherit;font-size:11px;font-weight:700;padding:5px 10px;cursor:pointer;white-space:nowrap}
+.ind #indbtn.on,.ind.open #indbtn{background:var(--soft)}
+.indpanel{display:none;position:absolute;left:0;top:calc(100% + 6px);z-index:20;min-width:300px;max-width:360px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);box-shadow:0 10px 24px rgba(0,0,0,.14);max-height:60vh;overflow:auto}
+.ind.open .indpanel{display:block}
+.indsec{margin-bottom:8px}.indsec:last-child{margin-bottom:0}
+.indsec .hd{font-size:10px;font-weight:800;opacity:.65;margin:0 0 6px;text-transform:uppercase;letter-spacing:.3px}
+.irow{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:11px}
+.irow label{display:flex;align-items:center;gap:7px;cursor:pointer;flex:1;min-width:0}
+.irow input[type="checkbox"]{margin:0}
+.irow .sw{width:12px;height:12px;border-radius:3px;border:1px solid var(--line);flex:none}
+.irow input[type="color"]{width:22px;height:22px;padding:0;border:1px solid var(--line);border-radius:4px;background:transparent;cursor:pointer;flex:none}
+.irow .del{border:0;background:transparent;color:inherit;cursor:pointer;opacity:.55;font-size:13px;padding:0 2px;line-height:1}
+.irow .del:hover{opacity:1}
+.isep{height:1px;background:var(--line);margin:8px 0}
+.addsma{display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap}
+.addsma input[type="number"]{width:68px;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:11px;padding:4px 6px}
+.addsma button{border:1px solid var(--line);background:transparent;color:inherit;border-radius:6px;font:inherit;font-size:11px;font-weight:700;padding:4px 8px;cursor:pointer}
+.vmode{display:flex;gap:6px;flex-wrap:wrap}
+.vmode button{border:1px solid var(--line);background:transparent;color:inherit;border-radius:999px;font:inherit;font-size:10px;font-weight:700;padding:4px 8px;cursor:pointer;opacity:.65}
+.vmode button.on{opacity:1;background:var(--soft)}
 #wrap{position:relative;flex:1;min-height:240px}
 #chart{position:absolute;inset:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;touch-action:none}
 #lg{position:absolute;left:10px;right:auto;top:7px;z-index:3;pointer-events:none;font-size:11.5px;line-height:1.5;max-width:calc(100% - 92px);text-align:left}
@@ -1084,18 +1105,38 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
  <div class="seg" id="rng"></div>
 </div>
 <div id="chips">
- <button class="chip on" id="t_s10" style="--c:#2563eb" title="Simple moving average of the last 10 closes"><i></i>SMA 10</button>
- <button class="chip on" id="t_s20" style="--c:#2563eb" title="Simple moving average of the last 20 closes"><i></i>SMA 20</button>
- <button class="chip on" id="t_s50" style="--c:#2563eb" title="Simple moving average of the last 50 closes"><i></i>SMA 50</button>
- <button class="chip on" id="t_s150" style="--c:#2563eb" title="Simple moving average of the last 150 closes"><i></i>SMA 150</button>
- <button class="chip on" id="t_s200" style="--c:#2563eb" title="Simple moving average of the last 200 closes"><i></i>SMA 200</button>
- <button class="chip on" id="t_vol" style="--c:#10b981" title="Volume with its 50-day average"><i class="b"></i>Volume</button>
- <button class="chip" id="t_hve" style="--c:#d97706" title="Volume milestones: HVE = highest volume ever (in loaded history), HVY = highest in 1 year (252 bars), HVQ = highest in 1 quarter (63 bars). Colors: HVE green/red, HVY blue/purple, HVQ sky/orange; labels mark milestone bars."><i class="b"></i>HVE/HVY/HVQ</button>
- <button class="chip on" id="t_rs" style="--c:#16a34a" title="Price relative to the benchmark index"><i></i>RS line</button>
- <button class="chip on" id="t_vcp" style="--c:#0891b2" title="Show scanner VCP pivot boxes from the last 12 months — left/right boundaries, bottom and breakout markers"><i class="b"></i>VCP pivot boxes</button>
- <button class="chip on" id="t_base" style="--c:#3b82f6" title="Show base markers — detected bases, numbered oldest first"><i class="b"></i>Base markers</button>
- <button class="chip on" id="t_darvas" style="--c:#8b5cf6" title="Show Darvas boxes — automatic box top, bottom / stop and breakout marker"><i class="b"></i>Darvas boxes</button>
- <button class="chip on" id="t_cross" style="--c:#166534" title="SMA 10/20 cross arrows — dark green up when SMA 10 crosses above SMA 20, dark red down when it crosses below"><i class="b"></i>SMA 10/20 cross</button>
+ <div class="ind" id="indwrap">
+  <button type="button" id="indbtn" class="on" aria-expanded="false" title="Indicators and overlays">Indicators <span id="indcount"></span> &#9662;</button>
+  <div class="indpanel" id="indpanel">
+   <div class="indsec">
+    <div class="hd">Moving averages</div>
+    <div id="smaRows"></div>
+    <div class="addsma">
+     <input id="smaPeriod" type="number" min="2" max="500" step="1" placeholder="Period">
+     <input id="smaColor" type="color" value="#0ea5e9" title="SMA color">
+     <button type="button" id="smaAdd">Add SMA</button>
+    </div>
+   </div>
+   <div class="isep"></div>
+   <div class="indsec">
+    <div class="hd">Signals / overlays</div>
+    <div class="irow"><label><input type="checkbox" id="i_cross" checked><span class="sw" style="background:#166534"></span>SMA 10/20 cross</label></div>
+    <div class="irow"><label><input type="checkbox" id="i_rs" checked><span class="sw" style="background:#16a34a"></span>RS line</label></div>
+    <div class="irow"><label><input type="checkbox" id="i_vcp" checked><span class="sw" style="background:#0891b2"></span>VCP pivot boxes</label></div>
+    <div class="irow"><label><input type="checkbox" id="i_base" checked><span class="sw" style="background:#3b82f6"></span>Base markers</label></div>
+    <div class="irow"><label><input type="checkbox" id="i_darvas" checked><span class="sw" style="background:#8b5cf6"></span>Darvas boxes</label></div>
+   </div>
+   <div class="isep"></div>
+   <div class="indsec">
+    <div class="hd">Volume</div>
+    <div class="vmode" id="vmode">
+     <button type="button" data-v="off">Off</button>
+     <button type="button" data-v="vol">Volume</button>
+     <button type="button" data-v="hve" class="on">HVE/HVY/HVQ</button>
+    </div>
+   </div>
+  </div>
+ </div>
 </div>
 </div>
 <div id="wrap">
@@ -1132,8 +1173,49 @@ const I=P.info||null;
 const $=id=>document.getElementById(id);
 const SPANS={D:{'3M':63,'6M':126,'1Y':252,'2Y':504,'5Y':1260},W:{'3M':13,'6M':26,'1Y':52,'2Y':104,'5Y':260},M:{'3M':3,'6M':6,'1Y':12,'2Y':24,'5Y':60}};
 const RLIST=['3M','6M','1Y','2Y','5Y'],PERIOD={D:'day',W:'week',M:'month'};
-const MAS=[10,20,50,150,200];
-const on={s10:true,s20:true,s50:true,s150:true,s200:true,vol:true,hve:false,rs:true,vcp:true,base:true,darvas:true,cross:true};
+/* --- INDICATOR MENU START (rollback-safe) --- */
+const SMA_DEFAULTS=[{n:10,on:true,color:'#2563eb',id:'sma10',builtin:true},{n:20,on:true,color:'#2563eb',id:'sma20',builtin:true},{n:50,on:true,color:'#2563eb',id:'sma50',builtin:true},{n:150,on:true,color:'#2563eb',id:'sma150',builtin:true},{n:200,on:true,color:'#2563eb',id:'sma200',builtin:true}];
+let smaDefs=SMA_DEFAULTS.map(x=>Object.assign({},x));
+const on={vol:false,hve:true,rs:true,vcp:true,base:true,darvas:true,cross:true}; // HVE/HVY/HVQ default
+function activeSmas(){return smaDefs.filter(d=>d.on);}
+function indCount(){let n=activeSmas().length; if(on.cross)n++; if(on.rs)n++; if(on.vcp)n++; if(on.base)n++; if(on.darvas)n++; if(on.vol||on.hve)n++; return n;}
+function syncIndCount(){const el=$('indcount'); if(el) el.textContent='('+indCount()+')'; const b=$('indbtn'); if(b) b.classList.toggle('on',indCount()>0); }
+function applySmaDef(def){
+  const id='sma_'+def.id;
+  // remove existing
+  try{ chart.removeIndicator({id:id, paneId:'candle_pane'}); }catch(e){}
+  try{ chart.removeIndicator({name:'MA', id:id}); }catch(e){}
+  if(!def.on) return;
+  try{
+    chart.createIndicator({id:id, name:'MA', calcParams:[Number(def.n)], paneId:'candle_pane', createTooltipDataSource:BLANK,
+      styles:{lines:[{color:def.color,size:Number(def.n)>=150?1.5:1.2,style:'solid',smooth:false,dashedValue:[2,2]}]}
+    }, true);
+  }catch(e){
+    try{ chart.createIndicator({name:'MA', calcParams:[Number(def.n)], paneId:'candle_pane', createTooltipDataSource:BLANK,
+      styles:{lines:[{color:def.color,size:Number(def.n)>=150?1.5:1.2,style:'solid',smooth:false,dashedValue:[2,2]}]}
+    }, true); }catch(e2){}
+  }
+}
+function syncSmas(){smaDefs.forEach(applySmaDef); syncIndCount();}
+function renderSmaRows(){
+  const box=$('smaRows'); if(!box) return;
+  box.innerHTML=smaDefs.map((d)=>{
+    const del = d.builtin?'' : '<button type="button" class="del" data-del-sma="'+esc(d.id)+'" title="Remove">x</button>';
+    return '<div class="irow"><label><input type="checkbox" data-sma="'+esc(d.id)+'"'+(d.on?' checked':'')+'>'+
+      '<span class="sw" style="background:'+esc(d.color)+'"></span>SMA '+esc(d.n)+'</label>'+
+      '<input type="color" data-sma-color="'+esc(d.id)+'" value="'+esc(d.color)+'" title="Color">'+del+'</div>';
+  }).join('');
+  box.querySelectorAll('input[data-sma]').forEach(cb=>cb.addEventListener('change',()=>{
+    const d=smaDefs.find(x=>x.id===cb.dataset.sma); if(!d) return; d.on=cb.checked; applySmaDef(d); legend(); hideHinfo(); syncIndCount();
+  }));
+  box.querySelectorAll('input[data-sma-color]').forEach(cp=>cp.addEventListener('input',()=>{
+    const d=smaDefs.find(x=>x.id===cp.dataset.smaColor); if(!d) return; d.color=cp.value; if(d.on){ applySmaDef(d); } legend(); hideHinfo();
+  }));
+  box.querySelectorAll('[data-del-sma]').forEach(btn=>btn.addEventListener('click',()=>{
+    const id=btn.dataset.delSma; const d=smaDefs.find(x=>x.id===id); if(!d) return; d.on=false; applySmaDef(d); smaDefs=smaDefs.filter(x=>x.id!==id); renderSmaRows(); legend(); hideHinfo(); syncIndCount();
+  }));
+}
+/* --- INDICATOR MENU END --- */
 const DRAW_GID='mpDraw';
 const TOOLS={
   trend:{name:'segment',styles:{line:{color:'#f59e0b',size:1.8}}},
@@ -1200,7 +1282,8 @@ function readTheme(){
   pal={text:a(.78),grid:a(dark?.08:.06),line:a(.22),
     s10:dark?'#e5e7eb':'#111827',s20:'#d4a017',s50:'#3b82f6',s150:'#8b5cf6',s200:dark?'#f87171':'#991b1b',ema21:'#d4a017',
     up:'#22a06b',dn:'#e5484d'};
-  MAS.forEach(n=>$('t_s'+n).style.setProperty('--c',pal['s'+n]));
+  // old chip color hooks removed (indicator menu v1); guard kept for rollback safety
+  try{ if(typeof MAS!=='undefined' && Array.isArray(MAS)) MAS.forEach(n=>{const el=$('t_s'+n); if(el) el.style.setProperty('--c',pal['s'+n]);}); }catch(e){}
   return pal;
 }
 const NARROW=()=>innerWidth<560;
@@ -1259,11 +1342,18 @@ const IND={
 // --- HVE/HVY/HVQ VOLUME START (rollback-safe, additive) ---
 const DEL={vol:'VOL',rs:'MP_RS_LINE',cross:'MP_SMA_CROSS',hve:'MP_HVE_VOL'};
 // --- HVE/HVY/HVQ VOLUME END ---
+// Legacy SMA hooks (kept for rollback safety; menu v1 uses applySmaDef/syncSmas)
+const MAS=[10,20,50,150,200];
 MAS.forEach(n=>{
   IND['s'+n]=()=>chart.createIndicator({id:'sma'+n,name:'MA',calcParams:[n],paneId:'candle_pane',createTooltipDataSource:BLANK,
-    styles:{lines:[{color:pal['s'+n],size:n>=150?1.5:1.2,style:'solid',smooth:false,dashedValue:[2,2]}]}},true);
+    styles:{lines:[{color:(pal&&pal['s'+n])||'#2563eb',size:n>=150?1.5:1.2,style:'solid',smooth:false,dashedValue:[2,2]}]}},true);
 });
-const dropInd=k=>chart.removeIndicator(DEL[k]?{name:DEL[k]}:{id:'sma'+k.slice(1)});
+const dropInd=k=>{
+  if(!k) return;
+  if(DEL[k]){ try{chart.removeIndicator({name:DEL[k]});}catch(e){} return; }
+  // legacy sma key like s10
+  try{chart.removeIndicator({id:'sma'+String(k).slice(1)});}catch(e){}
+};
 
 /* ---------- optional drawing tools (isolated from scan/chart logic) ---------- */
 function drawKey(){return 'mpDrawings:'+String(P.symbol||'')+':'+String(tf);}
@@ -1440,18 +1530,20 @@ const volFmt=v=>{
 };
 let smaCache={key:'',vals:null};
 function smaValues(){
-  const list=data,last=list[list.length-1];
-  const key=list.length+'|'+(list[0]?list[0].timestamp:'')+'|'+(last?last.timestamp:'')+'|'+(last?last.close:'');
+  const list=data||[];
+  const last=list.length?list[list.length-1]:null;
+  const key=list.length+'|'+(list[0]?list[0].timestamp:'')+'|'+(last?last.timestamp:'')+'|'+(last?last.close:'')+'|'+smaDefs.map(d=>d.id+':'+d.n+':'+(d.on?1:0)).join(',');
   if(smaCache.key===key&&smaCache.vals)return smaCache.vals;
   const vals={};
-  MAS.forEach(n=>{
-    const arr=new Array(list.length).fill(null);let sum=0;
+  smaDefs.forEach(d=>{
+    const n=Number(d.n); if(!n||n<2) return;
+    const out=[];let sum=0;
     for(let i=0;i<list.length;i++){
       const c=Number(list[i].close);sum+=c;
       if(i>=n)sum-=Number(list[i-n].close);
-      if(i>=n-1)arr[i]=sum/n;
+      out.push(i>=n-1?+(sum/n):null);
     }
-    vals['s'+n]=arr;
+    vals[d.id]=out;
   });
   smaCache={key:key,vals:vals};
   return vals;
@@ -1460,26 +1552,25 @@ function hideHinfo(){try{const el=$('hinfo');if(el){el.style.display='none';el.i
 function showHinfo(i,x,y){
   const k=data[i];if(!k){hideHinfo();return;}
   const rows=[],sv=smaValues();
-  MAS.forEach(n=>{
-    const key='s'+n;
-    if(!on[key])return;
-    const v=sv[key]?sv[key][i]:null;
-    rows.push([key,'SMA '+n,v==null?'-':fmt(v),pal[key]]);
+  smaDefs.forEach(d=>{
+    if(!d.on) return;
+    const v=sv[d.id]?sv[d.id][i]:null;
+    rows.push(['SMA '+d.n, v==null?'-':fmt(v), d.color]);
   });
   if(on.rs&&k.rs!=null){
     const a=data[rsBase],b0=(a&&a.rs)?a.rs:1;
     const pct=(k.rs/b0-1)*100;
-    rows.push(['rs','RS line',sgn(pct,2)+'%',dark?'#4ade80':'#15803d']);
+    rows.push(['RS line',sgn(pct,2)+'%', dark?'#4ade80':'#15803d']);
   }
   if((on.vol||on.hve)&&k.volume!=null){
     const up=Number(k.close)>=Number(k.open);
-    rows.push(['vol','Volume',volFmt(k.volume),up?pal.up:pal.dn]);
+    rows.push(['Volume',volFmt(k.volume), up?pal.up:pal.dn]);
   }
   if(!rows.length){hideHinfo();return;}
   const dt=k.timestamp?fmtTs(k.timestamp):(k.date?fmtISO(k.date):'');
   let html='<div class="hd">'+esc(dt)+'</div>';
-  rows.forEach(r=>{html+='<div class="row"><span class="k" style="color:'+r[3]+'">'+r[1]+'</span>'+
-    '<span class="v" style="color:'+r[3]+'">'+r[2]+'</span></div>';});
+  rows.forEach(r=>{html+='<div class="row"><span class="k" style="color:'+esc(r[2])+'">'+esc(r[0])+'</span>'+
+    '<span class="v" style="color:'+esc(r[2])+'">'+esc(r[1])+'</span></div>';});
   const el=$('hinfo'),wrap=$('wrap');
   el.innerHTML=html;el.style.display='block';
   const rr=wrap.getBoundingClientRect(),w=el.offsetWidth,h=el.offsetHeight;
@@ -1519,14 +1610,16 @@ function setTF(t){
   tf=t;data=aggregate(t);document.querySelectorAll('#tf button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   rsBase=0;chart.setPeriod({span:1,type:PERIOD[t]});
   setTimeout(()=>{
-    // re-apply active volume mode for the new timeframe (indicators reset on period change)
+    // re-apply active indicators for the new timeframe (indicators reset on period change)
     try{ if(on.vol) IND.vol(); else dropInd('vol'); }catch(e){}
     try{ if(on.hve) IND.hve(); else dropInd('hve'); }catch(e){}
-    $('t_vol').classList.toggle('on', !!on.vol);
-    $('t_hve').classList.toggle('on', !!on.hve);
+    try{ if(on.rs) IND.rs(); else dropInd('rs'); }catch(e){}
+    try{ if(on.cross) IND.cross(); else dropInd('cross'); }catch(e){}
+    document.querySelectorAll('#vmode button').forEach(b=>b.classList.toggle('on', b.dataset.v===(on.hve?'hve':(on.vol?'vol':'off'))));
+    syncSmas();
     drawBases();drawVcp();drawDarvas();restoreDraw(readSaved());setDrawHidden(readHidden(),false);
     const cur=serializeDraw();hist=[cur];future=[];lastSnap=JSON.stringify(cur);
-    setRange(rng);legend();hideHinfo();
+    setRange(rng);legend();hideHinfo();syncIndCount();
   },160);
 }
 
@@ -1821,11 +1914,18 @@ function start(){
     return p2(p.d)+'-'+p2(p.m+1)+'-'+p.y;
   }});
   chart.setDataLoader({getBars:({callback})=>callback(data)});
-  ['s10','s20','s50','s150','s200','vol','rs'].forEach(k=>IND[k]());
-  // --- HVE/HVY/HVQ VOLUME START (off by default) ---
-  $('t_vol').classList.toggle('on', !!on.vol);
-  $('t_hve').classList.toggle('on', !!on.hve);
-  // --- HVE/HVY/HVQ VOLUME END ---
+  // --- INDICATOR MENU START (rollback-safe) ---
+  renderSmaRows();
+  syncSmas();
+  if(on.vol) IND.vol();
+  if(on.hve) IND.hve();
+  if(on.rs) IND.rs();
+  if(on.cross) { try{IND.cross();}catch(e){} }
+  const _ic=(id,v)=>{const e=$(id); if(e) e.checked=!!v;};
+  _ic('i_cross',on.cross); _ic('i_rs',on.rs); _ic('i_vcp',on.vcp); _ic('i_base',on.base); _ic('i_darvas',on.darvas);
+  document.querySelectorAll('#vmode button').forEach(b=>b.classList.toggle('on', b.dataset.v===(on.hve?'hve':(on.vol?'vol':'off'))));
+  syncIndCount();
+  // --- INDICATOR MENU END ---
   setType('hlc');
   chart.subscribeAction('onCrosshairChange',c=>{
     if(!c||c.x==null){legend();hideHinfo();return;}
@@ -1838,6 +1938,38 @@ function start(){
     // --- HOVER INFO END ---
   });
   $('chart').addEventListener('mouseleave',()=>{legend();hideHinfo();});
+  // --- INDICATOR MENU START (rollback-safe) ---
+  function openIndMenu(open){
+    const w=$('indwrap'); if(!w) return;
+    w.classList.toggle('open', !!open);
+    const b=$('indbtn'); if(b) b.setAttribute('aria-expanded', open?'true':'false');
+  }
+  const _ib=$('indbtn'); if(_ib) _ib.addEventListener('click',function(e){ e.stopPropagation(); openIndMenu(!$('indwrap').classList.contains('open')); });
+  document.addEventListener('click',function(e){ const w=$('indwrap'); if(w && !w.contains(e.target)) openIndMenu(false); });
+  const _smaAdd=$('smaAdd'); if(_smaAdd) _smaAdd.addEventListener('click',function(){
+    const n=Math.round(Number(($('smaPeriod').value||'').trim()));
+    if(!Number.isFinite(n) || n<2 || n>500){ alert('Enter SMA period between 2 and 500.'); return; }
+    const id='sma'+n+'_'+Math.random().toString(36).slice(2,7);
+    const color=($('smaColor')&&$('smaColor').value)||'#0ea5e9';
+    smaDefs.push({n:n,on:true,color:color,id:id,builtin:false});
+    if($('smaPeriod')) $('smaPeriod').value='';
+    renderSmaRows(); applySmaDef(smaDefs[smaDefs.length-1]); legend(); hideHinfo(); syncIndCount();
+  });
+  function bindCheck(id, key, fn){ const el=$(id); if(!el) return; el.addEventListener('change',function(){ on[key]=!!this.checked; if(fn) fn(); syncIndCount(); }); }
+  bindCheck('i_cross','cross',function(){ try{ if(on.cross) IND.cross(); else dropInd('cross'); }catch(e){} hideHinfo(); try{chart.resize();}catch(e){} });
+  bindCheck('i_rs','rs',function(){ if(on.rs) IND.rs(); else dropInd('rs'); hideHinfo(); });
+  bindCheck('i_vcp','vcp',function(){ drawVcp(); });
+  bindCheck('i_base','base',function(){ drawBases(); });
+  bindCheck('i_darvas','darvas',function(){ drawDarvas(); });
+  document.querySelectorAll('#vmode button').forEach(btn=>btn.addEventListener('click',function(){
+    const v=this.dataset.v;
+    on.vol = (v==='vol'); on.hve = (v==='hve');
+    document.querySelectorAll('#vmode button').forEach(b=>b.classList.toggle('on', b===btn));
+    if(on.vol) IND.vol(); else dropInd('vol');
+    if(on.hve) IND.hve(); else dropInd('hve');
+    hideHinfo(); syncIndCount();
+  }));
+  // --- INDICATOR MENU END ---
   $('chart').addEventListener('mouseup',()=>setTimeout(commitDraw,40));
   $('chart').addEventListener('contextmenu',()=>setTimeout(commitDraw,60));
   setTimeout(()=>{
@@ -1865,33 +1997,7 @@ function setType(v){
 $('ctype').onchange=e=>setType(e.target.value);
 $('zin').onclick=()=>{const b=chart.getBarSpace().bar;chart.setBarSpace(Math.min(50,b*1.3));document.querySelectorAll('#rng button').forEach(x=>x.classList.remove('on'));};
 $('zout').onclick=()=>{const b=chart.getBarSpace().bar;chart.setBarSpace(Math.max(1,b/1.3));document.querySelectorAll('#rng button').forEach(x=>x.classList.remove('on'));};
-['s10','s20','s50','s150','s200','vol','hve','rs','vcp','base','darvas','cross'].forEach(k=>$('t_'+k).onclick=()=>{
-  // --- HVE/HVY/HVQ VOLUME START (switch with plain volume) ---
-  if(k==='hve' || k==='vol'){
-    const want = !on[k];
-    // switch mode: only one volume view at a time
-    if(k==='hve'){ on.hve = want; on.vol = want ? false : on.vol; }
-    else { on.vol = want; on.hve = want ? false : on.hve; }
-    // keep at least one volume view available? allow both off is harmless, but prefer not forcing.
-    $('t_vol').classList.toggle('on', !!on.vol);
-    $('t_hve').classList.toggle('on', !!on.hve);
-    try{ if(on.vol) IND.vol(); else dropInd('vol'); }catch(e){}
-    try{ if(on.hve) IND.hve(); else dropInd('hve'); }catch(e){}
-    setTimeout(()=>setRange(rng),30);
-    return;
-  }
-  // --- HVE/HVY/HVQ VOLUME END ---
-  on[k]=!on[k];$('t_'+k).classList.toggle('on',on[k]);
-  /* --- VCP BOX START (rollback-safe toggle) --- */
-  if(k==='vcp'){drawVcp();return;}
-  /* --- VCP BOX END --- */
-  if(k==='base'){drawBases();return;}
-  /* --- DARVAS BOX START (rollback-safe toggle) --- */
-  if(k==='darvas'){drawDarvas();return;}
-  /* --- DARVAS BOX END --- */
-  try{if(on[k])IND[k]();else dropInd(k);}catch(e){}
-  setTimeout(()=>setRange(rng),30);
-});
+/* Indicator controls moved to Indicators menu (v1). Old chip handlers removed for rollback-safe cleanup. */
 $('tools').onclick=e=>{
   const b=e.target&&e.target.closest?e.target.closest('button'):null;if(!b)return;
   if(b.id==='tdraw'){toggleToolPanel();return;}
