@@ -128,53 +128,63 @@ def _get_session_payload(symbol: str, company: str = "") -> Dict[str, Any]:
 # ---------------------------- Yahoo fetch (lazy) ----------------------------
 
 _REVENUE_KEYS = ("Total Revenue", "Revenue", "Revenues", "Sales Revenue", "Sales")
-_EPS_KEYS = ("EPS", "Basic EPS", "Diluted EPS", "Normalized EPS", "EPS - Basic")
+_EPS_KEYS = ("Diluted EPS", "Basic EPS", "EPS", "Normalized EPS", "EPS - Basic", "Reported EPS")
+_NET_INCOME_KEYS = (
+    "Net Income Common Stockholders", "Net Income", "Net Income Applicable To Common Shares",
+    "Net Income From Continuing Operation Net Minority Interest", "Net Income Including Noncontrolling Interests",
+)
+_DILUTED_SHARES_KEYS = ("Diluted Average Shares", "Diluted Shares", "Average Diluted Shares")
+_BASIC_SHARES_KEYS = ("Basic Average Shares", "Basic Shares", "Average Basic Shares")
 _OP_KEYS = ("Operating Income", "Operating Income Or Loss", "Operating Profit", "Operating Income (Loss)")
 _OPM_KEYS = ("Operating Margin", "Operating Margin %", "Operating Profit Margin")
+
 
 
 def _fetch_fundamentals(symbol: str, company: str = "") -> Dict[str, Any]:
     sym = str(symbol or "").strip().upper()
     yahoo_symbol = sym if sym.endswith((".NS", ".BO")) else sym + ".NS"
-    try:
-        import yfinance as yf  # imported only on click, so normal app load stays fast
-    except Exception as exc:  # pragma: no cover - environment dependent
-        return _error_payload(sym, company, yahoo_symbol, f"yfinance is unavailable: {exc}")
 
-    try:
-        ticker = yf.Ticker(yahoo_symbol)
-        quarterly_df = _statement(ticker, "quarterly")
-        annual_df = _statement(ticker, "yearly")
-        try:
-            info = ticker.get_info() or {}
-        except Exception:
-            info = {}
-        try:
-            hist = ticker.history(period="10y", interval="1d", auto_adjust=False)
-        except Exception:
-            hist = None
-    except Exception as exc:
-        return _error_payload(sym, company, yahoo_symbol, str(exc))
+    # Primary: Screener.in (consolidated) for EPS/Sales/P-E/ROE (more reliable for Indian equities)
+    screener = _fetch_screener(sym)
+    yf_payload = _fetch_yfinance(sym, yahoo_symbol)
 
-    quarterly = _qtr_rows(quarterly_df)
-    annual = _annual_rows(annual_df, hist)
-    metrics = _metrics(info, quarterly, annual)
+    quarterly = screener.get("quarterly") or yf_payload.get("quarterly") or []
+    annual_eps = screener.get("annual_eps") or []
+    # merge annual price range from yfinance history with screener EPS
+    annual = _merge_annual(annual_eps, yf_payload.get("annual") or [])
 
+    metrics = {
+        "eps_growth": screener.get("eps_growth"),
+        "pe": screener.get("pe"),
+        "pe_range_5y": None,
+        "roe": screener.get("roe"),
+    }
+    # fill missing metrics from yfinance
+    yfm = yf_payload.get("metrics") or {}
+    for k in ("eps_growth", "pe", "roe"):
+        if metrics.get(k) is None:
+            metrics[k] = yfm.get(k)
+    # 5Y P/E range: compute from annual EPS + FY price hi/lo (needs both)
+    metrics["pe_range_5y"] = _pe_range_5y(annual) or yfm.get("pe_range_5y")
+
+    # if annual EPS missing but yfinance has eps, keep it
+    if not annual and yf_payload.get("annual"):
+        annual = yf_payload.get("annual")
+
+    error = ""
     if not quarterly and not annual and not any(v is not None for v in metrics.values()):
-        return _error_payload(
-            sym, company, yahoo_symbol,
-            "Yahoo Finance did not return usable fundamentals for this symbol.",
-        )
+        error = screener.get("error") or yf_payload.get("error") or "No fundamentals data available for this symbol."
 
     return {
         "symbol": sym,
-        "company": str(company or ""),
+        "company": str(company or screener.get("company") or yf_payload.get("company") or ""),
         "yahoo_symbol": yahoo_symbol,
         "quarterly": quarterly,
         "annual": annual,
         "metrics": metrics,
         "as_of": datetime.now().strftime("%d %b %Y"),
-        "error": "",
+        "error": error,
+        "source": "Screener.in + Yahoo Finance" if (screener.get("ok") and (yf_payload.get("ok") or annual)) else ("Screener.in" if screener.get("ok") else "Yahoo Finance"),
     }
 
 
@@ -188,7 +198,304 @@ def _error_payload(symbol: str, company: str, yahoo_symbol: str, message: str) -
         "metrics": {"eps_growth": None, "pe": None, "pe_range_5y": None, "roe": None},
         "as_of": datetime.now().strftime("%d %b %Y"),
         "error": str(message or "Data unavailable"),
+        "source": "",
     }
+
+
+# ---------------------------- Screener.in fetch ----------------------------
+
+def _fetch_screener(symbol: str) -> Dict[str, Any]:
+    out: Dict[str, Any] = {"ok": False, "quarterly": [], "annual_eps": [], "eps_growth": None, "pe": None, "roe": None, "company": "", "error": ""}
+    sym = str(symbol or "").strip().upper()
+    if not sym:
+        out["error"] = "Missing symbol"
+        return out
+    urls = [
+        f"https://www.screener.in/company/{sym}/consolidated/",
+        f"https://www.screener.in/company/{sym}/",
+    ]
+    html = None
+    used_url = ""
+    try:
+        import requests
+        from bs4 import BeautifulSoup  # noqa: F401
+    except Exception as exc:
+        out["error"] = f"requests/bs4 unavailable: {exc}"
+        return out
+
+    headers = {"User-Agent": "Mozilla/5.0"}
+    for url in urls:
+        try:
+            r = requests.get(url, headers=headers, timeout=15)
+            if r.status_code == 200 and "quarters" in r.text.lower():
+                html = r.text
+                used_url = url
+                break
+        except Exception:
+            continue
+    if not html:
+        out["error"] = "Screener page not available"
+        return out
+
+    try:
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup(html, "html.parser")
+    except Exception as exc:
+        out["error"] = f"Screener parse error: {exc}"
+        return out
+
+    # company name
+    try:
+        h1 = soup.find("h1")
+        if h1:
+            out["company"] = h1.get_text(" ", strip=True)
+    except Exception:
+        pass
+
+    # quarterly
+    qsec = soup.find(id="quarters")
+    if qsec:
+        qtable = qsec.find("table")
+        out["quarterly"] = _screener_quarterly_rows(qtable)
+
+    # annual EPS from profit-loss
+    pl = soup.find(id="profit-loss")
+    if pl:
+        ptable = pl.find("table")
+        out["annual_eps"] = _screener_annual_eps_rows(ptable)
+
+    # top ratios: P/E, ROE
+    top = soup.find(id="top-ratios")
+    if top:
+        for li in top.find_all("li"):
+            name_el = li.find("span", class_="name")
+            val_el = li.find("span", class_="value") or li.find("span", class_="number")
+            if not name_el:
+                continue
+            name = name_el.get_text(" ", strip=True).lower()
+            val_txt = (val_el.get_text(" ", strip=True) if val_el else li.get_text(" ", strip=True))
+            if "stock p/e" in name or name == "p/e":
+                out["pe"] = _parse_num(val_txt)
+            elif name == "roe" or "return on equity" in name:
+                out["roe"] = _parse_pct(val_txt)
+
+    # EPS growth rate (latest annual EPS vs previous)
+    eps_vals = [r.get("eps") for r in out["annual_eps"] if r.get("eps") is not None]
+    if len(eps_vals) >= 2:
+        out["eps_growth"] = _growth(float(eps_vals[0]), float(eps_vals[1]))
+
+    out["ok"] = bool(out["quarterly"] or out["annual_eps"] or out["pe"] is not None or out["roe"] is not None)
+    if not out["ok"]:
+        out["error"] = "Screener data not found"
+    out["url"] = used_url
+    return out
+
+
+def _screener_quarterly_rows(table) -> List[Dict[str, Any]]:
+    if table is None:
+        return []
+    rows = _screener_table_rows(table)
+    if not rows:
+        return []
+    headers = rows[0][1:]  # period labels
+    sales = _screener_find_row(rows, ["sales", "revenue"])
+    eps = _screener_find_row(rows, ["eps in rs", "eps"])
+    out = []
+    # use last 9 columns (most recent quarters) but keep chronological mapping
+    n = len(headers)
+    start = max(0, n - 9)
+    for i in range(start, n):
+        period = headers[i]
+        sales_v = _parse_num(sales[i+1]) if sales and i+1 < len(sales) else None
+        eps_v = _parse_num(eps[i+1]) if eps and i+1 < len(eps) else None
+        # YoY: same quarter previous year = 4 quarters back
+        yoy_i = i - 4
+        sales_yoy = _parse_num(sales[yoy_i+1]) if (sales and yoy_i >= 0 and yoy_i+1 < len(sales)) else None
+        eps_yoy = _parse_num(eps[yoy_i+1]) if (eps and yoy_i >= 0 and yoy_i+1 < len(eps)) else None
+        out.append({
+            "period": _screener_qtr_label(period),
+            "eps": eps_v,
+            "eps_chg": _growth(eps_v, eps_yoy),
+            "sales": sales_v,
+            "sales_chg": _growth(sales_v, sales_yoy),
+        })
+    out.reverse()  # newest first
+    return out
+
+
+def _screener_annual_eps_rows(table) -> List[Dict[str, Any]]:
+    if table is None:
+        return []
+    rows = _screener_table_rows(table)
+    if not rows:
+        return []
+    headers = rows[0][1:]
+    eps = _screener_find_row(rows, ["eps in rs", "eps"])
+    if not eps:
+        return []
+    out = []
+    for i, h in enumerate(headers):
+        year = _screener_year(h)
+        if year is None:
+            continue
+        eps_v = _parse_num(eps[i+1]) if i+1 < len(eps) else None
+        out.append({"year": str(year), "eps": eps_v})
+    # newest first, keep last 8
+    out.reverse()
+    return out[:8]
+
+
+def _screener_table_rows(table) -> List[List[str]]:
+    rows = []
+    for tr in table.find_all("tr"):
+        cells = [c.get_text(" ", strip=True) for c in tr.find_all(["th", "td"])]
+        if cells:
+            rows.append(cells)
+    return rows
+
+
+def _screener_find_row(rows: List[List[str]], labels: List[str]):
+    for row in rows:
+        if not row:
+            continue
+        label = str(row[0]).strip().lower().replace("+", "").strip()
+        for want in labels:
+            w = want.lower()
+            if label == w or label.startswith(w) or w in label:
+                return row
+    return None
+
+
+def _screener_year(text: str) -> Optional[int]:
+    m = re.search(r'(20\d{2})', str(text or ""))
+    if m:
+        return int(m.group(1))
+    m = re.search(r"([A-Za-z]{3})\s*(\d{2})", str(text or ""))
+    if m:
+        # Mar 25 -> 2025
+        yy = int(m.group(2))
+        return 2000 + yy
+    return None
+
+
+def _screener_qtr_label(text: str) -> str:
+    t = str(text or "").strip()
+    # "Sep 2023" -> "Sep-23"
+    m = re.match(r"([A-Za-z]{3})\s*(20\d{2})", t)
+    if m:
+        return f"{m.group(1)}-{m.group(2)[-2:]}"
+    m = re.match(r"([A-Za-z]{3})\s*(\d{2})", t)
+    if m:
+        return f"{m.group(1)}-{m.group(2)}"
+    return t
+
+
+def _parse_num(text: Any) -> Optional[float]:
+    if text is None:
+        return None
+    if isinstance(text, (int, float)):
+        return _number(text)
+    s = str(text).strip()
+    if not s or s in {"-", "--", "NA", "null", "None"}:
+        return None
+    s = s.replace(",", "").replace("%", "").replace("?", "").replace("Cr.", "").replace("Cr", "")
+    s = s.replace("\xa0", " ").strip()
+    m = re.search(r"[-+]?\d*\.?\d+", s)
+    if not m:
+        return None
+    try:
+        return float(m.group(0))
+    except Exception:
+        return None
+
+
+def _parse_pct(text: Any) -> Optional[float]:
+    v = _parse_num(text)
+    return v
+
+
+def _merge_annual(annual_eps: List[Dict[str, Any]], annual_yf: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    yf_by_year = {str(r.get("year")): r for r in (annual_yf or []) if r.get("year")}
+    out = []
+    seen = set()
+    for r in (annual_eps or []):
+        y = str(r.get("year"))
+        yf = yf_by_year.get(y, {})
+        out.append({
+            "year": y,
+            "eps": r.get("eps") if r.get("eps") is not None else yf.get("eps"),
+            "hi": yf.get("hi"),
+            "lo": yf.get("lo"),
+        })
+        seen.add(y)
+    # add yf-only years (for price range) if missing
+    for r in (annual_yf or []):
+        y = str(r.get("year"))
+        if y in seen:
+            continue
+        out.append({"year": y, "eps": r.get("eps"), "hi": r.get("hi"), "lo": r.get("lo")})
+        seen.add(y)
+    out.sort(key=lambda r: int(r["year"]) if str(r.get("year","")).isdigit() else 0, reverse=True)
+    return out[:8]
+
+
+def _pe_range_5y(annual: List[Dict[str, Any]]) -> Optional[tuple]:
+    pe_vals = []
+    for r in (annual or [])[:5]:
+        eps = r.get("eps")
+        hi = r.get("hi")
+        lo = r.get("lo")
+        if eps is None:
+            continue
+        try:
+            e = float(eps)
+        except Exception:
+            continue
+        if e <= 0:
+            continue
+        if hi is not None:
+            pe_vals.append(float(hi) / e)
+        if lo is not None:
+            pe_vals.append(float(lo) / e)
+    if not pe_vals:
+        return None
+    return (min(pe_vals), max(pe_vals))
+
+
+# ---------------------------- Yahoo fallback (lazy) ----------------------------
+
+def _fetch_yfinance(symbol: str, yahoo_symbol: str) -> Dict[str, Any]:
+    res = {"ok": False, "quarterly": [], "annual": [], "metrics": {"eps_growth": None, "pe": None, "pe_range_5y": None, "roe": None}, "error": "", "company": ""}
+    try:
+        import yfinance as yf
+    except Exception as exc:
+        res["error"] = f"yfinance unavailable: {exc}"
+        return res
+    try:
+        ticker = yf.Ticker(yahoo_symbol)
+        quarterly_df = _statement(ticker, "quarterly")
+        annual_df = _statement(ticker, "yearly")
+        try:
+            info = ticker.get_info() or {}
+        except Exception:
+            info = {}
+        try:
+            hist = ticker.history(period="10y", interval="1d", auto_adjust=False)
+        except Exception:
+            hist = None
+    except Exception as exc:
+        res["error"] = str(exc)
+        return res
+
+    quarterly = _qtr_rows(quarterly_df, info=info)
+    annual = _annual_rows(annual_df, hist, info=info)
+    metrics = _metrics(info, quarterly, annual)
+    res.update({"ok": bool(quarterly or annual or any(v is not None for v in metrics.values())), "quarterly": quarterly, "annual": annual, "metrics": metrics})
+    try:
+        res["company"] = str(info.get("shortName") or info.get("longName") or "")
+    except Exception:
+        pass
+    return res
 
 
 def _statement(ticker: Any, freq: str) -> Optional[pd.DataFrame]:
@@ -230,21 +537,47 @@ def _statement(ticker: Any, freq: str) -> Optional[pd.DataFrame]:
     return frame if isinstance(frame, pd.DataFrame) and not frame.empty else None
 
 
-def _qtr_rows(frame: Optional[pd.DataFrame]) -> List[Dict[str, Any]]:
+def _qtr_rows(frame: Optional[pd.DataFrame], info: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     if frame is None or frame.empty:
         return []
     rev_idx = _pick_index(frame, _REVENUE_KEYS)
     eps_idx = _pick_index(frame, _EPS_KEYS)
-    if rev_idx is None and eps_idx is None:
+    net_idx = _pick_index(frame, _NET_INCOME_KEYS)
+    dil_shares_idx = _pick_index(frame, _DILUTED_SHARES_KEYS)
+    basic_shares_idx = _pick_index(frame, _BASIC_SHARES_KEYS)
+
+    # fallback EPS from current market info shares if statement EPS missing
+    info = info or {}
+    info_shares = _number(info.get("sharesOutstanding"))
+
+    if rev_idx is None and eps_idx is None and net_idx is None:
         return []
     periods = _sorted_periods(frame)
     rows: List[Dict[str, Any]] = []
     for i, col in enumerate(periods[:9]):
         revenue = _crore(_number(_value(frame, rev_idx, col))) if rev_idx is not None else None
         eps = _number(_value(frame, eps_idx, col)) if eps_idx is not None else None
+        if eps is None and net_idx is not None:
+            net = _number(_value(frame, net_idx, col))
+            shares = _number(_value(frame, dil_shares_idx, col)) if dil_shares_idx is not None else None
+            if shares is None and basic_shares_idx is not None:
+                shares = _number(_value(frame, basic_shares_idx, col))
+            if shares is None:
+                shares = info_shares
+            if net is not None and shares:
+                eps = net / shares
         yoy_col = _yoy_period(periods, i, False)
         yoy_revenue = _crore(_number(_value(frame, rev_idx, yoy_col))) if (rev_idx is not None and yoy_col is not None) else None
         yoy_eps = _number(_value(frame, eps_idx, yoy_col)) if (eps_idx is not None and yoy_col is not None) else None
+        if yoy_eps is None and net_idx is not None and yoy_col is not None:
+            net_y = _number(_value(frame, net_idx, yoy_col))
+            shares_y = _number(_value(frame, dil_shares_idx, yoy_col)) if dil_shares_idx is not None else None
+            if shares_y is None and basic_shares_idx is not None:
+                shares_y = _number(_value(frame, basic_shares_idx, yoy_col))
+            if shares_y is None:
+                shares_y = info_shares
+            if net_y is not None and shares_y:
+                yoy_eps = net_y / shares_y
         rows.append({
             "period": _period_label(col, False),
             "eps": eps,
@@ -255,10 +588,15 @@ def _qtr_rows(frame: Optional[pd.DataFrame]) -> List[Dict[str, Any]]:
     return rows
 
 
-def _annual_rows(frame: Optional[pd.DataFrame], hist: Optional[pd.DataFrame]) -> List[Dict[str, Any]]:
+def _annual_rows(frame: Optional[pd.DataFrame], hist: Optional[pd.DataFrame], info: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
     periods = _sorted_periods(frame) if isinstance(frame, pd.DataFrame) and not frame.empty else []
     eps_idx = _pick_index(frame, _EPS_KEYS) if isinstance(frame, pd.DataFrame) and not frame.empty else None
+    net_idx = _pick_index(frame, _NET_INCOME_KEYS) if isinstance(frame, pd.DataFrame) and not frame.empty else None
+    dil_shares_idx = _pick_index(frame, _DILUTED_SHARES_KEYS) if isinstance(frame, pd.DataFrame) and not frame.empty else None
+    basic_shares_idx = _pick_index(frame, _BASIC_SHARES_KEYS) if isinstance(frame, pd.DataFrame) and not frame.empty else None
+    info = info or {}
+    info_shares = _number(info.get("sharesOutstanding"))
     seen_years = set()
     for col in periods[:8]:
         p = _as_period(col)
@@ -267,6 +605,15 @@ def _annual_rows(frame: Optional[pd.DataFrame], hist: Optional[pd.DataFrame]) ->
             continue
         seen_years.add(year)
         eps = _number(_value(frame, eps_idx, col)) if eps_idx is not None else None
+        if eps is None and net_idx is not None:
+            net = _number(_value(frame, net_idx, col))
+            shares = _number(_value(frame, dil_shares_idx, col)) if dil_shares_idx is not None else None
+            if shares is None and basic_shares_idx is not None:
+                shares = _number(_value(frame, basic_shares_idx, col))
+            if shares is None:
+                shares = info_shares
+            if net is not None and shares:
+                eps = net / shares
         hi, lo = _year_price_range(hist, year)
         rows.append({"year": str(year), "eps": eps, "hi": hi, "lo": lo})
 
@@ -368,7 +715,6 @@ def _metrics(info: Dict[str, Any], quarterly: List[Dict[str, Any]], annual: List
         "pe_range_5y": pe_range,
         "roe": roe,
     }
-
 
 
 def _pick_index(frame: pd.DataFrame, keys: tuple) -> Optional[Any]:
@@ -627,8 +973,9 @@ function render(){
     renderQtr(); renderAnnual(); renderMetrics();
   }
   const asof=DATA.as_of?('As of '+DATA.as_of+' ? '):'';
-  $('#mpf-sub').textContent = (DATA.company?DATA.company+' ? ':'') + 'Quarterly / Annual fundamentals (Yahoo Finance)';
-  $('#mpf-foot').textContent = asof + 'Source: Yahoo Finance via yfinance (unofficial). Price HI/LO uses FY range (Apr?Mar) from Yahoo price history; P/E range is approximate. Values may differ from Screener/exchange data. Temporary session-only view.';
+  const src = DATA.source || 'Screener.in / Yahoo Finance';
+  $('#mpf-sub').textContent = (DATA.company?DATA.company+' ? ':'') + 'Quarterly / Annual fundamentals';
+  $('#mpf-foot').textContent = asof + 'Source: ' + src + ' (unofficial). Quarterly/Annual EPS & Sales + P/E/ROE prefer Screener.in; FY Price HI/LO uses Yahoo price history (Apr?Mar). P/E range is approximate. Temporary session-only view.';
 }
 
 function closeModal(){
