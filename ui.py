@@ -1057,20 +1057,25 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
 .ind{position:relative;flex:none}
 .ind #indbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:transparent;color:inherit;border-radius:8px;font:inherit;font-size:11px;font-weight:700;padding:5px 10px;cursor:pointer;white-space:nowrap}
 .ind #indbtn.on,.ind.open #indbtn{background:var(--soft)}
-.indpanel{display:none;position:absolute;left:0;top:calc(100% + 6px);z-index:20;min-width:300px;max-width:360px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);box-shadow:0 10px 24px rgba(0,0,0,.14);max-height:60vh;overflow:auto}
+.indpanel{display:none;position:absolute;left:0;top:calc(100% + 6px);z-index:20;width:min(430px,calc(100vw - 28px));max-height:60vh;overflow:auto;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);box-shadow:0 10px 24px rgba(0,0,0,.14)}
 .ind.open .indpanel{display:block}
 .indsec{margin-bottom:8px}.indsec:last-child{margin-bottom:0}
 .indsec .hd{font-size:10px;font-weight:800;opacity:.65;margin:0 0 6px;text-transform:uppercase;letter-spacing:.3px}
-.irow{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:11px}
+.irow{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:11px;flex-wrap:wrap}
 .irow label{display:flex;align-items:center;gap:7px;cursor:pointer;flex:1;min-width:0}
 .irow input[type="checkbox"]{margin:0}
 .irow .sw{width:12px;height:12px;border-radius:3px;border:1px solid var(--line);flex:none}
 .irow input[type="color"]{width:22px;height:22px;padding:0;border:1px solid var(--line);border-radius:4px;background:transparent;cursor:pointer;flex:none}
+.irow select,.addsma select{border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:10px;padding:3px 4px;cursor:pointer}
+.irow select[data-sma-width]{width:48px}
+.irow select[data-sma-pattern]{width:68px}
+.irow .smaCtrl{display:flex;align-items:center;gap:5px;flex:none}
 .irow .del{border:0;background:transparent;color:inherit;cursor:pointer;opacity:.55;font-size:13px;padding:0 2px;line-height:1}
 .irow .del:hover{opacity:1}
 .isep{height:1px;background:var(--line);margin:8px 0}
 .addsma{display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap}
 .addsma input[type="number"]{width:68px;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:11px;padding:4px 6px}
+.addsma select{font-size:11px;padding:4px 6px;width:68px}
 .addsma button{border:1px solid var(--line);background:transparent;color:inherit;border-radius:6px;font:inherit;font-size:11px;font-weight:700;padding:4px 8px;cursor:pointer}
 .vmode{display:flex;gap:6px;flex-wrap:wrap}
 .vmode button{border:1px solid var(--line);background:transparent;color:inherit;border-radius:999px;font:inherit;font-size:10px;font-weight:700;padding:4px 8px;cursor:pointer;opacity:.65}
@@ -1114,6 +1119,12 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
     <div class="addsma">
      <input id="smaPeriod" type="number" min="2" max="500" step="1" placeholder="Period">
      <input id="smaColor" type="color" value="#0ea5e9" title="SMA color">
+     <select id="smaWidth" title="SMA line thickness">
+      <option value="1">1px</option><option value="1.5" selected>1.5px</option><option value="2">2px</option><option value="2.5">2.5px</option><option value="3">3px</option><option value="4">4px</option><option value="5">5px</option>
+     </select>
+     <select id="smaPattern" title="SMA line pattern">
+      <option value="solid" selected>Solid</option><option value="dash">Dashed</option><option value="dot">Dotted</option>
+     </select>
      <button type="button" id="smaAdd">Add SMA</button>
     </div>
    </div>
@@ -1174,12 +1185,30 @@ const $=id=>document.getElementById(id);
 const SPANS={D:{'3M':63,'6M':126,'1Y':252,'2Y':504,'5Y':1260},W:{'3M':13,'6M':26,'1Y':52,'2Y':104,'5Y':260},M:{'3M':3,'6M':6,'1Y':12,'2Y':24,'5Y':60}};
 const RLIST=['3M','6M','1Y','2Y','5Y'],PERIOD={D:'day',W:'week',M:'month'};
 /* --- INDICATOR MENU START (rollback-safe) --- */
-const SMA_DEFAULTS=[{n:10,on:true,color:'#2563eb',id:'sma10',builtin:true},{n:20,on:true,color:'#2563eb',id:'sma20',builtin:true},{n:50,on:true,color:'#2563eb',id:'sma50',builtin:true},{n:150,on:true,color:'#2563eb',id:'sma150',builtin:true},{n:200,on:true,color:'#2563eb',id:'sma200',builtin:true}];
+const SMA_DEFAULTS=[
+  {n:10,on:true,color:'#ef4444',width:1.5,pattern:'solid',id:'sma10',builtin:true},
+  {n:20,on:true,color:'#16a34a',width:1.5,pattern:'solid',id:'sma20',builtin:true},
+  {n:50,on:true,color:'#2563eb',width:1.5,pattern:'solid',id:'sma50',builtin:true},
+  {n:150,on:true,color:'#000000',width:1.5,pattern:'solid',id:'sma150',builtin:true},
+  {n:200,on:true,color:'#eab308',width:1.5,pattern:'solid',id:'sma200',builtin:true}
+];
+const SMA_WIDTHS=['1','1.5','2','2.5','3','4','5'];
+const SMA_PATTERNS=[['solid','Solid'],['dash','Dashed'],['dot','Dotted']];
 let smaDefs=SMA_DEFAULTS.map(x=>Object.assign({},x));
 const on={vol:false,hve:true,rs:true,vcp:true,base:true,darvas:true,cross:true}; // HVE/HVY/HVQ default
 function activeSmas(){return smaDefs.filter(d=>d.on);}
 function indCount(){let n=activeSmas().length; if(on.cross)n++; if(on.rs)n++; if(on.vcp)n++; if(on.base)n++; if(on.darvas)n++; if(on.vol||on.hve)n++; return n;}
 function syncIndCount(){const el=$('indcount'); if(el) el.textContent='('+indCount()+')'; const b=$('indbtn'); if(b) b.classList.toggle('on',indCount()>0); }
+function smaDashValue(pattern){
+  if(pattern==='dash') return [5,4];
+  if(pattern==='dot') return [1,3];   // KLineChart supports solid/dashed; dotted is a dash pattern
+  return [2,2];
+}
+function smaLineStyles(def){
+  const width=Math.max(1,Math.min(6,Number(def.width)||1.5));
+  const pattern=def.pattern||'solid';
+  return {lines:[{color:def.color||'#2563eb',size:width,style:pattern==='solid'?'solid':'dashed',smooth:false,dashedValue:smaDashValue(pattern)}]};
+}
 function applySmaDef(def){
   const id='sma_'+def.id;
   // remove existing
@@ -1188,11 +1217,11 @@ function applySmaDef(def){
   if(!def.on) return;
   try{
     chart.createIndicator({id:id, name:'MA', calcParams:[Number(def.n)], paneId:'candle_pane', createTooltipDataSource:BLANK,
-      styles:{lines:[{color:def.color,size:Number(def.n)>=150?1.5:1.2,style:'solid',smooth:false,dashedValue:[2,2]}]}
+      styles:smaLineStyles(def)
     }, true);
   }catch(e){
     try{ chart.createIndicator({name:'MA', calcParams:[Number(def.n)], paneId:'candle_pane', createTooltipDataSource:BLANK,
-      styles:{lines:[{color:def.color,size:Number(def.n)>=150?1.5:1.2,style:'solid',smooth:false,dashedValue:[2,2]}]}
+      styles:smaLineStyles(def)
     }, true); }catch(e2){}
   }
 }
@@ -1201,15 +1230,27 @@ function renderSmaRows(){
   const box=$('smaRows'); if(!box) return;
   box.innerHTML=smaDefs.map((d)=>{
     const del = d.builtin?'' : '<button type="button" class="del" data-del-sma="'+esc(d.id)+'" title="Remove">x</button>';
+    const wOpts=SMA_WIDTHS.map(v=>'<option value="'+v+'"'+(String(Number(d.width||1.5))===v?' selected':'')+'>'+v+'px</option>').join('');
+    const pOpts=SMA_PATTERNS.map(p=>'<option value="'+p[0]+'"'+((d.pattern||'solid')===p[0]?' selected':'')+'>'+p[1]+'</option>').join('');
     return '<div class="irow"><label><input type="checkbox" data-sma="'+esc(d.id)+'"'+(d.on?' checked':'')+'>'+
       '<span class="sw" style="background:'+esc(d.color)+'"></span>SMA '+esc(d.n)+'</label>'+
-      '<input type="color" data-sma-color="'+esc(d.id)+'" value="'+esc(d.color)+'" title="Color">'+del+'</div>';
+      '<span class="smaCtrl">'+
+        '<input type="color" data-sma-color="'+esc(d.id)+'" value="'+esc(d.color)+'" title="Color">'+
+        '<select data-sma-width="'+esc(d.id)+'" title="Line thickness">'+wOpts+'</select>'+
+        '<select data-sma-pattern="'+esc(d.id)+'" title="Line pattern">'+pOpts+'</select>'+del+
+      '</span></div>';
   }).join('');
   box.querySelectorAll('input[data-sma]').forEach(cb=>cb.addEventListener('change',()=>{
     const d=smaDefs.find(x=>x.id===cb.dataset.sma); if(!d) return; d.on=cb.checked; applySmaDef(d); legend(); hideHinfo(); syncIndCount();
   }));
   box.querySelectorAll('input[data-sma-color]').forEach(cp=>cp.addEventListener('input',()=>{
     const d=smaDefs.find(x=>x.id===cp.dataset.smaColor); if(!d) return; d.color=cp.value; if(d.on){ applySmaDef(d); } legend(); hideHinfo();
+  }));
+  box.querySelectorAll('select[data-sma-width]').forEach(sel=>sel.addEventListener('change',()=>{
+    const d=smaDefs.find(x=>x.id===sel.dataset.smaWidth); if(!d) return; d.width=Number(sel.value)||1.5; if(d.on){ applySmaDef(d); } legend(); hideHinfo();
+  }));
+  box.querySelectorAll('select[data-sma-pattern]').forEach(sel=>sel.addEventListener('change',()=>{
+    const d=smaDefs.find(x=>x.id===sel.dataset.smaPattern); if(!d) return; d.pattern=sel.value||'solid'; if(d.on){ applySmaDef(d); } legend(); hideHinfo();
   }));
   box.querySelectorAll('[data-del-sma]').forEach(btn=>btn.addEventListener('click',()=>{
     const id=btn.dataset.delSma; const d=smaDefs.find(x=>x.id===id); if(!d) return; d.on=false; applySmaDef(d); smaDefs=smaDefs.filter(x=>x.id!==id); renderSmaRows(); legend(); hideHinfo(); syncIndCount();
@@ -1951,7 +1992,9 @@ function start(){
     if(!Number.isFinite(n) || n<2 || n>500){ alert('Enter SMA period between 2 and 500.'); return; }
     const id='sma'+n+'_'+Math.random().toString(36).slice(2,7);
     const color=($('smaColor')&&$('smaColor').value)||'#0ea5e9';
-    smaDefs.push({n:n,on:true,color:color,id:id,builtin:false});
+    const width=Number(($('smaWidth')&&$('smaWidth').value)||1.5);
+    const pattern=($('smaPattern')&&$('smaPattern').value)||'solid';
+    smaDefs.push({n:n,on:true,color:color,width:width,pattern:pattern,id:id,builtin:false});
     if($('smaPeriod')) $('smaPeriod').value='';
     renderSmaRows(); applySmaDef(smaDefs[smaDefs.length-1]); legend(); hideHinfo(); syncIndCount();
   });
