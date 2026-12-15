@@ -145,15 +145,25 @@ def _fetch_fundamentals(symbol: str, company: str = "") -> Dict[str, Any]:
         ticker = yf.Ticker(yahoo_symbol)
         quarterly_df = _statement(ticker, "quarterly")
         annual_df = _statement(ticker, "yearly")
+        try:
+            info = ticker.get_info() or {}
+        except Exception:
+            info = {}
+        try:
+            hist = ticker.history(period="10y", interval="1d", auto_adjust=False)
+        except Exception:
+            hist = None
     except Exception as exc:
         return _error_payload(sym, company, yahoo_symbol, str(exc))
 
-    quarterly = _rows_from_statement(quarterly_df, annual=False)
-    annual = _rows_from_statement(annual_df, annual=True)
-    if not quarterly and not annual:
+    quarterly = _qtr_rows(quarterly_df)
+    annual = _annual_rows(annual_df, hist)
+    metrics = _metrics(info, quarterly, annual)
+
+    if not quarterly and not annual and not any(v is not None for v in metrics.values()):
         return _error_payload(
             sym, company, yahoo_symbol,
-            "Yahoo Finance did not return usable income-statement data for this symbol.",
+            "Yahoo Finance did not return usable fundamentals for this symbol.",
         )
 
     return {
@@ -162,6 +172,7 @@ def _fetch_fundamentals(symbol: str, company: str = "") -> Dict[str, Any]:
         "yahoo_symbol": yahoo_symbol,
         "quarterly": quarterly,
         "annual": annual,
+        "metrics": metrics,
         "as_of": datetime.now().strftime("%d %b %Y"),
         "error": "",
     }
@@ -174,6 +185,7 @@ def _error_payload(symbol: str, company: str, yahoo_symbol: str, message: str) -
         "yahoo_symbol": yahoo_symbol,
         "quarterly": [],
         "annual": [],
+        "metrics": {"eps_growth": None, "pe": None, "pe_range_5y": None, "roe": None},
         "as_of": datetime.now().strftime("%d %b %Y"),
         "error": str(message or "Data unavailable"),
     }
@@ -186,17 +198,18 @@ def _statement(ticker: Any, freq: str) -> Optional[pd.DataFrame]:
         ("get_financials", {}),
     ) if freq == "yearly" else (
         ("get_income_stmt", {"freq": freq}),
+        ("income_stmt", {}),
         ("get_quarterly_financials", {}),
     )
     for name, kwargs in candidates:
-        fn = getattr(ticker, name, None)
-        if not callable(fn):
+        obj = getattr(ticker, name, None)
+        if obj is None:
             continue
         try:
-            frame = fn(**kwargs)
+            frame = obj(**kwargs) if callable(obj) else obj
         except TypeError:
             try:
-                frame = fn()
+                frame = obj() if callable(obj) else obj
             except Exception:
                 frame = None
         except Exception:
@@ -209,88 +222,189 @@ def _statement(ticker: Any, freq: str) -> Optional[pd.DataFrame]:
         frame = getattr(ticker, prop)
     except Exception:
         frame = None
+    if callable(frame):
+        try:
+            frame = frame()
+        except Exception:
+            frame = None
     return frame if isinstance(frame, pd.DataFrame) and not frame.empty else None
 
 
-def _rows_from_statement(frame: Optional[pd.DataFrame], annual: bool) -> List[Dict[str, Any]]:
+def _qtr_rows(frame: Optional[pd.DataFrame]) -> List[Dict[str, Any]]:
     if frame is None or frame.empty:
         return []
-
     rev_idx = _pick_index(frame, _REVENUE_KEYS)
     eps_idx = _pick_index(frame, _EPS_KEYS)
-    op_idx = _pick_index(frame, _OP_KEYS)
-    opm_idx = _pick_index(frame, _OPM_KEYS)
-    if rev_idx is None and eps_idx is None and op_idx is None and opm_idx is None:
+    if rev_idx is None and eps_idx is None:
         return []
-
     periods = _sorted_periods(frame)
     rows: List[Dict[str, Any]] = []
-    for i, col in enumerate(periods):
+    for i, col in enumerate(periods[:9]):
         revenue = _crore(_number(_value(frame, rev_idx, col))) if rev_idx is not None else None
         eps = _number(_value(frame, eps_idx, col)) if eps_idx is not None else None
-
-        opm = None
-        if opm_idx is not None:
-            direct_margin = _number(_value(frame, opm_idx, col))
-            if direct_margin is not None and abs(direct_margin) <= 100:
-                opm = direct_margin
-        if opm is None:
-            raw_revenue = _number(_value(frame, rev_idx, col)) if rev_idx is not None else None
-            raw_op = _number(_value(frame, op_idx, col)) if op_idx is not None else None
-            if raw_revenue not in (None, 0) and raw_op is not None:
-                opm = raw_op / raw_revenue * 100.0
-
-        prev_col = periods[i - 1] if i > 0 else None
-        yoy_col = _yoy_period(periods, i, annual)
-
-        prev_revenue = _crore(_number(_value(frame, rev_idx, prev_col))) if (rev_idx is not None and prev_col is not None) else None
-        prev_eps = _number(_value(frame, eps_idx, prev_col)) if (eps_idx is not None and prev_col is not None) else None
-        prev_opm = _opm_for(frame, rev_idx, op_idx, opm_idx, prev_col)
-
+        yoy_col = _yoy_period(periods, i, False)
         yoy_revenue = _crore(_number(_value(frame, rev_idx, yoy_col))) if (rev_idx is not None and yoy_col is not None) else None
         yoy_eps = _number(_value(frame, eps_idx, yoy_col)) if (eps_idx is not None and yoy_col is not None) else None
-        yoy_opm = _opm_for(frame, rev_idx, op_idx, opm_idx, yoy_col)
-
         rows.append({
-            "period": _period_label(col, annual),
-            "revenue": revenue,
+            "period": _period_label(col, False),
             "eps": eps,
-            "opm": opm,
-            "revQoq": _growth(revenue, prev_revenue) if not annual else None,
-            "revYoy": _growth(revenue, yoy_revenue),
-            "epsQoq": _growth(eps, prev_eps) if not annual else None,
-            "epsYoy": _growth(eps, yoy_eps),
-            "opmQoq": _delta(opm, prev_opm) if not annual else None,
-            "opmYoy": _delta(opm, yoy_opm),
+            "eps_chg": _growth(eps, yoy_eps),
+            "sales": revenue,
+            "sales_chg": _growth(revenue, yoy_revenue),
         })
     return rows
 
 
-def _opm_for(frame: pd.DataFrame, rev_idx: Any, op_idx: Any, opm_idx: Any, col: Any) -> Optional[float]:
-    if col is None:
-        return None
-    if opm_idx is not None:
-        direct = _number(_value(frame, opm_idx, col))
-        if direct is not None and abs(direct) <= 100:
-            return direct
-    raw_revenue = _number(_value(frame, rev_idx, col)) if rev_idx is not None else None
-    raw_op = _number(_value(frame, op_idx, col)) if op_idx is not None else None
-    if raw_revenue not in (None, 0) and raw_op is not None:
-        return raw_op / raw_revenue * 100.0
+def _annual_rows(frame: Optional[pd.DataFrame], hist: Optional[pd.DataFrame]) -> List[Dict[str, Any]]:
+    rows: List[Dict[str, Any]] = []
+    periods = _sorted_periods(frame) if isinstance(frame, pd.DataFrame) and not frame.empty else []
+    eps_idx = _pick_index(frame, _EPS_KEYS) if isinstance(frame, pd.DataFrame) and not frame.empty else None
+    seen_years = set()
+    for col in periods[:8]:
+        p = _as_period(col)
+        year = p.year if p else None
+        if year is None:
+            continue
+        seen_years.add(year)
+        eps = _number(_value(frame, eps_idx, col)) if eps_idx is not None else None
+        hi, lo = _year_price_range(hist, year)
+        rows.append({"year": str(year), "eps": eps, "hi": hi, "lo": lo})
+
+    # If income statement is sparse, still show price ranges for recent years
+    if len(rows) < 5 and isinstance(hist, pd.DataFrame) and not hist.empty:
+        years = _available_years(hist)
+        for y in years:
+            if y in seen_years:
+                continue
+            hi, lo = _year_price_range(hist, y)
+            rows.append({"year": str(y), "eps": None, "hi": hi, "lo": lo})
+            seen_years.add(y)
+            if len(rows) >= 8:
+                break
+    rows.sort(key=lambda r: int(r["year"]) if str(r.get("year", "")).isdigit() else 0, reverse=True)
+    return rows[:8]
+
+
+def _available_years(hist: pd.DataFrame) -> List[int]:
+    try:
+        idx = pd.to_datetime(hist.index)
+        years = sorted(set(int(y) for y in idx.year), reverse=True)
+        return years[:8]
+    except Exception:
+        return []
+
+
+def _year_price_range(hist: Optional[pd.DataFrame], year: int) -> tuple:
+    """Approx fiscal-year range ending Mar-<year> (Apr prev year to Mar year)."""
+    if hist is None or not isinstance(hist, pd.DataFrame) or hist.empty:
+        return (None, None)
+    try:
+        h = hist.copy()
+        h.index = pd.to_datetime(h.index)
+        if getattr(h.index, "tz", None) is not None:
+            h.index = h.index.tz_localize(None)
+        start = pd.Timestamp(year=year - 1, month=4, day=1)
+        end = pd.Timestamp(year=year, month=3, day=31, hour=23, minute=59, second=59)
+        mask = (h.index >= start) & (h.index <= end)
+        sub = h.loc[mask]
+        if sub.empty:
+            # fallback to calendar year
+            sub = h[h.index.year == int(year)]
+        if sub.empty or "High" not in sub.columns or "Low" not in sub.columns:
+            return (None, None)
+        hi = pd.to_numeric(sub["High"], errors="coerce").max()
+        lo = pd.to_numeric(sub["Low"], errors="coerce").min()
+        return (float(hi) if pd.notna(hi) else None, float(lo) if pd.notna(lo) else None)
+    except Exception:
+        return (None, None)
+
+
+def _metrics(info: Dict[str, Any], quarterly: List[Dict[str, Any]], annual: List[Dict[str, Any]]) -> Dict[str, Any]:
+    pe = _number(info.get("trailingPE")) or _number(info.get("forwardPE"))
+    roe = _number(info.get("returnOnEquity"))
+    if roe is not None and abs(roe) <= 1.5:
+        roe = roe * 100.0
+
+    # EPS growth rate: prefer latest annual EPS YoY, else TTM/annual proxy
+    eps_growth = None
+    annual_eps = [(r.get("year"), r.get("eps")) for r in annual if r.get("eps") is not None]
+    if len(annual_eps) >= 2:
+        cur = float(annual_eps[0][1])
+        prev = float(annual_eps[1][1])
+        eps_growth = _growth(cur, prev)
+    if eps_growth is None and len(quarterly) >= 5:
+        cur = quarterly[0].get("eps")
+        prev = quarterly[4].get("eps") if len(quarterly) > 4 else None
+        if cur is not None and prev is not None:
+            eps_growth = _growth(float(cur), float(prev))
+
+    # 5-year P/E range from annual EPS and yearly high/low
+    pe_vals = []
+    for r in annual[:5]:
+        eps = r.get("eps")
+        hi = r.get("hi")
+        lo = r.get("lo")
+        if eps is None or float(eps) == 0:
+            continue
+        e = float(eps)
+        if e > 0:
+            if hi is not None:
+                pe_vals.append(float(hi) / e)
+            if lo is not None:
+                pe_vals.append(float(lo) / e)
+        else:
+            # negative EPS: ignore for P/E range
+            pass
+    pe_range = None
+    if pe_vals:
+        lo_pe = min(pe_vals)
+        hi_pe = max(pe_vals)
+        if hi_pe > 0 and lo_pe >= 0:
+            pe_range = (lo_pe, hi_pe)
+
+    return {
+        "eps_growth": eps_growth,
+        "pe": pe,
+        "pe_range_5y": pe_range,
+        "roe": roe,
+    }
+
+
+
+def _pick_index(frame: pd.DataFrame, keys: tuple) -> Optional[Any]:
+    norm = {_norm(k): k for k in frame.index}
+    for key in keys:
+        nk = _norm(key)
+        if nk in norm:
+            return norm[nk]
+    for key in keys:
+        nk = _norm(key)
+        for idx_norm, idx in norm.items():
+            if nk in idx_norm or idx_norm in nk:
+                return idx
     return None
 
 
-def _sorted_periods(frame: pd.DataFrame) -> List[Any]:
-    columns = list(frame.columns)
-    def key(col: Any):
-        try:
-            return pd.to_datetime(col)
-        except Exception:
-            return pd.Timestamp.min
+def _value(frame: pd.DataFrame, idx: Any, col: Any) -> Any:
+    if idx is None:
+        return None
     try:
-        return sorted(columns, key=key, reverse=True)
+        return frame.loc[idx, col]
     except Exception:
-        return columns
+        return None
+
+
+def _sorted_periods(frame: pd.DataFrame) -> List[Any]:
+    cols = list(frame.columns)
+    dated = []
+    for c in cols:
+        p = _as_period(c)
+        if p is not None:
+            dated.append((p, c))
+    if dated:
+        dated.sort(key=lambda x: x[0], reverse=True)
+        return [c for _, c in dated]
+    return cols
 
 
 def _yoy_period(periods: List[Any], index: int, annual: bool) -> Optional[Any]:
@@ -310,76 +424,54 @@ def _yoy_period(periods: List[Any], index: int, annual: bool) -> Optional[Any]:
     return periods[fallback] if fallback < len(periods) else None
 
 
-def _as_period(value: Any):
+def _as_period(value: Any) -> Optional[pd.Timestamp]:
     try:
-        return pd.to_datetime(value).to_period("M")
+        ts = pd.to_datetime(value)
     except Exception:
         return None
+    if pd.isna(ts):
+        return None
+    return pd.Timestamp(ts)
 
 
 def _period_label(value: Any, annual: bool) -> str:
-    try:
-        stamp = pd.to_datetime(value)
-        return str(stamp.year) if annual else stamp.strftime("%b %Y")
-    except Exception:
-        return str(value)[:14]
-
-
-def _pick_index(frame: pd.DataFrame, keys: tuple) -> Any:
-    exact = {}
-    for idx in frame.index:
-        exact[_normalise(idx)] = idx
-    for key in keys:
-        found = exact.get(_normalise(key))
-        if found is not None:
-            return found
-    for idx in frame.index:
-        name = _normalise(idx)
-        if "growth" in name:
-            continue
-        if any(_normalise(key) in name for key in keys):
-            return idx
-    return None
-
-
-def _normalise(value: Any) -> str:
-    return re.sub(r"[^a-z0-9]", "", str(value or "").lower())
-
-
-def _value(frame: pd.DataFrame, idx: Any, col: Any) -> Any:
-    if idx is None or col is None:
-        return None
-    try:
-        return frame.at[idx, col]
-    except Exception:
-        return None
+    p = _as_period(value)
+    if p is None:
+        return str(value)
+    if annual:
+        return str(p.year)
+    # quarterly label like Sep-25
+    return f"{p.strftime('%b')}-{p.strftime('%y')}"
 
 
 def _number(value: Any) -> Optional[float]:
     try:
-        number = float(value)
-    except (TypeError, ValueError):
+        if value is None or (isinstance(value, float) and pd.isna(value)):
+            return None
+        if pd.isna(value):
+            return None
+        v = float(value)
+        if not pd.notna(v):
+            return None
+        return v
+    except Exception:
         return None
-    return None if number != number else number
 
 
 def _crore(value: Optional[float]) -> Optional[float]:
-    return None if value is None else value / 10_000_000.0
+    if value is None:
+        return None
+    return float(value) / 1e7
 
 
 def _growth(current: Optional[float], previous: Optional[float]) -> Optional[float]:
-    if current is None or previous in (None, 0):
+    if current is None or previous is None or previous == 0:
         return None
     return (current / previous - 1.0) * 100.0
 
 
-def _delta(current: Optional[float], previous: Optional[float]) -> Optional[float]:
-    if current is None or previous is None:
-        return None
-    return current - previous
-
-
-# ---------------------------- popup markup ----------------------------
+def _norm(text: Any) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", str(text or "").lower()).strip()
 
 def _modal_html(payload: Dict[str, Any]) -> str:
     data_json = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
@@ -391,191 +483,184 @@ def _modal_html(payload: Dict[str, Any]) -> str:
 _MODAL_TEMPLATE = r"""<!--MPF_MODAL--><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-:root{--bg:#fff;--fg:#1f2937;--line:rgba(100,116,139,.30);--soft:rgba(148,163,184,.14);
-  --good:#16a34a;--bad:#dc2626;--warn:#d97706;--muted:#64748b;--accent:#2563eb}
-html.dark{--good:#34d399;--bad:#f87171;--warn:#fbbf24;--muted:#94a3b8;--accent:#60a5fa}
+:root{--bg:#fff;--fg:#1f2937;--line:rgba(100,116,139,.28);--soft:rgba(148,163,184,.10);
+  --good:#16a34a;--bad:#dc2626;--muted:#64748b;--accent:#2563eb;--card:#f8fafc}
+html.dark{--good:#34d399;--bad:#f87171;--muted:#94a3b8;--accent:#60a5fa;--card:rgba(148,163,184,.08)}
 *{box-sizing:border-box}
-html,body{margin:0;padding:0;width:100%;height:100%;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--fg)}
-#mpf-overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;z-index:10}
+html,body{margin:0;padding:0;width:100%;height:100%;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--fg);background:transparent}
+#mpf-overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:14px;z-index:10}
 #mpf-backdrop{position:absolute;inset:0;background:rgba(15,23,42,.52)}
-#mpf-panel{position:relative;width:min(980px,100%);max-height:88vh;overflow:auto;background:var(--bg);color:var(--fg);
-  border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.35);padding:18px 20px 16px}
-#mpf-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px}
-#mpf-head h2{margin:0;font-size:1.15rem;font-weight:800;letter-spacing:.01em}
-#mpf-head h2 span{color:var(--muted);font-weight:700;font-size:.82rem}
-#mpf-head p{margin:3px 0 0;font-size:.78rem;color:var(--muted);font-weight:600}
-#mpf-close{flex:none;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:transparent;
-  color:var(--fg);font-size:1.15rem;line-height:1;cursor:pointer}
+#mpf-panel{position:relative;width:min(980px,100%);max-height:92vh;overflow:auto;background:var(--bg);color:var(--fg);
+  border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.35);padding:16px 18px 14px}
+#mpf-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
+#mpf-head h2{margin:0;font-size:1.08rem;font-weight:800;letter-spacing:.01em}
+#mpf-head h2 span{color:var(--muted);font-weight:700;font-size:.8rem}
+#mpf-head p{margin:3px 0 0;font-size:.74rem;color:var(--muted);font-weight:600}
+#mpf-close{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:transparent;
+  color:var(--fg);font-size:1.1rem;line-height:1;cursor:pointer}
 #mpf-close:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
-#mpf-controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:0 0 10px}
-.grp{display:flex;align-items:center;gap:6px}
-.grp>span{font-size:.70rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
-.seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:999px;background:var(--soft)}
-.seg button{border:0;background:transparent;color:var(--muted);border-radius:999px;padding:5px 10px;
-  font:700 .75rem/1.2 inherit;cursor:pointer}
-.seg button.on{background:var(--bg);color:var(--fg);box-shadow:0 1px 4px rgba(0,0,0,.16)}
-#mpf-meta{font-size:.72rem;color:var(--muted);font-weight:600;margin:0 0 8px}
-#mpf-table-wrap{overflow:auto;border:1px solid var(--line);border-radius:10px}
-table{width:100%;border-collapse:collapse;font-size:.78rem;font-variant-numeric:tabular-nums}
-th,td{padding:7px 9px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right}
-th{position:sticky;top:0;background:var(--bg);font-weight:800;font-size:.71rem;color:var(--muted);z-index:1}
-th:first-child,td:first-child{text-align:left;font-weight:800}
-tbody tr:hover{background:var(--soft)}
+.grid{display:grid;grid-template-columns:1.35fr .95fr;gap:12px;align-items:start}
+.card{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 10px 8px;min-width:0}
+.card h3{margin:0 0 8px;font-size:.82rem;font-weight:800;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card h3 small{font-size:.68rem;color:var(--muted);font-weight:700}
+.tblwrap{overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:.76rem;font-variant-numeric:tabular-nums}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right}
+th{font-weight:800;font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+th:first-child,td:first-child{text-align:left;font-weight:700}
 tbody tr:last-child td{border-bottom:0}
-.pos{color:var(--good);font-weight:800}.neg{color:var(--bad);font-weight:800}.mut{color:var(--muted);font-weight:700}
-.badge{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:20px;padding:0 6px;
-  border-radius:999px;font-weight:800;font-size:.74rem}
-.badge.good{background:rgba(22,163,74,.16);color:var(--good)}
-.badge.bad{background:rgba(220,38,38,.14);color:var(--bad)}
-.badge.warn{background:rgba(217,119,6,.16);color:var(--warn)}
-.badge.na{background:var(--soft);color:var(--muted)}
-.empty{padding:22px 14px;text-align:center;color:var(--muted);font-weight:600;font-size:.84rem}
-#mpf-foot{margin:9px 0 0;font-size:.70rem;line-height:1.4;color:var(--muted);font-weight:600}
-@media(max-width:640px){
-  #mpf-overlay{padding:8px}#mpf-panel{padding:14px 12px;max-height:94vh}
-  #mpf-head h2{font-size:1rem}.grp>span{display:none}
-  th,td{padding:6px 7px;font-size:.72rem}
-}
+tbody tr:hover{background:var(--soft)}
+.pos{color:var(--good);font-weight:800}.neg{color:var(--bad);font-weight:800}.mut{color:var(--muted)}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+.metric{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 12px;min-width:0}
+.metric .k{font-size:.67rem;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
+.metric .v{font-size:1.05rem;font-weight:800;line-height:1.2}
+.metric .v.good{color:var(--good)} .metric .v.bad{color:var(--bad)}
+.metric .s{margin-top:3px;font-size:.67rem;color:var(--muted);font-weight:600}
+.empty{padding:18px 10px;text-align:center;color:var(--muted);font-weight:600;font-size:.8rem}
+#mpf-foot{margin:10px 2px 0;font-size:.67rem;line-height:1.45;color:var(--muted);font-weight:600}
+@media(max-width:860px){.grid{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){#mpf-overlay{padding:8px}#mpf-panel{padding:12px 10px}.metrics{grid-template-columns:1fr 1fr}.metric .v{font-size:.96rem}th,td{padding:6px 6px;font-size:.72rem}}
 </style></head><body>
 <div id="mpf-overlay" role="dialog" aria-modal="true" aria-label="Fundamentals snapshot">
   <div id="mpf-backdrop"></div>
   <section id="mpf-panel">
     <div id="mpf-head">
-      <div><h2>Fundamental snapshot · __SYMBOL__ <span>__COMPANY__</span></h2>
-      <p>Quick QoQ / YoY check · EPS, revenue, margin and a simple signal count</p></div>
-      <button id="mpf-close" type="button" aria-label="Close fundamentals">×</button>
+      <div>
+        <h2>Fundamental snapshot ? __SYMBOL__ <span>__COMPANY__</span></h2>
+        <p id="mpf-sub">Quarterly / Annual fundamentals (Yahoo Finance)</p>
+      </div>
+      <button id="mpf-close" type="button" aria-label="Close fundamentals">?</button>
     </div>
-    <div id="mpf-controls">
-      <div class="grp"><span>Period</span><div class="seg" id="seg-mode">
-        <button type="button" data-group="mode" data-value="quarterly" class="on">Quarterly</button>
-        <button type="button" data-group="mode" data-value="annual">Annual</button>
-      </div></div>
-      <div class="grp"><span>View</span><div class="seg" id="seg-view">
-        <button type="button" data-group="view" data-value="qoq">QoQ</button>
-        <button type="button" data-group="view" data-value="yoy">YoY</button>
-        <button type="button" data-group="view" data-value="both" class="on">Both</button>
-      </div></div>
-      <div class="grp"><span>Window</span><div class="seg" id="seg-window">
-        <button type="button" data-group="window" data-value="4" class="on">Last 4</button>
-        <button type="button" data-group="window" data-value="8">Last 8</button>
-      </div></div>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Quarterly <small>Qtr results</small></h3>
+        <div class="tblwrap" id="qtr-wrap"></div>
+      </div>
+      <div class="card">
+        <h3>Annual <small>EPS &amp; price range (FY)</small></h3>
+        <div class="tblwrap" id="ann-wrap"></div>
+      </div>
     </div>
-    <div id="mpf-meta"></div>
-    <div id="mpf-table-wrap"></div>
-    <p id="mpf-foot">Source: Yahoo Finance via yfinance · unofficial data, may be delayed or incomplete. Missing values show —. Score is a simple count of positive signals, not a rating or recommendation. Data is temporary and session-only.</p>
+
+    <div class="metrics" id="metrics"></div>
+    <p id="mpf-foot"></p>
   </section>
 </div>
 <script>
 const DATA=__DATA__;
-const state={mode:'quarterly',view:'both',window:4};
 const $=s=>document.querySelector(s);
-const esc=s=>String(s==null?'':s).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function n(v){return typeof v==='number' && isFinite(v);}
+function fmtNum(v,d){ if(!n(v)) return '?'; const x=Number(v); const abs=Math.abs(x); const dp=(d!=null)?d:(abs>=100?0:(abs>=10?1:2)); return x.toLocaleString('en-IN',{minimumFractionDigits:dp,maximumFractionDigits:dp}); }
+function fmtPct(v){ if(!n(v)) return '?'; const x=Number(v); const s=(x>0?'+':'')+Math.round(x)+'%'; return s; }
+function pctClass(v){ if(!n(v)) return 'mut'; return v>0?'pos':(v<0?'neg':'mut'); }
+function fmtPrice(v){ if(!n(v)) return '?'; return Number(v).toLocaleString('en-IN',{maximumFractionDigits:0}); }
+function fmtEps(v){ if(!n(v)) return '?'; const x=Number(v); const dp=Math.abs(x)>=100?1:2; return x.toLocaleString('en-IN',{minimumFractionDigits:dp,maximumFractionDigits:dp}); }
 
-function applyTheme(){
-  let bg='#ffffff',fg='#1f2937';
-  try{
-    const app=parent.document.querySelector('.stApp');
-    if(app){const cs=parent.getComputedStyle(app);
-      if(cs.backgroundColor && cs.backgroundColor!=='rgba(0, 0, 0, 0)')bg=cs.backgroundColor;
-      if(cs.color)fg=cs.color;}
-  }catch(e){}
-  const nums=s=>(String(s).match(/[\d.]+/g)||[]).map(Number);
-  const b=nums(bg),f=nums(fg);
-  if(b.length<3||f.length<3){const dark=matchMedia('(prefers-color-scheme: dark)').matches;
-    bg=dark?'#0e1117':'#ffffff';fg=dark?'#fafafa':'#1f2937';}
-  const bb=nums(bg),ff=nums(fg);
-  const dark=(0.299*bb[0]+0.587*bb[1]+0.114*bb[2])<128;
-  document.documentElement.style.setProperty('--bg',bg);
-  document.documentElement.style.setProperty('--fg',fg);
-  document.documentElement.classList.toggle('dark',dark);
+function renderQtr(){
+  const rows=(DATA.quarterly||[]).slice(0,9);
+  if(!rows.length){ $('#qtr-wrap').innerHTML='<div class="empty">No quarterly data available.</div>'; return; }
+  let html='<table><thead><tr><th>Quarter</th><th>EPS</th><th>%Chg</th><th>Sales (Cr)</th><th>%Chg</th></tr></thead><tbody>';
+  for(const r of rows){
+    html+='<tr>'+
+      '<td>'+esc(r.period||'?')+'</td>'+
+      '<td>'+fmtEps(r.eps)+'</td>'+
+      '<td class="'+pctClass(r.eps_chg)+'">'+fmtPct(r.eps_chg)+'</td>'+
+      '<td>'+fmtNum(r.sales, (n(r.sales)&&Math.abs(r.sales)>=100)?1:2)+'</td>'+
+      '<td class="'+pctClass(r.sales_chg)+'">'+fmtPct(r.sales_chg)+'</td>'+
+    '</tr>';
+  }
+  html+='</tbody></table>';
+  $('#qtr-wrap').innerHTML=html;
 }
+
+function renderAnnual(){
+  const rows=(DATA.annual||[]).slice(0,8);
+  if(!rows.length){ $('#ann-wrap').innerHTML='<div class="empty">No annual data available.</div>'; return; }
+  let html='<table><thead><tr><th>Year (MAR)</th><th>EPS (INR)</th><th>Price HI</th><th>Price LO</th></tr></thead><tbody>';
+  for(const r of rows){
+    html+='<tr>'+
+      '<td>'+esc(r.year||'?')+'</td>'+
+      '<td>'+fmtEps(r.eps)+'</td>'+
+      '<td>'+fmtPrice(r.hi)+'</td>'+
+      '<td>'+fmtPrice(r.lo)+'</td>'+
+    '</tr>';
+  }
+  html+='</tbody></table>';
+  $('#ann-wrap').innerHTML=html;
+}
+
+function metricCard(label, value, sub, cls){
+  return '<div class="metric"><div class="k">'+esc(label)+'</div><div class="v '+(cls||'')+'">'+esc(value)+'</div>'+(sub?'<div class="s">'+esc(sub)+'</div>':'')+'</div>';
+}
+function renderMetrics(){
+  const m=DATA.metrics||{};
+  const eg=m.eps_growth;
+  const pe=m.pe;
+  const pr=m.pe_range_5y;
+  const roe=m.roe;
+  const egVal = n(eg)?fmtPct(eg):'?';
+  const egCls = n(eg)?(eg>=0?'good':'bad'):'';
+  const peVal = n(pe)?fmtNum(pe, pe>=100?0:1):'?';
+  let prVal='?';
+  if(Array.isArray(pr) && pr.length===2 && n(pr[0]) && n(pr[1])){
+    prVal = Math.round(pr[0]) + ' - ' + Math.round(pr[1]);
+  }
+  const roeVal = n(roe)?(Math.round(roe)+'%'):'?';
+  const roeCls = n(roe)?(roe>=15?'good':(roe<0?'bad':'')) : '';
+  $('#metrics').innerHTML =
+    metricCard('EPS Growth Rate', egVal, 'Latest annual EPS vs previous year', egCls) +
+    metricCard('P/E Ratio', peVal, 'Trailing / current', '') +
+    metricCard('5-Year P/E Range', prVal, 'From annual EPS & FY price range', '') +
+    metricCard('Return on Equity', roeVal, 'ROE', roeCls);
+}
+
+function render(){
+  const err=DATA.error;
+  if(err){
+    $('#qtr-wrap').innerHTML='<div class="empty">'+esc(err)+'</div>';
+    $('#ann-wrap').innerHTML='<div class="empty">?</div>';
+    $('#metrics').innerHTML='';
+  } else {
+    renderQtr(); renderAnnual(); renderMetrics();
+  }
+  const asof=DATA.as_of?('As of '+DATA.as_of+' ? '):'';
+  $('#mpf-sub').textContent = (DATA.company?DATA.company+' ? ':'') + 'Quarterly / Annual fundamentals (Yahoo Finance)';
+  $('#mpf-foot').textContent = asof + 'Source: Yahoo Finance via yfinance (unofficial). Price HI/LO uses FY range (Apr?Mar) from Yahoo price history; P/E range is approximate. Values may differ from Screener/exchange data. Temporary session-only view.';
+}
+
 function closeModal(){
-  try{const f=window.frameElement;if(f)f.style.display='none';}catch(e){}
+  try{window.frameElement.style.display='none';}catch(e){}
   try{const f=parent.document.getElementById('mpf-modal-frame');if(f)f.style.display='none';}catch(e){}
   try{parent.document.querySelectorAll('iframe[srcdoc*="MPF_MODAL"]').forEach(f=>{if(f!==window.frameElement)f.style.display='none';});}catch(e){}
-  const o=$('#mpf-overlay');if(o)o.style.display='none';
+  document.body.innerHTML='';
 }
-try{if(window.frameElement){window.frameElement.style.display='block';window.frameElement.style.position='fixed';
-  window.frameElement.style.inset='0';window.frameElement.style.width='100vw';window.frameElement.style.height='100vh';
-  window.frameElement.style.zIndex='2147483647';}}catch(e){}
 
-function fmtNum(v,d=1){return v==null||isNaN(v)?'—':Number(v).toFixed(d)}
-function pct(v){if(v==null||isNaN(v))return '<span class="mut">—</span>';
-  const c=v>0?'pos':(v<0?'neg':'mut');return '<span class="'+c+'">'+(v>0?'+':'')+Number(v).toFixed(1)+'%</span>'}
-function pp(v){if(v==null||isNaN(v))return '<span class="mut">—</span>';
-  const c=v>0?'pos':(v<0?'neg':'mut');return '<span class="'+c+'">'+(v>0?'+':'')+Number(v).toFixed(1)+' pp</span>'}
-function badge(kind,text){return '<span class="badge '+kind+'">'+text+'</span>'}
-function pairs(){return state.mode==='annual'?[['revYoy','epsYoy']]:[['revQoq','epsQoq'],['revYoy','epsYoy']]}
-function bothState(r){
-  const ps=pairs();let good=0,bad=0,mixed=0,valid=0;
-  ps.forEach(p=>{const a=r[p[0]],b=r[p[1]];
-    if(a!=null&&b!=null)valid++;
-    if(a!=null&&b!=null&&a>0&&b>0)good++;
-    else if(a!=null&&b!=null&&a<0&&b<0)bad++;
-    else mixed++;});
-  if(!valid)return badge('na','—');
-  if(good===ps.length)return badge('good','✓');
-  if(bad===ps.length)return badge('bad','✕');
-  return badge('warn','~');
+function applyTheme(){
+  try{
+    let doc=null;
+    try{doc=window.parent&&window.parent.document;}catch(e){}
+    const root=doc?doc.documentElement:document.documentElement;
+    const hasDark=root.classList.contains('dark')||root.getAttribute('data-theme')==='dark';
+    document.documentElement.classList.toggle('dark', !!hasDark);
+    const bg=getComputedStyle(root).getPropertyValue('--mp-card').trim() || (hasDark?'#1e293b':'#ffffff');
+    const fg=getComputedStyle(root).getPropertyValue('--mp-text').trim() || (hasDark?'#f8fafc':'#1f2937');
+    const line=getComputedStyle(root).getPropertyValue('--mp-line').trim();
+    const accent=getComputedStyle(root).getPropertyValue('--mp-accent').trim();
+    const st=document.documentElement.style;
+    if(bg) st.setProperty('--bg', bg);
+    if(fg) st.setProperty('--fg', fg);
+    if(line) st.setProperty('--line', line);
+    if(accent) st.setProperty('--accent', accent);
+  }catch(e){
+    try{ document.documentElement.classList.toggle('dark', !!(window.parent && window.parent.matchMedia && window.parent.matchMedia('(prefers-color-scheme: dark)').matches)); }catch(e2){}
+  }
 }
-function score(r){
-  const keys=state.mode==='annual'?['revYoy','epsYoy','opmYoy']:
-    (state.view==='qoq'?['revQoq','epsQoq','opmQoq']:
-     state.view==='yoy'?['revYoy','epsYoy','opmYoy']:
-     ['revQoq','epsQoq','revYoy','epsYoy','opmQoq','opmYoy']);
-  const usable=keys.filter(k=>r[k]!=null);
-  if(!usable.length)return badge('na','—');
-  const hit=usable.filter(k=>r[k]>0).length;
-  const kind=hit===usable.length?'good':(hit===0?'bad':'warn');
-  return badge(kind,hit+'/'+usable.length);
-}
-function columns(){
-  const c=[{k:'period',t:'Period',f:v=>esc(v)},
-           {k:'revenue',t:'Revenue ₹ Cr',f:v=>fmtNum(v,1)}];
-  const incQ=state.mode!=='annual'&&(state.view==='qoq'||state.view==='both');
-  const incY=state.mode==='annual'||state.view==='yoy'||state.view==='both';
-  if(incQ)c.push({k:'revQoq',t:'Revenue QoQ %',f:pct});
-  if(incY)c.push({k:'revYoy',t:'Revenue YoY %',f:pct});
-  c.push({k:'eps',t:'EPS ₹',f:v=>fmtNum(v,2)});
-  if(incQ)c.push({k:'epsQoq',t:'EPS QoQ %',f:pct});
-  if(incY)c.push({k:'epsYoy',t:'EPS YoY %',f:pct});
-  c.push({k:'opm',t:'OPM %',f:v=>fmtNum(v,1)});
-  if(incQ)c.push({k:'opmQoq',t:'OPM Δ QoQ',f:pp});
-  if(incY)c.push({k:'opmYoy',t:'OPM Δ YoY',f:pp});
-  c.push({k:'both',t:'Both',f:bothState,raw:true},
-         {k:'score',t:'Score',f:score,raw:true});
-  return c;
-}
-function syncControls(){
-  ['mode','view','window'].forEach(g=>{
-    document.querySelectorAll('button[data-group="'+g+'"]').forEach(b=>{
-      b.classList.toggle('on',String(b.dataset.value)===String(state[g]));
-    });});
-  document.querySelectorAll('button[data-group="window"]').forEach(b=>{
-    b.textContent=state.mode==='annual'?('Last '+b.dataset.value+' yrs'):('Last '+b.dataset.value);
-  });
-}
-function renderTable(){
-  if(DATA.error){$('#mpf-table-wrap').innerHTML='<div class="empty">'+esc(DATA.error)+'</div>';return;}
-  let rows=(DATA[state.mode]||[]).slice(0,state.window);
-  if(!rows.length){$('#mpf-table-wrap').innerHTML='<div class="empty">No usable periods returned by Yahoo Finance for this view.</div>';return;}
-  const cols=columns();
-  let h='<table><thead><tr>'+cols.map(c=>'<th title="'+esc(c.t)+'">'+esc(c.t)+'</th>').join('')+'</tr></thead><tbody>';
-  rows.forEach(r=>{h+='<tr>'+cols.map(c=>'<td>'+(c.raw?c.f(r):c.f(r[c.k]))+'</td>').join('')+'</tr>';});
-  h+='</tbody></table>';
-  $('#mpf-table-wrap').innerHTML=h;
-  const label=state.mode==='annual'?'annual periods':'quarters';
-  $('#mpf-meta').textContent=(DATA.yahoo_symbol||DATA.symbol)+' · '+label+' newest first · fetched '+esc(DATA.as_of||'')+
-    (DATA.from_session_cache?' · session cache':' · fetched on click');
-}
-document.getElementById('mpf-controls').addEventListener('click',e=>{
-  const b=e.target.closest('button[data-group]');if(!b)return;
-  state[b.dataset.group]=b.dataset.group==='window'?parseInt(b.dataset.value,10):b.dataset.value;
-  if(state.mode==='annual'&&state.view==='qoq')state.view='yoy';
-  syncControls();renderTable();
-});
+
 $('#mpf-close').addEventListener('click',closeModal);
 $('#mpf-backdrop').addEventListener('click',closeModal);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
-applyTheme();syncControls();renderTable();
+applyTheme(); render();
 </script></body></html>"""
