@@ -165,6 +165,7 @@ def _fetch_fundamentals(symbol: str, company: str = "") -> Dict[str, Any]:
         "quarterly": quarterly,
         "annual": annual,
         "metrics": metrics,
+        "compounded": screener.get("compounded") or [],
         "as_of": datetime.now().strftime("%d %b %Y"),
         "error": error,
         "source": "Screener.in",
@@ -273,7 +274,10 @@ def _fetch_screener(symbol: str) -> Dict[str, Any]:
     if len(eps_vals) >= 2:
         out["eps_growth"] = _growth(float(eps_vals[0]), float(eps_vals[1]))
 
-    out["ok"] = bool(out["quarterly"] or out["annual_eps"] or out["pe"] is not None or out["roe"] is not None)
+    # Compounded growth / CAGR / ROE history cards
+    out["compounded"] = _screener_compounded_cards(soup)
+
+    out["ok"] = bool(out["quarterly"] or out["annual_eps"] or out["pe"] is not None or out["roe"] is not None or out["compounded"])
     if not out["ok"]:
         out["error"] = "Screener data not found for this symbol."
     out["url"] = used_url
@@ -396,6 +400,52 @@ def _parse_num(text: Any) -> Optional[float]:
 def _parse_pct(text: Any) -> Optional[float]:
     v = _parse_num(text)
     return v
+
+
+def _screener_compounded_cards(soup) -> List[Dict[str, Any]]:
+    """Extract Screener 'Compounded Sales/Profit Growth', 'Stock Price CAGR', 'Return on Equity' tables."""
+    wanted = [
+        "Compounded Sales Growth",
+        "Compounded Profit Growth",
+        "Stock Price CAGR",
+        "Return on Equity",
+    ]
+    out: List[Dict[str, Any]] = []
+    seen = set()
+    for table in soup.find_all("table"):
+        rows = _screener_table_rows(table)
+        if not rows:
+            continue
+        title = str(rows[0][0] or "").strip() if len(rows[0]) == 1 else ""
+        if not title:
+            # sometimes title is in th spanning
+            th = table.find("th")
+            if th and th.get("colspan"):
+                title = th.get_text(" ", strip=True)
+        title_norm = title.lower().strip()
+        match = None
+        for w in wanted:
+            if title_norm == w.lower():
+                match = w
+                break
+        if not match or match in seen:
+            continue
+        items = []
+        for row in rows[1:]:
+            if len(row) < 2:
+                continue
+            label = str(row[0]).strip().rstrip(":")
+            value = str(row[1]).strip()
+            if not label:
+                continue
+            items.append({"label": label, "value": value if value and value != "%" else "?"})
+        if items:
+            out.append({"title": match, "items": items})
+            seen.add(match)
+    # keep requested order
+    order = {w:i for i,w in enumerate(wanted)}
+    out.sort(key=lambda x: order.get(x.get("title"), 99))
+    return out
 
 
 def _pick_index(frame: pd.DataFrame, keys: tuple) -> Optional[Any]:
@@ -544,8 +594,17 @@ tbody tr:hover{background:var(--soft)}
 .metric .v{font-size:1.05rem;font-weight:800;line-height:1.2}
 .metric .v.good{color:var(--good)} .metric .v.bad{color:var(--bad)}
 .metric .s{margin-top:3px;font-size:.67rem;color:var(--muted);font-weight:600}
+.cmp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+.cmp{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 12px;min-width:0}
+.cmp .t{font-size:.72rem;font-weight:800;color:var(--fg);margin-bottom:8px;line-height:1.25}
+.cmp .row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px dashed rgba(100,116,139,.18);font-size:.73rem}
+.cmp .row:last-child{border-bottom:0;padding-bottom:0}
+.cmp .k{color:var(--muted);font-weight:700}
+.cmp .val{font-weight:800;font-variant-numeric:tabular-nums}
+.cmp .val.good{color:var(--good)} .cmp .val.bad{color:var(--bad)} .cmp .val.mut{color:var(--muted)}
 .empty{padding:18px 10px;text-align:center;color:var(--muted);font-weight:600;font-size:.8rem}
 #mpf-foot{margin:10px 2px 0;font-size:.67rem;line-height:1.45;color:var(--muted);font-weight:600}
+@media(max-width:980px){.cmp-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:860px){.grid{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:520px){#mpf-overlay{padding:8px}#mpf-panel{padding:12px 10px}.metrics{grid-template-columns:1fr 1fr}.metric .v{font-size:.96rem}th,td{padding:6px 6px;font-size:.72rem}}
 </style></head><body>
@@ -572,6 +631,7 @@ tbody tr:hover{background:var(--soft)}
     </div>
 
     <div class="metrics" id="metrics"></div>
+    <div id="compounded" class="cmp-grid"></div>
     <p id="mpf-foot"></p>
   </section>
 </div>
@@ -636,6 +696,33 @@ function renderMetrics(){
     metricCard('Return on Equity', roeVal, 'ROE (Screener)', roeCls);
 }
 
+function valClass(v){
+  const s=String(v==null?'':v).trim();
+  if(!s || s==='?' || s==='%') return 'mut';
+  const m=s.match(/[-+]?\d*\.?\d+/);
+  if(!m) return 'mut';
+  const n=parseFloat(m[0]);
+  if(!isFinite(n)) return 'mut';
+  if(n>0) return 'good';
+  if(n<0) return 'bad';
+  return 'mut';
+}
+function renderCompounded(){
+  const cards = DATA.compounded || [];
+  if(!cards.length){ $('#compounded').innerHTML=''; return; }
+  let html='';
+  for(const c of cards){
+    html += '<div class="cmp"><div class="t">'+esc(c.title||'')+'</div>';
+    const items = c.items || [];
+    for(const it of items){
+      const v = (it.value==null||String(it.value).trim()==='') ? '?' : String(it.value).trim();
+      html += '<div class="row"><span class="k">'+esc(it.label||'')+'</span><span class="val '+valClass(v)+'">'+esc(v)+'</span></div>';
+    }
+    html += '</div>';
+  }
+  $('#compounded').innerHTML = html;
+}
+
 function render(){
   const err=DATA.error;
   if(err){
@@ -643,7 +730,7 @@ function render(){
     $('#ann-wrap').innerHTML='<div class="empty">?</div>';
     $('#metrics').innerHTML='';
   } else {
-    renderQtr(); renderAnnual(); renderMetrics();
+    renderQtr(); renderAnnual(); renderMetrics(); renderCompounded();
   }
   const asof=DATA.as_of?('As of '+DATA.as_of+' ? '):'';
   const stype = DATA.statement_type || 'Consolidated/Standalone';
