@@ -47,6 +47,9 @@ import model_portfolio as portfolio  # noqa: E402
 # --- MOMENTUM PORTFOLIO START (rollback-safe) ---
 import momentum_portfolio as momentum  # noqa: E402
 # --- MOMENTUM PORTFOLIO END ---
+# --- WATCHLIST START (rollback-safe local feature) ---
+import watchlist_store as wl  # noqa: E402
+# --- WATCHLIST END ---
 
 CACHE_HOURS = 6
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -99,12 +102,13 @@ MP_RANKED_VIEWS = (
     ("Top 20", "◎", "list-top20"),
 )
 MP_LIST_VIEWS = (
-    ("Master List", "▣", "list-master"),
-    ("Monthly Model Portfolio", "◫", "portfolio"),
-    ("Momentum Portfolio", "◭", "momentum-portfolio"),
-    ("Weekly Shortlist", "✓", "list-weekly"),
-    ("Monthly Shortlist", "★", "list-monthly"),
-    ("MF Inflow", "₹", "list-mf"),
+    ("Watchlist", "?", "list-watchlist"),
+    ("Master List", "?", "list-master"),
+    ("Monthly Model Portfolio", "?", "portfolio"),
+    ("Momentum Portfolio", "?", "momentum-portfolio"),
+    ("Weekly Shortlist", "?", "list-weekly"),
+    ("Monthly Shortlist", "?", "list-monthly"),
+    ("MF Inflow", "?", "list-mf"),
 )
 MP_SETTINGS_VIEWS = (
     ("Universe & liquidity", "◎", "settings-universe"),
@@ -126,6 +130,7 @@ MP_VIEW_SCREENS = {
     "scan-pocket": "Pocket Pivot",
     "scan-stage1": "Stage 1 Bases",
     "scan-bluedot": "RS Blue Dot",
+    "list-watchlist": "Watchlist",
     "list-master": "Master List",
     "portfolio": "Monthly Model Portfolio",
     "momentum-portfolio": "Momentum Portfolio",
@@ -2306,11 +2311,20 @@ def _chart_step(delta: int) -> None:
         st.session_state["_chart_symbol_pick"] = symbol
 
 
+def _toggle_watchlist_symbol(symbol: str) -> None:
+    items, added = wl.toggle_symbol(symbol)
+    st.session_state["watchlist_symbols"] = items
+    st.session_state["_watchlist_toast"] = f"{'Added' if added else 'Removed'} {str(symbol).upper()} {'to' if added else 'from'} watchlist"
+
+
 def _show_symbol_chart_dialog(symbol: str) -> None:
     # The dialog stays open while the user switches stocks, so prefer the live
     # session symbol over the argument captured when it first opened.
     symbol = str(st.session_state.get("_chart_view_symbol") or symbol).strip().upper()
     st.markdown(_DIALOG_CSS, unsafe_allow_html=True)   # compact toolbar and spacing for this dialog
+    _wl_toast = st.session_state.pop("_watchlist_toast", None)
+    if _wl_toast:
+        st.toast(_wl_toast)
 
     # --- CHART STOCK SWITCHER START (presentation only) ---
     rated_symbols = sorted(result["Symbol"].dropna().astype(str).unique())
@@ -2333,7 +2347,7 @@ def _show_symbol_chart_dialog(symbol: str) -> None:
     index = context.index(symbol)
     context_label = st.session_state.get("_chart_context_label") or "Rated stocks"
     with st.container(key="chart-toolbar"):
-        c_pick, c_prev, c_next, c_fund = st.columns([4.2, 0.52, 0.52, 0.56], gap="small", vertical_alignment="center")
+        c_pick, c_prev, c_next, c_wl, c_fund = st.columns([4.0, 0.48, 0.48, 0.48, 0.56], gap="small", vertical_alignment="center")
         with c_pick:
             st.selectbox("Switch stock", rated_symbols, key="_chart_symbol_pick",
                          format_func=_chart_option, label_visibility="collapsed",
@@ -2345,6 +2359,12 @@ def _show_symbol_chart_dialog(symbol: str) -> None:
             st.button(">", key="chart_next", use_container_width=True,
                       disabled=index >= len(context) - 1,
                       on_click=_chart_step, args=(1,), help=f"Next stock in {context_label}")
+        with c_wl:
+            _in_wl = wl.is_saved(symbol, st.session_state.get("watchlist_symbols"))
+            st.button("?" if _in_wl else "?", key=f"chart_wl_{symbol}",
+                      use_container_width=True,
+                      help=("Remove from watchlist" if _in_wl else "Add to watchlist"),
+                      on_click=_toggle_watchlist_symbol, args=(symbol,))
         with c_fund:
             fp.render_launcher(symbol, context="chart_dialog", inline=True)
     st.caption(f"{context_label} | {index + 1} of {len(context)}")
@@ -2447,6 +2467,9 @@ SCREEN_TABS = {
     "Pocket Pivot": "pocket",
     "Stage 1 Bases": "bases",
     "RS Blue Dot": "blue_dot",
+    # --- WATCHLIST START (rollback-safe screen) ---
+    "Watchlist": "watchlist",
+    # --- WATCHLIST END ---
     # --- MASTER LIST START (rollback-safe) ---
     "Master List": "master",
     # --- MASTER LIST END ---
@@ -2485,6 +2508,9 @@ SCREEN_DESCRIPTIONS = {
     "pocket": "Pocket pivots: an up day whose volume exceeds the largest down-day volume of the prior 10 sessions, near or reclaiming the 10/50-day average.",
     "bases": "Early sideways bases around a flat long-term moving average.",
     "blue_dot": "Stocks whose relative-strength line leads price to a 52-week high.",
+    # --- WATCHLIST START (rollback-safe screen) ---
+    "watchlist": "Your saved stocks (local watchlist.json). Add/remove from chart or this screen; survives app restart/logout on this machine.",
+    # --- WATCHLIST END ---
     # --- MASTER LIST START (rollback-safe) ---
     "master": "One deduplicated list of every stock found by the other screens, with a weighted Confluence Score and A/B/C tier.",
     # --- MASTER LIST END ---
@@ -3024,6 +3050,59 @@ elif active_screen == "blue_dot":
     show(blue, "blue_dot", f"RS line at a 52-week high while price is still more than 2% below its own high "
                            f"(RS ≥ {pref_rs}).")
 # --- MASTER LIST START (rollback-safe screen) ---
+
+# ---------------- Watchlist (local, rollback-safe) ----------------
+elif active_screen == "watchlist":
+    st.session_state.setdefault("watchlist_symbols", wl.load_watchlist())
+    if not st.session_state.get("_watchlist_loaded_once"):
+        st.session_state["watchlist_symbols"] = wl.load_watchlist()
+        st.session_state["_watchlist_loaded_once"] = True
+
+    wl_syms = list(dict.fromkeys([str(s).strip().upper() for s in (st.session_state.get("watchlist_symbols") or []) if str(s).strip()]))
+    _set_view_note(
+        "Saved locally in watchlist.json (single shared file for now). Add from chart toolbar or below; remove with the checkbox/action.",
+        count=len(wl_syms),
+        count_text=f"{len(wl_syms)} saved symbols",
+        title="Watchlist",
+    )
+
+    c1, c2, c3 = st.columns([2.2, 1, 1], vertical_alignment="bottom")
+    with c1:
+        add_sym = st.selectbox("Add symbol to watchlist", [""] + sorted(df["Symbol"].dropna().astype(str).unique().tolist()), key="watchlist_add_symbol")
+    with c2:
+        if st.button("Add to watchlist", key="watchlist_add_btn", use_container_width=True, disabled=not bool(add_sym)):
+            st.session_state["watchlist_symbols"] = wl.add_symbol(add_sym)
+            st.toast(f"Added {str(add_sym).upper()} to watchlist")
+            st.rerun()
+    with c3:
+        if st.button("Reload from file", key="watchlist_reload_btn", use_container_width=True):
+            st.session_state["watchlist_symbols"] = wl.load_watchlist()
+            st.rerun()
+
+    if not wl_syms:
+        st.info("No stocks in watchlist yet. Open a chart and click ?, or add a symbol above.")
+    else:
+        wl_df = df[df["Symbol"].astype(str).str.upper().isin(set(wl_syms))].copy()
+        found = set(wl_df["Symbol"].astype(str).str.upper()) if not wl_df.empty else set()
+        missing = [s for s in wl_syms if s not in found]
+        if not wl_df.empty:
+            wl_df["_wl_order"] = wl_df["Symbol"].astype(str).str.upper().map({s:i for i,s in enumerate(wl_syms)})
+            wl_df = wl_df.sort_values("_wl_order").drop(columns=["_wl_order"], errors="ignore")
+        if missing:
+            st.caption("Not in latest scan data (still saved): " + ", ".join(missing))
+
+        remove_pick = st.multiselect("Remove symbols", wl_syms, key="watchlist_remove_pick")
+        if st.button("Remove selected", key="watchlist_remove_btn", disabled=not remove_pick):
+            cur = wl_syms
+            for sym in remove_pick:
+                cur = wl.remove_symbol(sym)
+            st.session_state["watchlist_symbols"] = cur
+            st.rerun()
+
+        if not wl_df.empty:
+            show(wl_df, "watchlist", "Your saved watchlist symbols (local file).", sort=("RS_Rating", -1))
+        else:
+            st.warning("Saved symbols are not present in the currently loaded scan universe.")
 elif active_screen == "master":
     show(master_list, "master",
          "<b>Master List</b> combines every stock found by Top Picks, Momentum Leader, Trend Template, VCP Setup, "
