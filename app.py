@@ -2000,16 +2000,20 @@ _DIALOG_CSS = """<style>
 [data-testid="stDialog"] section[role="dialog"] h2{position:absolute!important;width:1px;height:1px;
  padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 [data-testid="stDialog"] section[role="dialog"] > button{z-index:20;top:10px}
-[data-testid="stDialog"] section[role="dialog"] > div:last-child{padding:12px 20px 16px}
-[data-testid="stDialog"] [data-testid="stVerticalBlock"]{gap:.4rem}
+[data-testid="stDialog"] section[role="dialog"] > div:last-child{padding:10px 16px 12px}
+[data-testid="stDialog"] [data-testid="stVerticalBlock"]{gap:.28rem}
 [data-testid="stDialog"] [data-testid="stElementContainer"]:has(.mp-dcss){display:none}
-.st-key-chart-toolbar{padding-right:36px}
+/* Compact chart toolbar (frees header room for fundamentals) */
+.st-key-chart-toolbar{padding-right:34px}
 .st-key-chart-toolbar [data-testid="stSelectbox"]{margin-bottom:0}
-.st-key-chart-toolbar .stButton>button{min-height:38px;padding:0 .5rem!important;font-size:1rem!important}
+.st-key-chart-toolbar [data-baseweb="select"]>div{min-height:34px!important;padding-top:2px!important;padding-bottom:2px!important;font-size:.86rem!important}
+.st-key-chart-toolbar [data-baseweb="select"] input{font-size:.86rem!important}
+.st-key-chart-toolbar .stButton>button{min-height:32px!important;height:32px!important;padding:0 .2rem!important;font-size:.95rem!important;line-height:1!important;border-radius:8px!important}
+.st-key-chart-toolbar [class*="st-key-mpf_open_"] button[data-testid="stBaseButton-tertiary"]{width:32px!important;height:32px!important;min-width:32px!important}
 @media(max-width:640px){
- [data-testid="stDialog"] section[role="dialog"] > div:last-child{padding:10px 10px 12px}
- .st-key-chart-toolbar{padding-right:30px}
- .st-key-chart-toolbar .stButton>button{min-height:36px}
+ [data-testid="stDialog"] section[role="dialog"] > div:last-child{padding:8px 8px 10px}
+ .st-key-chart-toolbar{padding-right:28px}
+ .st-key-chart-toolbar .stButton>button{min-height:30px!important;height:30px!important}
 }
 </style><span class="mp-dcss"></span>"""
 
@@ -2329,19 +2333,21 @@ def _show_symbol_chart_dialog(symbol: str) -> None:
     index = context.index(symbol)
     context_label = st.session_state.get("_chart_context_label") or "Rated stocks"
     with st.container(key="chart-toolbar"):
-        c_pick, c_prev, c_next = st.columns([6.4, 1, 1], gap="small", vertical_alignment="center")
+        c_pick, c_prev, c_next, c_fund = st.columns([4.2, 0.52, 0.52, 0.56], gap="small", vertical_alignment="center")
         with c_pick:
             st.selectbox("Switch stock", rated_symbols, key="_chart_symbol_pick",
                          format_func=_chart_option, label_visibility="collapsed",
-                         placeholder="Search symbol or company…", on_change=_chart_pick_changed)
+                         placeholder="Search symbol/company...", on_change=_chart_pick_changed)
         with c_prev:
-            st.button("←", key="chart_prev", use_container_width=True, disabled=index <= 0,
+            st.button("<", key="chart_prev", use_container_width=True, disabled=index <= 0,
                       on_click=_chart_step, args=(-1,), help=f"Previous stock in {context_label}")
         with c_next:
-            st.button("→", key="chart_next", use_container_width=True,
+            st.button(">", key="chart_next", use_container_width=True,
                       disabled=index >= len(context) - 1,
                       on_click=_chart_step, args=(1,), help=f"Next stock in {context_label}")
-    st.caption(f"{context_label} · {index + 1} of {len(context)} · rated stocks only")
+        with c_fund:
+            fp.render_launcher(symbol, context="chart_dialog", inline=True)
+    st.caption(f"{context_label} | {index + 1} of {len(context)}")
     # --- CHART STOCK SWITCHER END ---
 
     period = "5y"  # fetched once; D/W/M and the range buttons work in the browser
@@ -2398,9 +2404,6 @@ def _show_symbol_chart_dialog(symbol: str) -> None:
 
     # Charts are fully automatic: only the scanner's detected bases are drawn.
     with chart_slot:
-        # --- FUNDAMENTALS PANEL START (rollback-safe) ---
-        fp.render_launcher(symbol, context="chart_dialog")
-        # --- FUNDAMENTALS PANEL END ---
         ui.chart_explorer(bars, symbol, "", "", 0.0,
                           payload["base_history"], visible_window="1Y", info=info, footer=footer,
                           # --- VCP BOX START (rollback-safe chart overlay) ---

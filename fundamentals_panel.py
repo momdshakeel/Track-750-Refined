@@ -61,13 +61,14 @@ def _queue_request(symbol: str) -> None:
     st.session_state[_REQUEST_KEY] = {"symbol": symbol, "nonce": str(time.time_ns())}
 
 
-def render_launcher(symbol: str, context: str = "chart") -> None:
-    """Render a tiny native button; clicking it only records a one-shot request."""
+def render_launcher(symbol: str, context: str = "chart", inline: bool = False) -> None:
+    """Render a tiny native button; clicking it only records a one-shot request.
+    inline=True: render only the button (caller controls layout)."""
     st.markdown(_LAUNCHER_CSS, unsafe_allow_html=True)
     sym = str(symbol or "").strip().upper()
     key = "mpf_open_" + re.sub(r"\W+", "_", f"{context}_{sym}")
-    left, right = st.columns([1, 0.12], gap="small", vertical_alignment="center")
-    with right:
+
+    def _btn():
         st.button(
             "Fundamentals snapshot",
             icon=":material/bar_chart:",
@@ -77,6 +78,13 @@ def render_launcher(symbol: str, context: str = "chart") -> None:
             on_click=_queue_request,
             args=(sym,),
         )
+
+    if inline:
+        _btn()
+        return
+    left, right = st.columns([1, 0.12], gap="small", vertical_alignment="center")
+    with right:
+        _btn()
 
 
 def render_if_requested(symbol: str, company: str = "") -> None:
