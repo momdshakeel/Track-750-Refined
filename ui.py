@@ -1589,6 +1589,19 @@ function smaValues(){
   smaCache={key:key,vals:vals};
   return vals;
 }
+function volMaValue(i){
+  const name = on.hve ? 'MP_HVE_VOL' : (on.vol ? 'VOL' : null);
+  if(!name || !chart) return null;
+  try{
+    const ind = chart.getIndicators({name:name})[0];
+    const r = ind && ind.result && ind.result[i];
+    if(!r) return null;
+    if(Number.isFinite(Number(r.ma))) return Number(r.ma);
+    if(Number.isFinite(Number(r.ma50))) return Number(r.ma50);
+    const k = Object.keys(r).find(key=>/^ma\d*$/i.test(key) && Number.isFinite(Number(r[key])));
+    return k ? Number(r[k]) : null;
+  }catch(e){ return null; }
+}
 function hideHinfo(){try{const el=$('hinfo');if(el){el.style.display='none';el.innerHTML='';}}catch(e){}}
 function showHinfo(i,x,y){
   const k=data[i];if(!k){hideHinfo();return;}
@@ -1606,6 +1619,8 @@ function showHinfo(i,x,y){
   if((on.vol||on.hve)&&k.volume!=null){
     const up=Number(k.close)>=Number(k.open);
     rows.push(['Volume',volFmt(k.volume), up?pal.up:pal.dn]);
+    const vma = volMaValue(i);
+    if(vma!=null) rows.push(['VOL MA 50', volFmt(vma), pal.ema21]);
   }
   if(!rows.length){hideHinfo();return;}
   const dt=k.timestamp?fmtTs(k.timestamp):(k.date?fmtISO(k.date):'');
