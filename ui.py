@@ -2155,10 +2155,16 @@ function fsApplyFrameSize(big){
       if(mpOldFrameH==null){ const ah=f.getAttribute('height'); mpOldFrameH=f.style.height||(ah?ah+'px':''); }
       if(mpOldFrameMargin==null) mpOldFrameMargin=w?w.style.marginBottom:'';
       const ph=(window.parent&&window.parent.innerHeight)||window.innerHeight||900;
-      let top=0; try{ const r=f.getBoundingClientRect(); top=Math.max(0,Number(r.top)||0); }catch(e){}
-      const h=Math.max(560,Math.min(Math.round(ph-top-24),1200));
+      let top=0;
+      try{
+        const pf=(window.parent&&window.parent.frameElement)||null;
+        const pr=pf&&pf.getBoundingClientRect?pf.getBoundingClientRect():{top:0};
+        const fr=f.getBoundingClientRect();
+        top=Math.max(0,Number(pr.top)||0)+Math.max(0,Number(fr.top)||0);
+      }catch(e){ try{ top=Math.max(0,Number(f.getBoundingClientRect().top)||0);}catch(e2){} }
+      const h=Math.max(560,Math.round(ph-top-12));
       f.style.height=h+'px'; f.setAttribute('height',String(h));
-      if(w){ const o=w.getBoundingClientRect().height; w.style.marginBottom=(h-o)+'px'; }
+      if(w){ const o=w.getBoundingClientRect().height; w.style.marginBottom=Math.max(0,h-o)+'px'; }
     }else{
       if(mpOldFrameH!=null){ f.style.height=mpOldFrameH; f.setAttribute('height',String(mpOldFrameH).replace(/px$/,'')); }
       if(w&&mpOldFrameMargin!=null) w.style.marginBottom=mpOldFrameMargin;
