@@ -1032,10 +1032,8 @@ color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent)}
 .fsbtn{appearance:none;border:1px solid var(--line);background:transparent;color:var(--fg);font:inherit;font-size:11.5px;padding:5px 10px;border-radius:8px;cursor:pointer;white-space:nowrap;flex:none;margin-left:auto}
 .fsbtn:hover{background:var(--soft)}
 html:fullscreen,html:-webkit-full-screen{background:var(--bg)}
-html:fullscreen body,html:-webkit-full-screen body{height:100vh;overflow:hidden;padding:8px 10px}
-html:fullscreen #wrap,html:-webkit-full-screen #wrap{flex:1;min-height:0;height:auto}
-body.mp-expanded{position:fixed;inset:0;z-index:2147483647;background:var(--bg);padding:8px 10px;overflow:hidden}
-body.mp-expanded #wrap{flex:1;min-height:0;height:auto}
+html:fullscreen body,html:-webkit-full-screen body,body.mp-expanded{height:100vh;overflow:auto;padding:8px 10px}
+html:fullscreen #wrap,html:-webkit-full-screen #wrap,body.mp-expanded #wrap{flex:1;min-height:360px;height:auto}
 #bar::-webkit-scrollbar,#chips::-webkit-scrollbar{display:none}
 .tools{position:absolute;left:10px;top:48px;bottom:8px;z-index:6;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
 .tools #tdraw{width:30px;height:30px;min-width:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;
@@ -2140,8 +2138,11 @@ $('zin').onclick=()=>{if(!chart)return;const b=chart.getBarSpace().bar||6;setZoo
 $('zout').onclick=()=>{if(!chart)return;const b=chart.getBarSpace().bar||6;setZoom(b/1.3,true);};
 
 /* --- FULL SCREEN TOGGLE START (rollback-safe) --- */
-let mpExpanded=false,mpOldFrameH=null,mpOldFrameW=null;
-function fsNativeActive(){ return !!(document.fullscreenElement||document.webkitFullscreenElement||document.msFullscreenElement); }
+let mpExpanded=false,mpOldFrameH=null;
+function fsParentDoc(){ try{ return (window.parent&&window.parent.document)?window.parent.document:null; }catch(e){ return null; } }
+function fsSelfActive(){ return !!(document.fullscreenElement||document.webkitFullscreenElement||document.msFullscreenElement); }
+function fsParentActive(){ const d=fsParentDoc(); return !!(d&&(d.fullscreenElement||d.webkitFullscreenElement||d.msFullscreenElement)); }
+function fsNativeActive(){ return fsSelfActive()||fsParentActive(); }
 function fsIsActive(){ return fsNativeActive()||mpExpanded; }
 function fsSyncLabel(){
   const b=$('fsbtn'); if(!b)return;
@@ -2149,52 +2150,77 @@ function fsSyncLabel(){
   if(b.textContent!==txt) b.textContent=txt;
   b.setAttribute('aria-pressed',a?'true':'false');
 }
+function fsAfter(){ try{ if(chart) chart.resize(); }catch(e){} applyView(); }
+function fsApplyFrameSize(big){
+  try{
+    const f=window.frameElement; if(!f)return;
+    if(big){
+      if(mpOldFrameH==null){ const ah=f.getAttribute('height'); mpOldFrameH=f.style.height||(ah?ah+'px':''); }
+      const ph=(window.parent&&window.parent.innerHeight)||window.innerHeight||900;
+      const h=Math.max(560,Math.min(Math.round(ph-40),1200));
+      f.style.height=h+'px'; f.setAttribute('height',String(h));
+    }else{
+      if(mpOldFrameH!=null){ f.style.height=mpOldFrameH; f.setAttribute('height',String(mpOldFrameH).replace(/px$/,'')); }
+      mpOldFrameH=null;
+    }
+  }catch(e){}
+}
 function fsSet(expanded){
   mpExpanded=!!expanded;
   document.body.classList.toggle('mp-expanded',mpExpanded);
-  try{
-    const f=window.frameElement;
-    if(f){
-      if(mpExpanded){
-        if(mpOldFrameH==null){const ah=f.getAttribute('height'); mpOldFrameH=f.style.height||(ah?ah+'px':'');}
-        if(mpOldFrameW==null) mpOldFrameW=f.style.width||'';
-        const ph=(window.parent&&window.parent.innerHeight)||window.innerHeight||900;
-        const h=Math.max(480,Math.round(ph))+'px';
-        f.style.height=h; f.setAttribute('height',String(ph));
-        f.style.width='100vw';
-      }else{
-        if(mpOldFrameH!=null){ f.style.height=mpOldFrameH; f.setAttribute('height',String(mpOldFrameH).replace(/px$/,'')); }
-        if(mpOldFrameW!=null) f.style.width=mpOldFrameW;
-        mpOldFrameH=null; mpOldFrameW=null;
-      }
-    }
-  }catch(e){}
+  fsApplyFrameSize(mpExpanded);
   fsSyncLabel();
-  setTimeout(()=>{try{ if(chart) chart.resize(); }catch(e){} applyView();},80);
+  setTimeout(fsAfter,80);
+}
+function fsExitNative(){
+  if(fsParentActive()){
+    const d=fsParentDoc(),x=d.exitFullscreen||d.webkitExitFullscreen||d.msExitFullscreen;
+    if(x){ try{const r=x.call(d); if(r&&r.catch) r.catch(()=>{});}catch(e){} }
+    return true;
+  }
+  if(fsSelfActive()){
+    const x=document.exitFullscreen||document.webkitExitFullscreen||document.msExitFullscreen;
+    if(x){ try{const r=x.call(document); if(r&&r.catch) r.catch(()=>{});}catch(e){} }
+    return true;
+  }
+  return false;
+}
+function fsRequestParent(){
+  const d=fsParentDoc(); if(!d)return false;
+  const el=d.documentElement,y=el.requestFullscreen||el.webkitRequestFullscreen||el.msRequestFullscreen;
+  if(!y)return false;
+  try{
+    const r=y.call(el);
+    if(r&&r.catch) r.catch(()=>fsSet(true));
+    return true;
+  }catch(e){ return false; }
 }
 const _fs=$('fsbtn');
 if(_fs) _fs.addEventListener('click',function(){
-  if(fsNativeActive()){
-    try{
-      const x=document.exitFullscreen||document.webkitExitFullscreen||document.msExitFullscreen;
-      if(x){const r=x.call(document); if(r&&r.catch) r.catch(()=>{});}
-    }catch(e){}
-    return;
-  }
+  if(fsNativeActive()){ fsExitNative(); return; }
   if(mpExpanded){ fsSet(false); return; }
-  const el=document.documentElement,y=el.requestFullscreen||el.webkitRequestFullscreen||el.msRequestFullscreen;
-  if(y){
-    try{
-      const r=y.call(el);
-      if(r&&r.catch) r.catch(()=>fsSet(true));
-    }catch(e){ fsSet(true); }
-  }else fsSet(true);
+  if(!fsRequestParent()) fsSet(true);
 });
-document.addEventListener('keydown',e=>{ if(e&&e.key==='Escape'&&mpExpanded&&!fsNativeActive()) fsSet(false); });
-['fullscreenchange','webkitfullscreenchange','MSFullscreenChange'].forEach(ev=>document.addEventListener(ev,()=>{
+function fsOnChange(){
+  if(fsNativeActive()) fsApplyFrameSize(true);
+  else if(!mpExpanded) fsApplyFrameSize(false);
   fsSyncLabel();
-  setTimeout(()=>{try{ if(chart) chart.resize(); }catch(e){} applyView();},80);
-}));
+  setTimeout(fsAfter,80);
+}
+document.addEventListener('keydown',e=>{
+  if(e&&e.key==='Escape'){
+    if(fsNativeActive()) fsExitNative();
+    else if(mpExpanded) fsSet(false);
+  }
+});
+const fsEvents=['fullscreenchange','webkitfullscreenchange','MSFullscreenChange'];
+fsEvents.forEach(ev=>{
+  document.addEventListener(ev,fsOnChange);
+  try{ const d=fsParentDoc(); if(d) d.addEventListener(ev,fsOnChange); }catch(e){}
+});
+window.addEventListener('beforeunload',()=>{
+  try{ const d=fsParentDoc(); if(d) fsEvents.forEach(ev=>d.removeEventListener(ev,fsOnChange)); }catch(e){}
+});
 fsSyncLabel();
 /* --- FULL SCREEN TOGGLE END --- */
 /* Indicator controls moved to Indicators menu (v1). Old chip handlers removed for rollback-safe cleanup. */
