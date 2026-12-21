@@ -2162,9 +2162,13 @@ function fsApplyFrameSize(big){
         const fr=f.getBoundingClientRect();
         top=Math.max(0,Number(pr.top)||0)+Math.max(0,Number(fr.top)||0);
       }catch(e){ try{ top=Math.max(0,Number(f.getBoundingClientRect().top)||0);}catch(e2){} }
-      const h=Math.max(560,Math.round(ph-top-12));
+      const baseH=parseInt(mpOldFrameH,10)||760;
+      const avail=Math.round(ph-top-16);
+      const target=Math.round(ph*0.92);
+      const h=Math.max(baseH, avail, target, 560);
       f.style.height=h+'px'; f.setAttribute('height',String(h));
       if(w){ const o=w.getBoundingClientRect().height; w.style.marginBottom=Math.max(0,h-o)+'px'; }
+      try{ f.scrollIntoView({block:'start',behavior:'instant'}); }catch(e){}
     }else{
       if(mpOldFrameH!=null){ f.style.height=mpOldFrameH; f.setAttribute('height',String(mpOldFrameH).replace(/px$/,'')); }
       if(w&&mpOldFrameMargin!=null) w.style.marginBottom=mpOldFrameMargin;
