@@ -2138,7 +2138,7 @@ $('zin').onclick=()=>{if(!chart)return;const b=chart.getBarSpace().bar||6;setZoo
 $('zout').onclick=()=>{if(!chart)return;const b=chart.getBarSpace().bar||6;setZoom(b/1.3,true);};
 
 /* --- FULL SCREEN TOGGLE START (rollback-safe) --- */
-let mpExpanded=false,mpOldFrameH=null;
+let mpExpanded=false,mpOldFrameH=null,mpOldFrameMargin=null;
 function fsParentDoc(){ try{ return (window.parent&&window.parent.document)?window.parent.document:null; }catch(e){ return null; } }
 function fsSelfActive(){ return !!(document.fullscreenElement||document.webkitFullscreenElement||document.msFullscreenElement); }
 function fsParentActive(){ const d=fsParentDoc(); return !!(d&&(d.fullscreenElement||d.webkitFullscreenElement||d.msFullscreenElement)); }
@@ -2154,14 +2154,18 @@ function fsAfter(){ try{ if(chart) chart.resize(); }catch(e){} applyView(); }
 function fsApplyFrameSize(big){
   try{
     const f=window.frameElement; if(!f)return;
+    const w=f.parentElement;
     if(big){
       if(mpOldFrameH==null){ const ah=f.getAttribute('height'); mpOldFrameH=f.style.height||(ah?ah+'px':''); }
+      if(mpOldFrameMargin==null) mpOldFrameMargin=w?w.style.marginBottom:'';
       const ph=(window.parent&&window.parent.innerHeight)||window.innerHeight||900;
       const h=Math.max(560,Math.min(Math.round(ph-40),1200));
       f.style.height=h+'px'; f.setAttribute('height',String(h));
+      if(w){ const o=w.getBoundingClientRect().height; w.style.marginBottom=(h-o)+'px'; }
     }else{
       if(mpOldFrameH!=null){ f.style.height=mpOldFrameH; f.setAttribute('height',String(mpOldFrameH).replace(/px$/,'')); }
-      mpOldFrameH=null;
+      if(w&&mpOldFrameMargin!=null) w.style.marginBottom=mpOldFrameMargin;
+      mpOldFrameH=null; mpOldFrameMargin=null;
     }
   }catch(e){}
 }
