@@ -2140,13 +2140,11 @@ $('zout').onclick=()=>{if(!chart)return;const b=chart.getBarSpace().bar||6;setZo
 
 /* --- FULL SCREEN TOGGLE START (rollback-safe) --- */
 let mpExpanded=false,mpOldFrameH=null,mpOldFrameMargin=null;
-function fsNativeActive(){ return !!(document.fullscreenElement||document.webkitFullscreenElement||document.msFullscreenElement); }
-function fsIsActive(){ return fsNativeActive()||mpExpanded; }
 function fsSyncLabel(){
   const b=$('fsbtn'); if(!b)return;
-  const a=fsIsActive(),txt=a?'Normal size':'Full screen';
+  const txt=mpExpanded?'Normal size':'Full screen';
   if(b.textContent!==txt) b.textContent=txt;
-  b.setAttribute('aria-pressed',a?'true':'false');
+  b.setAttribute('aria-pressed',mpExpanded?'true':'false');
 }
 function fsAfter(){ try{ if(chart) chart.resize(); }catch(e){} applyView(); }
 function fsApplyFrameSize(big){
@@ -2157,7 +2155,8 @@ function fsApplyFrameSize(big){
       if(mpOldFrameH==null){ const ah=f.getAttribute('height'); mpOldFrameH=f.style.height||(ah?ah+'px':''); }
       if(mpOldFrameMargin==null) mpOldFrameMargin=w?w.style.marginBottom:'';
       const ph=(window.parent&&window.parent.innerHeight)||window.innerHeight||900;
-      const h=Math.max(560,Math.min(Math.round(ph-40),1200));
+      let top=0; try{ const r=f.getBoundingClientRect(); top=Math.max(0,Number(r.top)||0); }catch(e){}
+      const h=Math.max(560,Math.min(Math.round(ph-top-24),1200));
       f.style.height=h+'px'; f.setAttribute('height',String(h));
       if(w){ const o=w.getBoundingClientRect().height; w.style.marginBottom=(h-o)+'px'; }
     }else{
@@ -2175,34 +2174,8 @@ function fsSet(expanded){
   setTimeout(fsAfter,80);
 }
 const _fs=$('fsbtn');
-if(_fs) _fs.addEventListener('click',function(){
-  if(fsNativeActive()){
-    try{
-      const x=document.exitFullscreen||document.webkitExitFullscreen||document.msExitFullscreen;
-      if(x){const r=x.call(document); if(r&&r.catch) r.catch(()=>{});}
-    }catch(e){}
-    return;
-  }
-  if(mpExpanded){ fsSet(false); return; }
-  const el=document.documentElement,y=el.requestFullscreen||el.webkitRequestFullscreen||el.msRequestFullscreen;
-  if(y){
-    try{
-      const r=y.call(el);
-      if(r&&r.catch) r.catch(()=>fsSet(true));
-    }catch(e){ fsSet(true); }
-  }else fsSet(true);
-});
-function fsOnChange(){
-  if(fsNativeActive()){
-    if(mpExpanded){ mpExpanded=false; document.body.classList.remove('mp-expanded'); fsApplyFrameSize(false); }
-  }else if(!mpExpanded){
-    fsApplyFrameSize(false);
-  }
-  fsSyncLabel();
-  setTimeout(fsAfter,80);
-}
-document.addEventListener('keydown',e=>{ if(e&&e.key==='Escape'&&mpExpanded&&!fsNativeActive()) fsSet(false); });
-['fullscreenchange','webkitfullscreenchange','MSFullscreenChange'].forEach(ev=>document.addEventListener(ev,fsOnChange));
+if(_fs) _fs.addEventListener('click',()=>fsSet(!mpExpanded));
+document.addEventListener('keydown',e=>{ if(e&&e.key==='Escape'&&mpExpanded) fsSet(false); });
 fsSyncLabel();
 /* --- FULL SCREEN TOGGLE END --- */
 /* Indicator controls moved to Indicators menu (v1). Old chip handlers removed for rollback-safe cleanup. */
