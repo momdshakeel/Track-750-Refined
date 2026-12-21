@@ -1029,6 +1029,13 @@ color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent)}
 #tb{display:flex;flex-direction:column;gap:4px}
 #bar,#chips{display:flex;align-items:center;gap:8px;overflow:visible;white-space:nowrap;position:relative;flex-wrap:wrap}
 @media(min-width:1000px){#tb{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 6px}#bar,#chips{display:contents}}
+.fsbtn{appearance:none;border:1px solid var(--line);background:transparent;color:var(--fg);font:inherit;font-size:11.5px;padding:5px 10px;border-radius:8px;cursor:pointer;white-space:nowrap;flex:none;margin-left:auto}
+.fsbtn:hover{background:var(--soft)}
+html:fullscreen,html:-webkit-full-screen{background:var(--bg)}
+html:fullscreen body,html:-webkit-full-screen body{height:100vh;overflow:hidden;padding:8px 10px}
+html:fullscreen #wrap,html:-webkit-full-screen #wrap{flex:1;min-height:0;height:auto}
+body.mp-expanded{position:fixed;inset:0;z-index:2147483647;background:var(--bg);padding:8px 10px;overflow:hidden}
+body.mp-expanded #wrap{flex:1;min-height:0;height:auto}
 #bar::-webkit-scrollbar,#chips::-webkit-scrollbar{display:none}
 .tools{position:absolute;left:10px;top:48px;bottom:8px;z-index:6;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
 .tools #tdraw{width:30px;height:30px;min-width:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;
@@ -1148,6 +1155,7 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
    </div>
   </div>
  </div>
+ <button type="button" id="fsbtn" class="fsbtn" title="Toggle full screen" aria-pressed="false">Full screen</button>
 </div>
 </div>
 <div id="wrap">
@@ -1241,19 +1249,19 @@ function renderSmaRows(){
       '</span></div>';
   }).join('');
   box.querySelectorAll('input[data-sma]').forEach(cb=>cb.addEventListener('change',()=>{
-    const d=smaDefs.find(x=>x.id===cb.dataset.sma); if(!d) return; d.on=cb.checked; applySmaDef(d); legend(); hideHinfo(); syncIndCount();
+    const d=smaDefs.find(x=>x.id===cb.dataset.sma); if(!d) return; d.on=cb.checked; applySmaDef(d); legend(); hideHinfo(); syncIndCount(); persistSettings();
   }));
   box.querySelectorAll('input[data-sma-color]').forEach(cp=>cp.addEventListener('input',()=>{
-    const d=smaDefs.find(x=>x.id===cp.dataset.smaColor); if(!d) return; d.color=cp.value; if(d.on){ applySmaDef(d); } legend(); hideHinfo();
+    const d=smaDefs.find(x=>x.id===cp.dataset.smaColor); if(!d) return; d.color=cp.value; if(d.on){ applySmaDef(d); } legend(); hideHinfo(); persistSettings();
   }));
   box.querySelectorAll('select[data-sma-width]').forEach(sel=>sel.addEventListener('change',()=>{
-    const d=smaDefs.find(x=>x.id===sel.dataset.smaWidth); if(!d) return; d.width=Number(sel.value)||1.5; if(d.on){ applySmaDef(d); } legend(); hideHinfo();
+    const d=smaDefs.find(x=>x.id===sel.dataset.smaWidth); if(!d) return; d.width=Number(sel.value)||1.5; if(d.on){ applySmaDef(d); } legend(); hideHinfo(); persistSettings();
   }));
   box.querySelectorAll('select[data-sma-pattern]').forEach(sel=>sel.addEventListener('change',()=>{
-    const d=smaDefs.find(x=>x.id===sel.dataset.smaPattern); if(!d) return; d.pattern=sel.value||'solid'; if(d.on){ applySmaDef(d); } legend(); hideHinfo();
+    const d=smaDefs.find(x=>x.id===sel.dataset.smaPattern); if(!d) return; d.pattern=sel.value||'solid'; if(d.on){ applySmaDef(d); } legend(); hideHinfo(); persistSettings();
   }));
   box.querySelectorAll('[data-del-sma]').forEach(btn=>btn.addEventListener('click',()=>{
-    const id=btn.dataset.delSma; const d=smaDefs.find(x=>x.id===id); if(!d) return; d.on=false; applySmaDef(d); smaDefs=smaDefs.filter(x=>x.id!==id); renderSmaRows(); legend(); hideHinfo(); syncIndCount();
+    const id=btn.dataset.delSma; const d=smaDefs.find(x=>x.id===id); if(!d) return; d.on=false; applySmaDef(d); smaDefs=smaDefs.filter(x=>x.id!==id); renderSmaRows(); legend(); hideHinfo(); syncIndCount(); persistSettings();
   }));
 }
 /* --- INDICATOR MENU END --- */
@@ -1275,8 +1283,56 @@ const TOOLS={
 const NEED={segment:2,rayLine:2,horizontalStraightLine:1,verticalStraightLine:1,parallelStraightLine:3,
   mpArrow:2,mpRect:2,mpText:1,mpPrice:1,mpCallout:2,mpMeasure:2,mpDateRange:2};
 const needPts=n=>NEED[n]||1;
-let chart=null,tf='D',rng=RLIST.includes(P.range)?P.range:'1Y',data=P.bars,dark=false,rsBase=0,pal={};
+let chart=null,tf='D',rng=RLIST.includes(P.range)?P.range:'1Y',chartType='hlc',viewMode='range',savedBarSpace=null,data=P.bars,dark=false,rsBase=0,pal={};
 let drawHidden=false,activeTool=null,hist=[],future=[],lastSnap='';
+
+/* --- PERSISTENT CHART SETTINGS START (rollback-safe) --- */
+const SETTINGS_KEY='mpChartSettings:v1';
+function loadSettings(){ try{ const v=JSON.parse(localStorage.getItem(SETTINGS_KEY)||'null'); return (v&&typeof v==='object')?v:{}; }catch(e){ return {}; } }
+function saveSettings(patch){ try{ const cur=loadSettings(); localStorage.setItem(SETTINGS_KEY, JSON.stringify(Object.assign({},cur,patch||{}))); }catch(e){} }
+function normSmaDef(d,fallback){
+  const n=Math.round(Number(d&&d.n));
+  if(!Number.isFinite(n)||n<2||n>500) return null;
+  const id=String((d&&d.id)||((fallback&&fallback.id)||('sma'+n)));
+  const color=(d&&typeof d.color==='string'&&/^#([0-9a-fA-F]{3,8})$/.test(d.color))?d.color:((fallback&&fallback.color)||'#2563eb');
+  const width=[1,1.5,2,2.5,3,4,5].includes(Number(d&&d.width))?Number(d.width):((fallback&&fallback.width)||1.5);
+  const pattern=['solid','dash','dot'].includes(d&&d.pattern)?d.pattern:((fallback&&fallback.pattern)||'solid');
+  return {n:n,on:!!(d&&d.on),color:color,width:width,pattern:pattern,id:id,builtin:!!(d&&d.builtin)||!!(fallback&&fallback.builtin)};
+}
+function currentSettings(){
+  let bs=null; try{ bs=(chart&&chart.getBarSpace)?chart.getBarSpace().bar:null; }catch(e){}
+  const zbs=(viewMode==='zoom'&&Number.isFinite(Number(savedBarSpace)))?Number(savedBarSpace):bs;
+  return {
+    tf:tf, rng:rng, chartType:chartType||'hlc', viewMode:viewMode||'range',
+    barSpace:(Number.isFinite(Number(zbs))?Number(zbs):null),
+    on:{vol:!!on.vol,hve:!!on.hve,rs:!!on.rs,vcp:!!on.vcp,base:!!on.base,darvas:!!on.darvas,cross:!!on.cross},
+    smaDefs:smaDefs.map(d=>({n:Number(d.n),on:!!d.on,color:d.color,width:Number(d.width)||1.5,pattern:d.pattern||'solid',id:d.id,builtin:!!d.builtin}))
+  };
+}
+function persistSettings(){ saveSettings(currentSettings()); }
+(function applySavedSettings(){
+  const sv=loadSettings();
+  if(Object.prototype.hasOwnProperty.call(sv,'smaDefs') && Array.isArray(sv.smaDefs)){
+    const merged=[],seen=new Set();
+    sv.smaDefs.forEach(d=>{
+      const fb=SMA_DEFAULTS.find(x=>x.id===(d&&d.id)) || SMA_DEFAULTS.find(x=>x.n===Number(d&&d.n));
+      const nd=normSmaDef(d,fb);
+      if(!nd||seen.has(nd.id)) return;
+      seen.add(nd.id); merged.push(nd);
+    });
+    smaDefs=merged;
+  }
+  if(sv.on&&typeof sv.on==='object'){
+    ['vol','hve','rs','vcp','base','darvas','cross'].forEach(k=>{ if(typeof sv.on[k]==='boolean') on[k]=sv.on[k]; });
+    if(on.vol&&on.hve) on.hve=false;
+  }
+  if(['D','W','M'].includes(sv.tf)) tf=sv.tf;
+  if(RLIST.includes(sv.rng)) rng=sv.rng;
+  if(['candle_solid','candle_up_stroke','ohlc','hlc','area'].includes(sv.chartType)) chartType=sv.chartType;
+  if(sv.viewMode==='zoom'&&Number.isFinite(Number(sv.barSpace))){ viewMode='zoom'; savedBarSpace=Math.max(1,Math.min(50,Number(sv.barSpace))); }
+  data=aggregate(tf);
+})();
+/* --- PERSISTENT CHART SETTINGS END --- */
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=v=>v==null?'–':Number(v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const sgn=(v,d=1)=>(v>=0?'+':'−')+Math.abs(v).toFixed(d);
@@ -1651,19 +1707,41 @@ function legend(i){
 }
 
 /* ---------- range / zoom ---------- */
-function setRange(r){
-  rng=r;document.querySelectorAll('#rng button').forEach(b=>b.classList.toggle('on',b.dataset.r===r));
-  if(!chart)return;
-  const n=Math.max(8,Math.min(SPANS[tf][r],data.length)),gap=NARROW()?16:48,w=Math.max(200,$('chart').clientWidth-64-gap);
-  try{chart.setOffsetRightDistance(gap);}catch(e){}
-  chart.setBarSpace(Math.max(1,Math.min(50,w/n)));chart.scrollToRealTime();
+function chartRightGap(){ return NARROW()?16:48; }
+function syncRsToBars(n){
   const nb=Math.max(0,data.length-n);
   if(on.rs&&nb!==rsBase){rsBase=nb;try{chart.removeIndicator({name:'MP_RS_LINE'});IND.rs();}catch(e){}}else rsBase=nb;
+}
+function setRange(r,save){
+  rng=r; viewMode='range'; savedBarSpace=null;
+  document.querySelectorAll('#rng button').forEach(b=>b.classList.toggle('on',b.dataset.r===r));
+  if(save) persistSettings();
+  if(!chart)return;
+  const n=Math.max(8,Math.min(SPANS[tf][r],data.length)),gap=chartRightGap(),w=Math.max(200,$('chart').clientWidth-64-gap);
+  try{chart.setOffsetRightDistance(gap);}catch(e){}
+  chart.setBarSpace(Math.max(1,Math.min(50,w/n)));chart.scrollToRealTime();
+  syncRsToBars(n);
+}
+function setZoom(bs,save){
+  const b=Math.max(1,Math.min(50,Number(bs)||6));
+  savedBarSpace=b; viewMode='zoom';
+  document.querySelectorAll('#rng button').forEach(btn=>btn.classList.remove('on'));
+  if(save) persistSettings();
+  if(!chart)return;
+  const gap=chartRightGap(),w=Math.max(200,$('chart').clientWidth-64-gap);
+  try{chart.setOffsetRightDistance(gap);}catch(e){}
+  chart.setBarSpace(b);chart.scrollToRealTime();
+  const n=Math.max(8,Math.min(data.length,Math.round(w/b)));
+  syncRsToBars(n);
+}
+function applyView(save){
+  if(viewMode==='zoom'&&Number.isFinite(Number(savedBarSpace))) setZoom(savedBarSpace,save);
+  else setRange(rng,save);
 }
 function setTF(t){
   if(t===tf)return;
   writeSaved(serializeDraw());
-  tf=t;data=aggregate(t);document.querySelectorAll('#tf button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  tf=t;data=aggregate(t);persistSettings();document.querySelectorAll('#tf button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   rsBase=0;chart.setPeriod({span:1,type:PERIOD[t]});
   setTimeout(()=>{
     // re-apply active indicators for the new timeframe (indicators reset on period change)
@@ -1675,7 +1753,7 @@ function setTF(t){
     syncSmas();
     drawBases();drawVcp();drawDarvas();restoreDraw(readSaved());setDrawHidden(readHidden(),false);
     const cur=serializeDraw();hist=[cur];future=[];lastSnap=JSON.stringify(cur);
-    setRange(rng);legend();hideHinfo();syncIndCount();
+    applyView();legend();hideHinfo();syncIndCount();
   },160);
 }
 
@@ -1683,6 +1761,8 @@ function setTF(t){
 function start(){
   readTheme();header();
   $('ft').textContent=P.footer||'';
+  if($('ctype')) $('ctype').value=chartType;
+  document.querySelectorAll('#tf button').forEach(b=>b.classList.toggle('on',b.dataset.t===tf));
   if(!window.klinecharts){$('chart').innerHTML='<div class="err">Chart library did not load. Check the network and reload.</div>';return;}
   try{const f=window.frameElement;if(f){const vh=window.parent.innerHeight||0;
     if(vh){const h=Math.max(560,Math.min(Math.round(vh*(((window.parent.innerWidth)||innerWidth)<560?.95:.82)),P.height||760));f.style.height=h+'px';f.setAttribute('height',h);try{const w=f.parentElement,o=w.getBoundingClientRect().height;w.style.marginBottom=(h-o)+'px';}catch(e){}}}}catch(e){}
@@ -1959,7 +2039,7 @@ function start(){
       return out;
     }});}catch(e){}
   chart=klinecharts.init('chart');chart.setTimezone('Asia/Kolkata');chart.setStyles(chartStyles());
-  chart.setSymbol({ticker:P.symbol,pricePrecision:2,volumePrecision:0});chart.setPeriod({span:1,type:'day'});
+  chart.setSymbol({ticker:P.symbol,pricePrecision:2,volumePrecision:0});chart.setPeriod({span:1,type:PERIOD[tf]});
   chart.setLocale('en-US');
   chart.setFormatter({formatDate:({timestamp,template,type})=>{
     if(timestamp==null||!Number.isFinite(Number(timestamp)))return '';
@@ -1982,7 +2062,7 @@ function start(){
   document.querySelectorAll('#vmode button').forEach(b=>b.classList.toggle('on', b.dataset.v===(on.hve?'hve':(on.vol?'vol':'off'))));
   syncIndCount();
   // --- INDICATOR MENU END ---
-  setType('hlc');
+  setType(chartType,false);
   chart.subscribeAction('onCrosshairChange',c=>{
     if(!c||c.x==null){legend();hideHinfo();return;}
     let i;
@@ -2011,9 +2091,9 @@ function start(){
     const pattern=($('smaPattern')&&$('smaPattern').value)||'solid';
     smaDefs.push({n:n,on:true,color:color,width:width,pattern:pattern,id:id,builtin:false});
     if($('smaPeriod')) $('smaPeriod').value='';
-    renderSmaRows(); applySmaDef(smaDefs[smaDefs.length-1]); legend(); hideHinfo(); syncIndCount();
+    renderSmaRows(); applySmaDef(smaDefs[smaDefs.length-1]); legend(); hideHinfo(); syncIndCount(); persistSettings();
   });
-  function bindCheck(id, key, fn){ const el=$(id); if(!el) return; el.addEventListener('change',function(){ on[key]=!!this.checked; if(fn) fn(); syncIndCount(); }); }
+  function bindCheck(id, key, fn){ const el=$(id); if(!el) return; el.addEventListener('change',function(){ on[key]=!!this.checked; if(fn) fn(); syncIndCount(); persistSettings(); }); }
   bindCheck('i_cross','cross',function(){ try{ if(on.cross) IND.cross(); else dropInd('cross'); }catch(e){} hideHinfo(); try{chart.resize();}catch(e){} });
   bindCheck('i_rs','rs',function(){ if(on.rs) IND.rs(); else dropInd('rs'); hideHinfo(); });
   bindCheck('i_vcp','vcp',function(){ drawVcp(); });
@@ -2025,7 +2105,7 @@ function start(){
     document.querySelectorAll('#vmode button').forEach(b=>b.classList.toggle('on', b===btn));
     if(on.vol) IND.vol(); else dropInd('vol');
     if(on.hve) IND.hve(); else dropInd('hve');
-    hideHinfo(); syncIndCount();
+    hideHinfo(); syncIndCount(); persistSettings();
   }));
   // --- INDICATOR MENU END ---
   $('chart').addEventListener('mouseup',()=>setTimeout(commitDraw,40));
@@ -2034,27 +2114,89 @@ function start(){
     if(on.cross&&!chart.getIndicators({name:'MP_SMA_CROSS'}).length)IND.cross();
     drawBases();drawVcp();drawDarvas();restoreDraw(readSaved());setDrawHidden(readHidden(),false);
     const cur=serializeDraw();hist=[cur];future=[];lastSnap=JSON.stringify(cur);
-    setRange(rng);legend();
+    applyView();legend();
   },250);
-  new ResizeObserver(()=>{chart.resize();setRange(rng);}).observe($('chart'));
+  new ResizeObserver(()=>{chart.resize();applyView();}).observe($('chart'));
 }
 $('rng').innerHTML=RLIST.map(r=>'<button type="button" data-r="'+r+'">'+r+'</button>').join('');
-$('rng').onclick=e=>{const r=e.target.dataset&&e.target.dataset.r;if(r)setRange(r);};
+$('rng').onclick=e=>{const r=e.target.dataset&&e.target.dataset.r;if(r)setRange(r,true);};
 $('tf').onclick=e=>{const t=e.target.dataset&&e.target.dataset.t;if(t&&t!==tf)setTF(t);};
 function barStyle(hide){
   const c=hide?'rgba(0,0,0,0)':null,g='#94a3b8';
   return {upColor:c||pal.up,downColor:c||pal.dn,noChangeColor:c||g,upBorderColor:c||pal.up,downBorderColor:c||pal.dn,noChangeBorderColor:c||g,
           upWickColor:c||pal.up,downWickColor:c||pal.dn,noChangeWickColor:c||g};
 }
-function setType(v){
+function setType(v,save){
+  chartType=v;
   const hlc=v==='hlc';
+  if($('ctype')) $('ctype').value=v;
   chart.setStyles({candle:{type:hlc?'ohlc':v,bar:barStyle(hlc)}});
   try{chart.removeIndicator({name:'MP_HLC'});}catch(e){}
   if(hlc)chart.createIndicator({name:'MP_HLC',paneId:'candle_pane',createTooltipDataSource:BLANK},true);
+  if(save) persistSettings();
 }
-$('ctype').onchange=e=>setType(e.target.value);
-$('zin').onclick=()=>{const b=chart.getBarSpace().bar;chart.setBarSpace(Math.min(50,b*1.3));document.querySelectorAll('#rng button').forEach(x=>x.classList.remove('on'));};
-$('zout').onclick=()=>{const b=chart.getBarSpace().bar;chart.setBarSpace(Math.max(1,b/1.3));document.querySelectorAll('#rng button').forEach(x=>x.classList.remove('on'));};
+$('ctype').onchange=e=>setType(e.target.value,true);
+$('zin').onclick=()=>{if(!chart)return;const b=chart.getBarSpace().bar||6;setZoom(b*1.3,true);};
+$('zout').onclick=()=>{if(!chart)return;const b=chart.getBarSpace().bar||6;setZoom(b/1.3,true);};
+
+/* --- FULL SCREEN TOGGLE START (rollback-safe) --- */
+let mpExpanded=false,mpOldFrameH=null,mpOldFrameW=null;
+function fsNativeActive(){ return !!(document.fullscreenElement||document.webkitFullscreenElement||document.msFullscreenElement); }
+function fsIsActive(){ return fsNativeActive()||mpExpanded; }
+function fsSyncLabel(){
+  const b=$('fsbtn'); if(!b)return;
+  const a=fsIsActive(),txt=a?'Normal size':'Full screen';
+  if(b.textContent!==txt) b.textContent=txt;
+  b.setAttribute('aria-pressed',a?'true':'false');
+}
+function fsSet(expanded){
+  mpExpanded=!!expanded;
+  document.body.classList.toggle('mp-expanded',mpExpanded);
+  try{
+    const f=window.frameElement;
+    if(f){
+      if(mpExpanded){
+        if(mpOldFrameH==null){const ah=f.getAttribute('height'); mpOldFrameH=f.style.height||(ah?ah+'px':'');}
+        if(mpOldFrameW==null) mpOldFrameW=f.style.width||'';
+        const ph=(window.parent&&window.parent.innerHeight)||window.innerHeight||900;
+        const h=Math.max(480,Math.round(ph))+'px';
+        f.style.height=h; f.setAttribute('height',String(ph));
+        f.style.width='100vw';
+      }else{
+        if(mpOldFrameH!=null){ f.style.height=mpOldFrameH; f.setAttribute('height',String(mpOldFrameH).replace(/px$/,'')); }
+        if(mpOldFrameW!=null) f.style.width=mpOldFrameW;
+        mpOldFrameH=null; mpOldFrameW=null;
+      }
+    }
+  }catch(e){}
+  fsSyncLabel();
+  setTimeout(()=>{try{ if(chart) chart.resize(); }catch(e){} applyView();},80);
+}
+const _fs=$('fsbtn');
+if(_fs) _fs.addEventListener('click',function(){
+  if(fsNativeActive()){
+    try{
+      const x=document.exitFullscreen||document.webkitExitFullscreen||document.msExitFullscreen;
+      if(x){const r=x.call(document); if(r&&r.catch) r.catch(()=>{});}
+    }catch(e){}
+    return;
+  }
+  if(mpExpanded){ fsSet(false); return; }
+  const el=document.documentElement,y=el.requestFullscreen||el.webkitRequestFullscreen||el.msRequestFullscreen;
+  if(y){
+    try{
+      const r=y.call(el);
+      if(r&&r.catch) r.catch(()=>fsSet(true));
+    }catch(e){ fsSet(true); }
+  }else fsSet(true);
+});
+document.addEventListener('keydown',e=>{ if(e&&e.key==='Escape'&&mpExpanded&&!fsNativeActive()) fsSet(false); });
+['fullscreenchange','webkitfullscreenchange','MSFullscreenChange'].forEach(ev=>document.addEventListener(ev,()=>{
+  fsSyncLabel();
+  setTimeout(()=>{try{ if(chart) chart.resize(); }catch(e){} applyView();},80);
+}));
+fsSyncLabel();
+/* --- FULL SCREEN TOGGLE END --- */
 /* Indicator controls moved to Indicators menu (v1). Old chip handlers removed for rollback-safe cleanup. */
 $('tools').onclick=e=>{
   const b=e.target&&e.target.closest?e.target.closest('button'):null;if(!b)return;
