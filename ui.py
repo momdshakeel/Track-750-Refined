@@ -1033,7 +1033,8 @@ color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent)}
 .fsbtn:hover{background:var(--soft)}
 html:fullscreen,html:-webkit-full-screen{background:var(--bg)}
 html:fullscreen body,html:-webkit-full-screen body,body.mp-expanded{height:100vh;overflow:auto;padding:8px 10px}
-html:fullscreen #wrap,html:-webkit-full-screen #wrap,body.mp-expanded #wrap{flex:1;min-height:360px;height:auto}
+html:fullscreen #hd,html:fullscreen #tb,html:fullscreen #ft,html:-webkit-full-screen #hd,html:-webkit-full-screen #tb,html:-webkit-full-screen #ft,body.mp-expanded #hd,body.mp-expanded #tb,body.mp-expanded #ft{flex:none}
+html:fullscreen #wrap,html:-webkit-full-screen #wrap,body.mp-expanded #wrap{flex:1 1 auto;min-height:360px;height:auto}
 #bar::-webkit-scrollbar,#chips::-webkit-scrollbar{display:none}
 .tools{position:absolute;left:10px;top:48px;bottom:8px;z-index:6;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
 .tools #tdraw{width:30px;height:30px;min-width:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;
@@ -2139,10 +2140,7 @@ $('zout').onclick=()=>{if(!chart)return;const b=chart.getBarSpace().bar||6;setZo
 
 /* --- FULL SCREEN TOGGLE START (rollback-safe) --- */
 let mpExpanded=false,mpOldFrameH=null,mpOldFrameMargin=null;
-function fsParentDoc(){ try{ return (window.parent&&window.parent.document)?window.parent.document:null; }catch(e){ return null; } }
-function fsSelfActive(){ return !!(document.fullscreenElement||document.webkitFullscreenElement||document.msFullscreenElement); }
-function fsParentActive(){ const d=fsParentDoc(); return !!(d&&(d.fullscreenElement||d.webkitFullscreenElement||d.msFullscreenElement)); }
-function fsNativeActive(){ return fsSelfActive()||fsParentActive(); }
+function fsNativeActive(){ return !!(document.fullscreenElement||document.webkitFullscreenElement||document.msFullscreenElement); }
 function fsIsActive(){ return fsNativeActive()||mpExpanded; }
 function fsSyncLabel(){
   const b=$('fsbtn'); if(!b)return;
@@ -2176,55 +2174,35 @@ function fsSet(expanded){
   fsSyncLabel();
   setTimeout(fsAfter,80);
 }
-function fsExitNative(){
-  if(fsParentActive()){
-    const d=fsParentDoc(),x=d.exitFullscreen||d.webkitExitFullscreen||d.msExitFullscreen;
-    if(x){ try{const r=x.call(d); if(r&&r.catch) r.catch(()=>{});}catch(e){} }
-    return true;
-  }
-  if(fsSelfActive()){
-    const x=document.exitFullscreen||document.webkitExitFullscreen||document.msExitFullscreen;
-    if(x){ try{const r=x.call(document); if(r&&r.catch) r.catch(()=>{});}catch(e){} }
-    return true;
-  }
-  return false;
-}
-function fsRequestParent(){
-  const d=fsParentDoc(); if(!d)return false;
-  const el=d.documentElement,y=el.requestFullscreen||el.webkitRequestFullscreen||el.msRequestFullscreen;
-  if(!y)return false;
-  try{
-    const r=y.call(el);
-    if(r&&r.catch) r.catch(()=>fsSet(true));
-    return true;
-  }catch(e){ return false; }
-}
 const _fs=$('fsbtn');
 if(_fs) _fs.addEventListener('click',function(){
-  if(fsNativeActive()){ fsExitNative(); return; }
+  if(fsNativeActive()){
+    try{
+      const x=document.exitFullscreen||document.webkitExitFullscreen||document.msExitFullscreen;
+      if(x){const r=x.call(document); if(r&&r.catch) r.catch(()=>{});}
+    }catch(e){}
+    return;
+  }
   if(mpExpanded){ fsSet(false); return; }
-  if(!fsRequestParent()) fsSet(true);
+  const el=document.documentElement,y=el.requestFullscreen||el.webkitRequestFullscreen||el.msRequestFullscreen;
+  if(y){
+    try{
+      const r=y.call(el);
+      if(r&&r.catch) r.catch(()=>fsSet(true));
+    }catch(e){ fsSet(true); }
+  }else fsSet(true);
 });
 function fsOnChange(){
-  if(fsNativeActive()) fsApplyFrameSize(true);
-  else if(!mpExpanded) fsApplyFrameSize(false);
+  if(fsNativeActive()){
+    if(mpExpanded){ mpExpanded=false; document.body.classList.remove('mp-expanded'); fsApplyFrameSize(false); }
+  }else if(!mpExpanded){
+    fsApplyFrameSize(false);
+  }
   fsSyncLabel();
   setTimeout(fsAfter,80);
 }
-document.addEventListener('keydown',e=>{
-  if(e&&e.key==='Escape'){
-    if(fsNativeActive()) fsExitNative();
-    else if(mpExpanded) fsSet(false);
-  }
-});
-const fsEvents=['fullscreenchange','webkitfullscreenchange','MSFullscreenChange'];
-fsEvents.forEach(ev=>{
-  document.addEventListener(ev,fsOnChange);
-  try{ const d=fsParentDoc(); if(d) d.addEventListener(ev,fsOnChange); }catch(e){}
-});
-window.addEventListener('beforeunload',()=>{
-  try{ const d=fsParentDoc(); if(d) fsEvents.forEach(ev=>d.removeEventListener(ev,fsOnChange)); }catch(e){}
-});
+document.addEventListener('keydown',e=>{ if(e&&e.key==='Escape'&&mpExpanded&&!fsNativeActive()) fsSet(false); });
+['fullscreenchange','webkitfullscreenchange','MSFullscreenChange'].forEach(ev=>document.addEventListener(ev,fsOnChange));
 fsSyncLabel();
 /* --- FULL SCREEN TOGGLE END --- */
 /* Indicator controls moved to Indicators menu (v1). Old chip handlers removed for rollback-safe cleanup. */
