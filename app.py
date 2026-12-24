@@ -1309,7 +1309,8 @@ def choose_table_columns(frame, defaults, key, label="Visible columns"):
     # --- MF INFLOW PANEL START (rollback-safe) ---
     mf_migration_key = f"mf_holdings_columns_migrated_{key}"
     if mf_migration_key not in st.session_state:
-        extra = [c for c in default_keys if c.startswith(("MF_Shares_", "MF_Data_Month", "MFs_"))
+        extra = [c for c in default_keys
+                 if (c.startswith(("MF_Shares_", "MF_Data_Month", "MFs_")) or c == "MF_Strength")
                  and c not in st.session_state[state_key]]
         if extra:
             st.session_state[state_key] = [*st.session_state[state_key], *extra]
@@ -2587,7 +2588,7 @@ SCREEN_DESCRIPTIONS = {
     "master": "One deduplicated list of every stock found by the other screens, with a weighted Confluence Score and A/B/C tier.",
     # --- MASTER LIST END ---
     # --- MF INFLOW PANEL START (rollback-safe) ---
-    "mf_inflow": "Master List stocks matched against positive mutual-fund holding and one-month price changes, with one extra MF Month Chg % column.",
+    "mf_inflow": "Full stock universe + 3-month MF shareholdings, MF Strength (0-100) and MF Month Chg %.",
     # --- MF INFLOW PANEL END ---
     # --- WEEKLY SHORTLIST START (rollback-safe screen) ---
     "weekly": "Sunday 5 PM snapshot of the top 20 names from all 11 scanner filters, with price gain since selection and added / removed changes.",
@@ -3248,21 +3249,25 @@ elif active_screen == "mf_inflow":
         st.caption(
             f"3-month MF shareholdings: {len(holdings)} stocks · {m1}, {m2}, {m3} · "
             "refreshed by the 'MF holdings 3M' GitHub Action. "
+            "<b>MF Strength (0-100)</b> ranks persistent, broad MF accumulation using "
+            "1M & 3M share-growth percentiles (60%), net fund breadth (25%) and "
+            "2-month consistency (15%). "
             "Click any <b>MF Month Chg %</b> cell to open that stock's fund-wise Trendlyne table."
         )
     else:
         m1, m2, m3 = "M1", "M2", "M3"
-    merged = mf.merge_holdings_3m(master_list, inflow, holdings)
+    merged = mf.merge_holdings_3m(result, inflow, holdings, master=master_list)
     show(merged, "mf_inflow",
-         "<b>MF Inflow</b> maps the final Trendlyne mutual-fund inflow table against the current "
-         "<b>Master List</b>. Every Master List column is preserved, including <b>In filters</b> and "
-         "<b># filters</b> (with <b>Darvas Box</b> counted from the saved daily scan), plus "
-         "<b>MF Month Chg %</b> and the last 3 months of MF shares held, monthly share changes, "
-         "3-month net change, % change, and MFs buying / selling / holding. "
+         "<b>MF Inflow</b> covers the <b>entire filtered universe</b> (not just Master List), "
+         "adding <b>MF Strength (0-100)</b>, <b>MF Month Chg %</b>, the last 3 months of MF shares "
+         "held, monthly share changes, 3-month net change, % change, and MFs buying / selling / "
+         "holding. Master List tags (<b>In filters</b>, <b># filters</b>, <b>Confluence</b>, "
+         "<b>Tier</b>) are attached where available. "
          "Click any <b>MF Month Chg %</b> cell to open the fund-wise Trendlyne shareholding table, "
          "or click a symbol's ⓘ to open its chart.",
-         ui.COLS_MF_INFLOW, ("MF_Month_Chg_%", -1),
-         titles={"MF_Month_Chg_%": "MF Month Chg %", "Confluence_Score": "Confluence",
+         ui.COLS_MF_INFLOW, ("MF_Strength", -1),
+         titles={"MF_Strength": "MF Strength (0-100)", "MF_Month_Chg_%": "MF Month Chg %",
+                 "Confluence_Score": "Confluence",
                  "In_Filters": "In filters", "Filter_Count": "# filters", "Tier": "Tier",
                  "MF_Shares_M1": f"{m1} shares", "MF_Shares_M2": f"{m2} shares",
                  "MF_Shares_M3": f"{m3} shares", "MF_Shares_Chg_M1": f"{m1} chg",

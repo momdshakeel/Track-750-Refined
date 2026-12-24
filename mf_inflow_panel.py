@@ -340,18 +340,62 @@ def holdings_months():
     return out
 
 
-def merge_holdings_3m(master, inflow, holdings, inflow_only=False):
-    """Full Master List + MF Month Chg % (screener) + 3M MF shareholdings."""
-    if master is None or master.empty:
-        return master.iloc[0:0].copy() if master is not None else pd.DataFrame()
+def compute_mf_strength(holdings):
+    """Universe-relative 0-100 score for strong, broad, persistent MF accumulation.
 
-    out = master.copy()
+    35% 1-month share-growth percentile + 25% 3-month share-growth percentile +
+    25% net fund-breadth percentile (Bought - Sold) / Holders +
+    15% two-consecutive-month accumulation bonus. Percentile ranks keep tiny-base
+    percentage spikes from distorting the ranking.
+    """
+    if holdings is None or holdings.empty:
+        return {}
+    h = holdings.copy()
+    h["_sym"] = h["Symbol"].astype(str).str.strip().str.upper()
+    h = h.drop_duplicates(subset="_sym", keep="first").set_index("_sym")
+
+    def pct(col):
+        if col not in h.columns:
+            return pd.Series(0.5, index=h.index)
+        return pd.to_numeric(h[col], errors="coerce").rank(pct=True)
+
+    p1, p3, pb = pct("MF_Shares_Chg_%"), pct("MF_Shares_3M_Chg_%"), None
+    bought = pd.to_numeric(h["MFs_Bought"], errors="coerce") if "MFs_Bought" in h else pd.Series(index=h.index, dtype=float)
+    sold = pd.to_numeric(h["MFs_Sold"], errors="coerce") if "MFs_Sold" in h else pd.Series(index=h.index, dtype=float)
+    holders = pd.to_numeric(h["MFs_Holders"], errors="coerce") if "MFs_Holders" in h else pd.Series(index=h.index, dtype=float)
+    breadth = ((bought - sold) / holders.replace(0, float("nan"))).clip(-1, 1)
+    pb = breadth.rank(pct=True)
+    m1 = pd.to_numeric(h["MF_Shares_Chg_M1"], errors="coerce") if "MF_Shares_Chg_M1" in h else pd.Series(index=h.index, dtype=float)
+    m2 = pd.to_numeric(h["MF_Shares_Chg_M2"], errors="coerce") if "MF_Shares_Chg_M2" in h else pd.Series(index=h.index, dtype=float)
+    both = ((m1 > 0) & (m2 > 0)).astype(float)
+    valid = (pd.to_numeric(h["MF_Shares_M1"], errors="coerce").notna() if "MF_Shares_M1" in h
+             else pd.Series(False, index=h.index))
+    score = (100 * (0.35 * p1.fillna(0) + 0.25 * p3.fillna(0)
+                    + 0.25 * pb.fillna(0) + 0.15 * both)).round().astype(int)
+    return score.where(valid).to_dict()
+
+
+def merge_holdings_3m(base, inflow, holdings, master=None, inflow_only=False):
+    """Full filtered universe + Master List tags + MF Month Chg % + 3M MF shareholdings."""
+    if base is None or base.empty:
+        return base.iloc[0:0].copy() if base is not None else pd.DataFrame()
+
+    out = base.copy()
     column = "MF_Month_Chg_%"
     symbols = (out["Symbol"].astype(str).str.strip().str.upper() if "Symbol" in out.columns
                else pd.Series("", index=out.index))
     for col in HOLDINGS_COLS:
         out[col] = float("nan") if col not in ("MF_Data_Month", "MF_Data_Month_2", "MF_Data_Month_3") else ""
     out[column] = float("nan")
+    out["MF_Strength"] = float("nan")
+
+    if master is not None and not master.empty and "Symbol" in master.columns:
+        m = master.copy()
+        m["_sym"] = m["Symbol"].astype(str).str.strip().str.upper()
+        m = m.drop_duplicates(subset="_sym", keep="first").set_index("_sym")
+        for col in ("Confluence_Score", "Tier", "Filter_Count", "In_Filters"):
+            if col in m.columns and col not in out.columns:
+                out[col] = symbols.map(m[col])
 
     if inflow is not None and not inflow.empty:
         by_symbol = dict(zip(inflow["Symbol"].astype(str).str.strip().str.upper(), inflow[column]))
@@ -369,9 +413,10 @@ def merge_holdings_3m(master, inflow, holdings, inflow_only=False):
         for col in HOLDINGS_COLS:
             if col in by_symbol.columns:
                 out[col] = symbols.map(by_symbol[col])
+        out["MF_Strength"] = symbols.map(compute_mf_strength(holdings))
 
     if inflow_only:
         out = out[out[column].notna()].copy()
-    sort_cols = [c for c in ["Confluence_Score", "MF_Shares_Chg_%", column, "RS_Rating"] if c in out.columns]
+    sort_cols = [c for c in ["MF_Strength", "MF_Shares_Chg_%", column, "RS_Rating"] if c in out.columns]
     return out.sort_values(sort_cols, ascending=[False] * len(sort_cols))
 # --- MF INFLOW PANEL END ---

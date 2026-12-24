@@ -607,6 +607,7 @@ SPEC = {
     # --- MASTER LIST END ---
     # --- MF INFLOW PANEL START (rollback-safe) ---
     "MF_Month_Chg_%": dict(t="MF month chg %", type="spct", pri=1),
+    "MF_Strength": dict(t="MF Strength (0-100)", type="bar", pri=1),
     "MF_Shares_M1": dict(t="MF shares (M1)", type="shares", pri=2),
     "MF_Shares_M2": dict(t="MF shares (M2)", type="shares", pri=3),
     "MF_Shares_M3": dict(t="MF shares (M3)", type="shares", pri=3),
@@ -754,7 +755,7 @@ COLS_MASTER = ["Symbol", "Confluence_Score", "Tier", "Filter_Count", "In_Filters
                "Pct_From_52W_High", "Pct_Above_50SMA", "Close", "Sector", "Company Name"]
 # --- MASTER LIST END ---
 # --- MF INFLOW PANEL START (rollback-safe) ---
-COLS_MF_INFLOW = ["Symbol", "Confluence_Score", "Tier", "MF_Month_Chg_%", "MF_Shares_M1",
+COLS_MF_INFLOW = ["Symbol", "MF_Strength", "Confluence_Score", "Tier", "MF_Month_Chg_%", "MF_Shares_M1",
                   "MF_Shares_Chg_M1", "MF_Shares_Chg_%", "MF_Shares_M2", "MF_Shares_M3",
                   "MF_Shares_Chg_3M", "MF_Shares_3M_Chg_%", "MFs_Bought", "MFs_Sold",
                   "MFs_Holders", "MF_Data_Month", "Filter_Count", "In_Filters", "RS_Rating",
