@@ -1,0 +1,2915 @@
+{
+"CUPID": {
+"sid": "3405",
+"slug": "cupid-ltd"
+},
+"_published_month": "Nov-2026",
+"SIGMAADV": {
+"sid": "854",
+"slug": "sigma-advanced-systems-ltd"
+},
+"STLTECH": {
+"sid": "1299",
+"slug": "sterlite-technologies-ltd"
+},
+"ICIL": {
+"sid": "585",
+"slug": "indo-count-industries-ltd"
+},
+"ATHERENERG": {
+"sid": "3080909",
+"slug": "ather-energy-ltd"
+},
+"DIACABS": {
+"sid": "331",
+"slug": "diamond-power-infrastructure-ltd"
+},
+"SANSERA": {
+"sid": "658068",
+"slug": "sansera-engineering-ltd"
+},
+"SHREEJISPG": {
+"sid": "3214018",
+"slug": "shreeji-shipping-global-ltd"
+},
+"LAURUSLABS": {
+"sid": "4984",
+"slug": "laurus-labs-ltd"
+},
+"GREAVESCOT": {
+"sid": "492",
+"slug": "greaves-cotton-ltd"
+},
+"SUDEEPPHRM": {
+"sid": "3335696",
+"slug": "sudeep-pharma-ltd"
+},
+"WELSPUNLIV": {
+"sid": "1518",
+"slug": "welspun-living-ltd"
+},
+"RUBICON": {
+"sid": "3283430",
+"slug": "rubicon-research-ltd"
+},
+"SKYGOLD": {
+"sid": "109637",
+"slug": "sky-gold-and-diamonds-ltd"
+},
+"CPPLUS": {
+"sid": "3195212",
+"slug": "aditya-infotech-ltd"
+},
+"SHILPAMED": {
+"sid": "1218",
+"slug": "shilpa-medicare-ltd"
+},
+"KMEW": {
+"sid": "445358",
+"slug": "knowledge-marine-engineering-works-ltd"
+},
+"PGIL": {
+"sid": "1033",
+"slug": "pearl-global-industries-ltd"
+},
+"WELCORP": {
+"sid": "1514",
+"slug": "welspun-corp-ltd"
+},
+"DIVISLAB": {
+"sid": "336",
+"slug": "divi-s-laboratories-ltd"
+},
+"MBAPL": {
+"sid": "87744",
+"slug": "madhya-bharat-agro-products-ltd"
+},
+"SAILIFE": {
+"sid": "2840733",
+"slug": "sai-life-science-ltd"
+},
+"QPOWER": {
+"sid": "2978666",
+"slug": "quality-power-electrical-equipments-ltd"
+},
+"NEOGEN": {
+"sid": "141845",
+"slug": "neogen-chemicals-ltd"
+},
+"ACUTAAS": {
+"sid": "644637",
+"slug": "acutaas-chemicals-ltd"
+},
+"UNIMECH": {
+"sid": "2868825",
+"slug": "unimech-aerospace-and-manufacturing-ltd"
+},
+"PARAS": {
+"sid": "665815",
+"slug": "paras-defence-and-space-technologies-ltd"
+},
+"THELEELA": {
+"sid": "3110331",
+"slug": "leela-palaces-hotels-resorts-ltd"
+},
+"AETHER": {
+"sid": "903803",
+"slug": "aether-industries-ltd"
+},
+"AARTIPHARM": {
+"sid": "1329646",
+"slug": "aarti-pharmalabs-ltd"
+},
+"SONACOMS": {
+"sid": "547977",
+"slug": "sona-blw-precision-forgings-ltd"
+},
+"NAVINFLUOR": {
+"sid": "914",
+"slug": "navin-fluorine-international-ltd"
+},
+"BBOX": {
+"sid": "39",
+"slug": "black-box-ltd"
+},
+"MTARTECH": {
+"sid": "436155",
+"slug": "mtar-technologies-ltd"
+},
+"AVALON": {
+"sid": "1416031",
+"slug": "avalon-technologies-ltd"
+},
+"AEGISLOG": {
+"sid": "35",
+"slug": "aegis-logistics-ltd"
+},
+"SGMART": {
+"sid": "2561",
+"slug": "sg-mart-ltd"
+},
+"SYRMA": {
+"sid": "995074",
+"slug": "syrma-sgs-technology-ltd"
+},
+"HFCL": {
+"sid": "543",
+"slug": "hfcl-ltd"
+},
+"GLAND": {
+"sid": "338662",
+"slug": "gland-pharma-ltd"
+},
+"AKUMS": {
+"sid": "2471889",
+"slug": "akums-drugs-pharmaceuticals-ltd"
+},
+"MCX": {
+"sid": "853",
+"slug": "multi-commodity-exchange-of-india-ltd"
+},
+"CRAFTSMAN": {
+"sid": "445359",
+"slug": "craftsman-automation-ltd"
+},
+"PVRINOX": {
+"sid": "1087",
+"slug": "pvr-inox-ltd"
+},
+"MEESHO": {
+"sid": "3346816",
+"slug": "meesho-ltd"
+},
+"KALYANKJIL": {
+"sid": "447071",
+"slug": "kalyan-jewellers-india-ltd"
+},
+"AEROFLEX": {
+"sid": "1617407",
+"slug": "aeroflex-industries-ltd"
+},
+"MOTILALOFS": {
+"sid": "879",
+"slug": "motilal-oswal-financial-services-ltd"
+},
+"ETERNAL": {
+"sid": "589490",
+"slug": "eternal-ltd"
+},
+"HONASA": {
+"sid": "1769048",
+"slug": "honasa-consumer-ltd"
+},
+"FLUOROCHEM": {
+"sid": "169265",
+"slug": "gujarat-fluorochemicals-ltd"
+},
+"COFORGE": {
+"sid": "942",
+"slug": "coforge-ltd"
+},
+"LOTUSDEV": {
+"sid": "3193648",
+"slug": "sri-lotus-developers-and-realty-ltd"
+},
+"SHYAMMETL": {
+"sid": "546490",
+"slug": "shyam-metalics-and-energy-ltd"
+},
+"IGIL": {
+"sid": "2845097",
+"slug": "international-gemological-institute-ltd"
+},
+"INOXINDIA": {
+"sid": "1830843",
+"slug": "inox-india-ltd"
+},
+"CYIENT": {
+"sid": "301",
+"slug": "cyient-ltd"
+},
+"PAISALO": {
+"sid": "1199",
+"slug": "paisalo-digital-ltd"
+},
+"MAHABANK": {
+"sid": "815",
+"slug": "bank-of-maharashtra"
+},
+"APOLLO": {
+"sid": "72727",
+"slug": "apollo-micro-systems-ltd"
+},
+"PPLPHARMA": {
+"sid": "1093348",
+"slug": "piramal-pharma-ltd"
+},
+"LUMAXTECH": {
+"sid": "803",
+"slug": "lumax-auto-technologies-ltd"
+},
+"BOSCHLTD": {
+"sid": "214",
+"slug": "bosch-ltd"
+},
+"ASTRAMICRO": {
+"sid": "123",
+"slug": "astra-microwave-products-ltd"
+},
+"ANGELONE": {
+"sid": "300864",
+"slug": "angel-one-ltd"
+},
+"URBANCO": {
+"sid": "3246538",
+"slug": "urban-company-ltd"
+},
+"ABDL": {
+"sid": "2365668",
+"slug": "allied-blenders-distillers-ltd"
+},
+"JYOTICNC": {
+"sid": "1873481",
+"slug": "jyoti-cnc-automation-ltd"
+},
+"PDSL": {
+"sid": "1555",
+"slug": "pds-ltd"
+},
+"ENTERO": {
+"sid": "2014175",
+"slug": "entero-healthcare-solutions-ltd"
+},
+"COHANCE": {
+"sid": "191143",
+"slug": "cohance-lifesciences-ltd"
+},
+"GRWRHITECH": {
+"sid": "2089",
+"slug": "garware-hi-tech-films-ltd"
+},
+"RKFORGE": {
+"sid": "1140",
+"slug": "ramkrishna-forgings-ltd"
+},
+"WOCKPHARMA": {
+"sid": "1527",
+"slug": "wockhardt-ltd"
+},
+"ENGINERSIN": {
+"sid": "380",
+"slug": "engineers-india-ltd"
+},
+"E2E": {
+"sid": "97147",
+"slug": "e2e-networks-ltd"
+},
+"QUESS": {
+"sid": "4595",
+"slug": "quess-corp-ltd"
+},
+"SAREGAMA": {
+"sid": "1185",
+"slug": "saregama-india-ltd"
+},
+"ANANDRATHI": {
+"sid": "747241",
+"slug": "anand-rathi-wealth-ltd"
+},
+"ACE": {
+"sid": "24",
+"slug": "action-construction-equipment-ltd"
+},
+"GABRIEL": {
+"sid": "429",
+"slug": "gabriel-india-ltd"
+},
+"VIJAYA": {
+"sid": "644314",
+"slug": "vijaya-diagnostic-centre-ltd"
+},
+"CEMPRO": {
+"sid": "648",
+"slug": "cemindia-projects-ltd"
+},
+"YATHARTH": {
+"sid": "1565404",
+"slug": "yatharth-hospital-trauma-care-services-ltd"
+},
+"FORCEMOT": {
+"sid": "2028",
+"slug": "force-motors-ltd"
+},
+"GROWW": {
+"sid": "3313690",
+"slug": "billionbrains-garage-ventures-ltd"
+},
+"ACMESOLAR": {
+"sid": "2759890",
+"slug": "acme-solar-holdings-ltd"
+},
+"DYNAMATECH": {
+"sid": "351",
+"slug": "dynamatic-technologies-ltd"
+},
+"AUROPHARMA": {
+"sid": "132",
+"slug": "aurobindo-pharma-ltd"
+},
+"GLENMARK": {
+"sid": "464",
+"slug": "glenmark-pharmaceuticals-ltd"
+},
+"LLOYDSENGG": {
+"sid": "4740",
+"slug": "lloyds-engineering-works-ltd"
+},
+"INDHOTEL": {
+"sid": "606",
+"slug": "indian-hotels-company-ltd"
+},
+"LENSKART": {
+"sid": "3309492",
+"slug": "lenskart-solutions-ltd"
+},
+"PNB": {
+"sid": "1048",
+"slug": "punjab-national-bank"
+},
+"BEML": {
+"sid": "176",
+"slug": "beml-ltd"
+},
+"SHAILY": {
+"sid": "2105",
+"slug": "shaily-engineering-plastics-ltd"
+},
+"PCJEWELLER": {
+"sid": "1014",
+"slug": "pc-jeweller-ltd"
+},
+"AEGISVOPAK": {
+"sid": "3113228",
+"slug": "aegis-vopak-terminals-ltd"
+},
+"SUVEN": {
+"sid": "1336",
+"slug": "suven-life-sciences-ltd"
+},
+"INDGN": {
+"sid": "2242832",
+"slug": "indegene-ltd"
+},
+"SOUTHBANK": {
+"sid": "1270",
+"slug": "south-indian-bank-ltd"
+},
+"ASAHIINDIA": {
+"sid": "107",
+"slug": "asahi-india-glass-ltd"
+},
+"SUNFLAG": {
+"sid": "1314",
+"slug": "sunflag-iron-steel-company-ltd"
+},
+"AZAD": {
+"sid": "1840438",
+"slug": "azad-engineering-ltd"
+},
+"NAZARA": {
+"sid": "447585",
+"slug": "nazara-technologies-ltd"
+},
+"NYKAA": {
+"sid": "705188",
+"slug": "fsn-e-commerce-ventures-ltd"
+},
+"PAYTM": {
+"sid": "712312",
+"slug": "one97-communications-ltd"
+},
+"TIPSMUSIC": {
+"sid": "1401",
+"slug": "tips-music-ltd"
+},
+"CENTUM": {
+"sid": "251",
+"slug": "centum-electronics-ltd"
+},
+"TECHM": {
+"sid": "1374",
+"slug": "tech-mahindra-ltd"
+},
+"AEQUS": {
+"sid": "3346246",
+"slug": "aequs-ltd"
+},
+"ANTHEM": {
+"sid": "3161384",
+"slug": "anthem-biosciences-ltd"
+},
+"PHOENIXLTD": {
+"sid": "1036",
+"slug": "phoenix-mills-ltd"
+},
+"RADICO": {
+"sid": "1090",
+"slug": "radico-khaitan-ltd"
+},
+"TANLA": {
+"sid": "1350",
+"slug": "tanla-platforms-ltd"
+},
+"BSE": {
+"sid": "52884",
+"slug": "bse-ltd"
+},
+"EMCURE": {
+"sid": "2393790",
+"slug": "emcure-pharmaceuticals-ltd"
+},
+"BHEL": {
+"sid": "189",
+"slug": "bharat-heavy-electricals-ltd"
+},
+"LTTS": {
+"sid": "4708",
+"slug": "l-t-technology-services-ltd"
+},
+"DLF": {
+"sid": "337",
+"slug": "dlf-ltd"
+},
+"PWL": {
+"sid": "3321514",
+"slug": "physicswallah-ltd"
+},
+"ZENTEC": {
+"sid": "1580",
+"slug": "zen-technologies-ltd"
+},
+"BANCOINDIA": {
+"sid": "160",
+"slug": "banco-products-india-ltd"
+},
+"RBA": {
+"sid": "357598",
+"slug": "restaurant-brands-asia-ltd"
+},
+"KOTAKBANK": {
+"sid": "758",
+"slug": "kotak-mahindra-bank-ltd"
+},
+"ITCHOTELS": {
+"sid": "2956218",
+"slug": "itc-hotels-ltd"
+},
+"UNIONBANK": {
+"sid": "1447",
+"slug": "union-bank-of-india"
+},
+"DATAPATTNS": {
+"sid": "755079",
+"slug": "data-patterns-india-ltd"
+},
+"BANKINDIA": {
+"sid": "163",
+"slug": "bank-of-india"
+},
+"PETRONET": {
+"sid": "1025",
+"slug": "petronet-lng-ltd"
+},
+"HAPPYFORGE": {
+"sid": "1833301",
+"slug": "happy-forgings-ltd"
+},
+"ICICIBANK": {
+"sid": "584",
+"slug": "icici-bank-ltd"
+},
+"NEULANDLAB": {
+"sid": "933",
+"slug": "neuland-laboratories-ltd"
+},
+"TDPOWERSYS": {
+"sid": "1373",
+"slug": "td-power-systems-ltd"
+},
+"HAL": {
+"sid": "80502",
+"slug": "hindustan-aeronautics-ltd"
+},
+"KPRMILL": {
+"sid": "764",
+"slug": "kpr-mill-ltd"
+},
+"BALRAMCHIN": {
+"sid": "157",
+"slug": "balrampur-chini-mills-ltd"
+},
+"LALPATHLAB": {
+"sid": "1877",
+"slug": "dr-lal-pathlabs-ltd"
+},
+"UNOMINDA": {
+"sid": "864",
+"slug": "uno-minda-ltd"
+},
+"PTCIL": {
+"sid": "4156",
+"slug": "ptc-industries-ltd"
+},
+"MARKSANS": {
+"sid": "841",
+"slug": "marksans-pharma-ltd"
+},
+"HCLTECH": {
+"sid": "531",
+"slug": "hcl-technologies-ltd"
+},
+"KTKBANK": {
+"sid": "775",
+"slug": "karnataka-bank-ltd"
+},
+"ZYDUSLIFE": {
+"sid": "229",
+"slug": "zydus-lifesciences-ltd"
+},
+"MANKIND": {
+"sid": "1436676",
+"slug": "mankind-pharma-ltd"
+},
+"ARVIND": {
+"sid": "105",
+"slug": "arvind-ltd"
+},
+"GOKEX": {
+"sid": "480",
+"slug": "gokaldas-exports-ltd"
+},
+"GRAPHITE": {
+"sid": "489",
+"slug": "graphite-india-ltd"
+},
+"GESHIP": {
+"sid": "452",
+"slug": "great-eastern-shipping-company-ltd"
+},
+"THOMASCOOK": {
+"sid": "1389",
+"slug": "thomas-cook-india-ltd"
+},
+"PRESTIGE": {
+"sid": "1071",
+"slug": "prestige-estates-projects-ltd"
+},
+"WESTLIFE": {
+"sid": "2228",
+"slug": "westlife-foodworld-ltd"
+},
+"INDIGO": {
+"sid": "1784",
+"slug": "interglobe-aviation-ltd"
+},
+"SHRIPISTON": {
+"sid": "87722",
+"slug": "spr-auto-technologies-ltd"
+},
+"GAIL": {
+"sid": "431",
+"slug": "gail-india-ltd"
+},
+"MARICO": {
+"sid": "840",
+"slug": "marico-ltd"
+},
+"STYLAMIND": {
+"sid": "3226",
+"slug": "stylam-industries-ltd"
+},
+"MOTHERSON": {
+"sid": "878",
+"slug": "samvardhana-motherson-international-ltd"
+},
+"STARHEALTH": {
+"sid": "746520",
+"slug": "star-health-and-allied-insurance-company-ltd"
+},
+"ZENSARTECH": {
+"sid": "1544",
+"slug": "zensar-technologies-ltd"
+},
+"SUNTV": {
+"sid": "1318",
+"slug": "sun-tv-network-ltd"
+},
+"CEIGALL": {
+"sid": "2484735",
+"slug": "ceigall-india-ltd"
+},
+"POONAWALLA": {
+"sid": "813",
+"slug": "poonawalla-fincorp-ltd"
+},
+"PRIVISCL": {
+"sid": "1723",
+"slug": "privi-speciality-chemicals-ltd"
+},
+"LODHA": {
+"sid": "460813",
+"slug": "lodha-developers-ltd"
+},
+"APARINDS": {
+"sid": "88",
+"slug": "apar-industries-ltd"
+},
+"SOLARINDS": {
+"sid": "1263",
+"slug": "solar-industries-india-ltd"
+},
+"WEWORK": {
+"sid": "3279321",
+"slug": "wework-india-management-ltd"
+},
+"MEDANTA": {
+"sid": "1108489",
+"slug": "global-health-ltd"
+},
+"TVSMOTOR": {
+"sid": "1430",
+"slug": "tvs-motor-company-ltd"
+},
+"PERSISTENT": {
+"sid": "1023",
+"slug": "persistent-systems-ltd"
+},
+"360ONE": {
+"sid": "166089",
+"slug": "360-one-wam-ltd"
+},
+"JAYNECOIND": {
+"sid": "663",
+"slug": "jayaswal-neco-industries-ltd"
+},
+"CARBORUNIV": {
+"sid": "238",
+"slug": "carborundum-universal-ltd"
+},
+"RBLBANK": {
+"sid": "4685",
+"slug": "rbl-bank-ltd"
+},
+"METROPOLIS": {
+"sid": "139598",
+"slug": "metropolis-healthcare-ltd"
+},
+"MINDACORP": {
+"sid": "863",
+"slug": "minda-corporation-ltd"
+},
+"BALAMINES": {
+"sid": "152",
+"slug": "balaji-amines-ltd"
+},
+"NUVAMA": {
+"sid": "1715909",
+"slug": "nuvama-wealth-management-ltd"
+},
+"PNBHOUSING": {
+"sid": "4826",
+"slug": "pnb-housing-finance-ltd"
+},
+"BELRISE": {
+"sid": "3104419",
+"slug": "belrise-industries-ltd"
+},
+"DEEPAKFERT": {
+"sid": "317",
+"slug": "deepak-fertilisers-petrochemicals-corporation-ltd"
+},
+"GRANULES": {
+"sid": "488",
+"slug": "granules-india-ltd"
+},
+"WABAG": {
+"sid": "1507",
+"slug": "va-tech-wabag-ltd"
+},
+"EIHOTEL": {
+"sid": "363",
+"slug": "eih-ltd"
+},
+"FSL": {
+"sid": "428",
+"slug": "firstsource-solutions-ltd"
+},
+"FINCABLES": {
+"sid": "416",
+"slug": "finolex-cables-ltd"
+},
+"AXISCADES": {
+"sid": "141",
+"slug": "axiscades-technologies-ltd"
+},
+"ADANIPORTS": {
+"sid": "27",
+"slug": "adani-ports-special-economic-zone-ltd"
+},
+"KITEX": {
+"sid": "747",
+"slug": "kitex-garments-ltd"
+},
+"SENORES": {
+"sid": "2867595",
+"slug": "senores-pharmaceuticals-ltd"
+},
+"OBEROIRLTY": {
+"sid": "962",
+"slug": "oberoi-realty-ltd"
+},
+"APOLLOHOSP": {
+"sid": "93",
+"slug": "apollo-hospitals-enterprise-ltd"
+},
+"AXISBANK": {
+"sid": "140",
+"slug": "axis-bank-ltd"
+},
+"JUBLPHARMA": {
+"sid": "700",
+"slug": "jubilant-pharmova-ltd"
+},
+"ABB": {
+"sid": "17",
+"slug": "abb-india-ltd"
+},
+"WELENT": {
+"sid": "1517",
+"slug": "welspun-enterprises-ltd"
+},
+"FEDERALBNK": {
+"sid": "412",
+"slug": "federal-bank-ltd"
+},
+"BAJAJHLDNG": {
+"sid": "149",
+"slug": "bajaj-holdings-investment-ltd"
+},
+"GLAXO": {
+"sid": "463",
+"slug": "glaxosmithkline-pharmaceuticals-ltd"
+},
+"CGCL": {
+"sid": "257",
+"slug": "capri-global-capital-ltd"
+},
+"EICHERMOT": {
+"sid": "360",
+"slug": "eicher-motors-ltd"
+},
+"DCBBANK": {
+"sid": "311",
+"slug": "dcb-bank-ltd"
+},
+"ABCAPITAL": {
+"sid": "61684",
+"slug": "aditya-birla-capital-ltd"
+},
+"ANURAS": {
+"sid": "445360",
+"slug": "anupam-rasayan-india-ltd"
+},
+"DRREDDY": {
+"sid": "346",
+"slug": "dr-reddy-s-laboratories-ltd"
+},
+"BAJFINANCE": {
+"sid": "150",
+"slug": "bajaj-finance-ltd"
+},
+"BANKBARODA": {
+"sid": "162",
+"slug": "bank-of-baroda"
+},
+"SBIN": {
+"sid": "1193",
+"slug": "state-bank-of-india"
+},
+"NAUKRI": {
+"sid": "913",
+"slug": "info-edge-india-ltd"
+},
+"SCHNEIDER": {
+"sid": "1195",
+"slug": "schneider-electric-infrastructure-ltd"
+},
+"MSTCLTD": {
+"sid": "138917",
+"slug": "mstc-ltd"
+},
+"JUSTDIAL": {
+"sid": "704",
+"slug": "just-dial-ltd"
+},
+"BLUESTONE": {
+"sid": "3211957",
+"slug": "bluestone-jewellery-and-lifestyle-ltd"
+},
+"POWERINDIA": {
+"sid": "202203",
+"slug": "hitachi-energy-india-ltd"
+},
+"TRENT": {
+"sid": "1412",
+"slug": "trent-ltd"
+},
+"TCS": {
+"sid": "1372",
+"slug": "tata-consultancy-services-ltd"
+},
+"NH": {
+"sid": "1886",
+"slug": "narayana-hrudayalaya-ltd"
+},
+"MANORAMA": {
+"sid": "110310",
+"slug": "manorama-industries-ltd"
+},
+"NUVOCO": {
+"sid": "622855",
+"slug": "nuvoco-vistas-corporation-ltd"
+},
+"JSWINFRA": {
+"sid": "1698179",
+"slug": "jsw-infrastructure-ltd"
+},
+"TIMETECHNO": {
+"sid": "1398",
+"slug": "time-technoplast-ltd"
+},
+"VMART": {
+"sid": "1498",
+"slug": "v-mart-retail-ltd"
+},
+"HDFCBANK": {
+"sid": "533",
+"slug": "hdfc-bank-ltd"
+},
+"TORNTPHARM": {
+"sid": "1409",
+"slug": "torrent-pharmaceuticals-ltd"
+},
+"TRIDENT": {
+"sid": "1415",
+"slug": "trident-ltd"
+},
+"ULTRACEMCO": {
+"sid": "1443",
+"slug": "ultratech-cement-ltd"
+},
+"LGEINDIA": {
+"sid": "3280897",
+"slug": "lg-electronics-india-ltd"
+},
+"ASTERDM": {
+"sid": "77534",
+"slug": "aster-dm-quality-care-ltd"
+},
+"INDIANB": {
+"sid": "609",
+"slug": "indian-bank"
+},
+"PRECWIRE": {
+"sid": "1067",
+"slug": "precision-wires-india-ltd"
+},
+"ADANIENSOL": {
+"sid": "1759",
+"slug": "adani-energy-solutions-ltd"
+},
+"EBGNG": {
+"sid": "3187136",
+"slug": "gng-electronics-ltd"
+},
+"CENTRALBK": {
+"sid": "250",
+"slug": "central-bank-of-india"
+},
+"LEMONTREE": {
+"sid": "81513",
+"slug": "lemon-tree-hotels-ltd"
+},
+"J&KBANK": {
+"sid": "653",
+"slug": "jammu-kashmir-bank-ltd"
+},
+"CHOICEIN": {
+"sid": "3559",
+"slug": "choice-international-ltd"
+},
+"BHARTIARTL": {
+"sid": "187",
+"slug": "bharti-airtel-ltd"
+},
+"CEATLTD": {
+"sid": "244",
+"slug": "ceat-ltd"
+},
+"HDFCAMC": {
+"sid": "94155",
+"slug": "hdfc-asset-management-company-ltd"
+},
+"KARURVYSYA": {
+"sid": "721",
+"slug": "karur-vysya-bank-ltd"
+},
+"M&M": {
+"sid": "807",
+"slug": "mahindra-mahindra-ltd"
+},
+"TITAN": {
+"sid": "1403",
+"slug": "titan-company-ltd"
+},
+"UTLSOLAR": {
+"sid": "3324429",
+"slug": "fujiyama-power-systems-ltd"
+},
+"SKIPPER": {
+"sid": "1728",
+"slug": "skipper-ltd"
+},
+"SAPPHIRE": {
+"sid": "716755",
+"slug": "sapphire-foods-india-ltd"
+},
+"IDFCFIRSTB": {
+"sid": "1786",
+"slug": "idfc-first-bank-ltd"
+},
+"NETWEB": {
+"sid": "1544933",
+"slug": "netweb-technologies-india-ltd"
+},
+"SUDARSCHEM": {
+"sid": "1304",
+"slug": "sudarshan-chemical-industries-ltd"
+},
+"SJS": {
+"sid": "710818",
+"slug": "sjs-enterprises-ltd"
+},
+"CIPLA": {
+"sid": "268",
+"slug": "cipla-ltd"
+},
+"ENRIN": {
+"sid": "3145560",
+"slug": "siemens-energy-india-ltd"
+},
+"TATACONSUM": {
+"sid": "1359",
+"slug": "tata-consumer-products-ltd"
+},
+"GPPL": {
+"sid": "487",
+"slug": "gujarat-pipavav-port-ltd"
+},
+"IPCALAB": {
+"sid": "642",
+"slug": "ipca-laboratories-ltd"
+},
+"REDINGTON": {
+"sid": "1120",
+"slug": "redington-ltd"
+},
+"DELHIVERY": {
+"sid": "888524",
+"slug": "delhivery-ltd"
+},
+"JSWSTEEL": {
+"sid": "699",
+"slug": "jsw-steel-ltd"
+},
+"SPARC": {
+"sid": "1271",
+"slug": "sun-pharma-advanced-research-company-ltd"
+},
+"BALKRISIND": {
+"sid": "153",
+"slug": "balkrishna-industries-ltd"
+},
+"INDIGOPNTS": {
+"sid": "402502",
+"slug": "indigo-paints-ltd"
+},
+"LICHSGFIN": {
+"sid": "790",
+"slug": "lic-housing-finance-ltd"
+},
+"TEXRAIL": {
+"sid": "1380",
+"slug": "texmaco-rail-engineering-ltd"
+},
+"MSUMI": {
+"sid": "856676",
+"slug": "motherson-sumi-wiring-india-ltd"
+},
+"PIDILITIND": {
+"sid": "1037",
+"slug": "pidilite-industries-ltd"
+},
+"KFINTECH": {
+"sid": "1253626",
+"slug": "kfin-technologies-ltd"
+},
+"ACI": {
+"sid": "1121044",
+"slug": "archean-chemical-industries-ltd"
+},
+"EMIL": {
+"sid": "1063762",
+"slug": "electronics-mart-india-ltd"
+},
+"CASTROLIND": {
+"sid": "241",
+"slug": "castrol-india-ltd"
+},
+"INDUSINDBK": {
+"sid": "625",
+"slug": "indusind-bank-ltd"
+},
+"HINDUNILVR": {
+"sid": "560",
+"slug": "hindustan-unilever-ltd"
+},
+"ADANIPOWER": {
+"sid": "28",
+"slug": "adani-power-ltd"
+},
+"SHAREINDIA": {
+"sid": "71326",
+"slug": "share-india-securities-ltd"
+},
+"HINDPETRO": {
+"sid": "556",
+"slug": "hindustan-petroleum-corporation-ltd"
+},
+"POWERMECH": {
+"sid": "1766",
+"slug": "power-mech-projects-ltd"
+},
+"KRBL": {
+"sid": "765",
+"slug": "krbl-ltd"
+},
+"CHALET": {
+"sid": "127257",
+"slug": "chalet-hotels-ltd"
+},
+"CHENNPETRO": {
+"sid": "260",
+"slug": "chennai-petroleum-corporation-ltd"
+},
+"HSCL": {
+"sid": "529",
+"slug": "himadri-speciality-chemical-ltd"
+},
+"THYROCARE": {
+"sid": "2013",
+"slug": "thyrocare-technologies-ltd"
+},
+"BHARATFORG": {
+"sid": "184",
+"slug": "bharat-forge-ltd"
+},
+"LT": {
+"sid": "800",
+"slug": "larsen-toubro-ltd"
+},
+"PGHL": {
+"sid": "858",
+"slug": "procter-gamble-health-ltd"
+},
+"SUNTECK": {
+"sid": "1317",
+"slug": "sunteck-realty-ltd"
+},
+"SUNPHARMA": {
+"sid": "1316",
+"slug": "sun-pharmaceutical-industries-ltd"
+},
+"LLOYDSME": {
+"sid": "2582",
+"slug": "lloyds-metals-energy-ltd"
+},
+"ENDURANCE": {
+"sid": "4797",
+"slug": "endurance-technologies-ltd"
+},
+"SIGNATURE": {
+"sid": "1696785",
+"slug": "signatureglobal-india-ltd"
+},
+"AIIL": {
+"sid": "4204",
+"slug": "authum-investment-infrastructure-ltd"
+},
+"GODREJPROP": {
+"sid": "478",
+"slug": "godrej-properties-ltd"
+},
+"AJANTPHARM": {
+"sid": "49",
+"slug": "ajanta-pharma-ltd"
+},
+"CHOLAFIN": {
+"sid": "262",
+"slug": "cholamandalam-investment-finance-company-ltd"
+},
+"KAJARIACER": {
+"sid": "709",
+"slug": "kajaria-ceramics-ltd"
+},
+"CDSL": {
+"sid": "53219",
+"slug": "central-depository-services-india-ltd"
+},
+"OFSS": {
+"sid": "964",
+"slug": "oracle-financial-services-software-ltd"
+},
+"BLUESTARCO": {
+"sid": "209",
+"slug": "blue-star-ltd"
+},
+"APOLLOTYRE": {
+"sid": "94",
+"slug": "apollo-tyres-ltd"
+},
+"INFY": {
+"sid": "630",
+"slug": "infosys-ltd"
+},
+"TMCV": {
+"sid": "3327757",
+"slug": "tata-motors-ltd"
+},
+"WIPRO": {
+"sid": "1526",
+"slug": "wipro-ltd"
+},
+"TMB": {
+"sid": "1024529",
+"slug": "tamilnad-mercantile-bank-ltd"
+},
+"EDELWEISS": {
+"sid": "357",
+"slug": "edelweiss-financial-services-ltd"
+},
+"GRASIM": {
+"sid": "490",
+"slug": "grasim-industries-ltd"
+},
+"UNITDSPR": {
+"sid": "851",
+"slug": "united-spirits-ltd"
+},
+"SUNDRMFAST": {
+"sid": "1313",
+"slug": "sundram-fasteners-ltd"
+},
+"DEVYANI": {
+"sid": "616664",
+"slug": "devyani-international-ltd"
+},
+"PGEL": {
+"sid": "1031",
+"slug": "pg-electroplast-ltd"
+},
+"ABBOTINDIA": {
+"sid": "18",
+"slug": "abbott-india-ltd"
+},
+"JINDALSAW": {
+"sid": "676",
+"slug": "jindal-saw-ltd"
+},
+"DOMS": {
+"sid": "1819409",
+"slug": "doms-industries-ltd"
+},
+"ASIANPAINT": {
+"sid": "117",
+"slug": "asian-paints-ltd"
+},
+"ITC": {
+"sid": "647",
+"slug": "itc-ltd"
+},
+"TATACHEM": {
+"sid": "1355",
+"slug": "tata-chemicals-ltd"
+},
+"RAIN": {
+"sid": "1091",
+"slug": "rain-industries-ltd"
+},
+"LTFOODS": {
+"sid": "302",
+"slug": "lt-foods-ltd"
+},
+"MIDHANI": {
+"sid": "80900",
+"slug": "mishra-dhatu-nigam-ltd"
+},
+"IOC": {
+"sid": "639",
+"slug": "indian-oil-corporation-ltd"
+},
+"TVSSCS": {
+"sid": "1607854",
+"slug": "tvs-supply-chain-solutions-ltd"
+},
+"TARIL": {
+"sid": "1417",
+"slug": "transformers-rectifiers-india-ltd"
+},
+"CARTRADE": {
+"sid": "621767",
+"slug": "cartrade-tech-ltd"
+},
+"MPHASIS": {
+"sid": "881",
+"slug": "mphasis-ltd"
+},
+"KIRLPNU": {
+"sid": "2214",
+"slug": "kirloskar-pneumatic-company-ltd"
+},
+"HEROMOTOCO": {
+"sid": "540",
+"slug": "hero-motocorp-ltd"
+},
+"KIMS": {
+"sid": "555690",
+"slug": "krishna-institute-of-medical-sciences-ltd"
+},
+"JSWCEMENT": {
+"sid": "3207674",
+"slug": "jsw-cement-ltd"
+},
+"EXIDEIND": {
+"sid": "404",
+"slug": "exide-industries-ltd"
+},
+"BRIGADE": {
+"sid": "219",
+"slug": "brigade-enterprises-ltd"
+},
+"NAM-INDIA": {
+"sid": "64356",
+"slug": "nippon-life-india-asset-management-ltd"
+},
+"TBOTEK": {
+"sid": "2245414",
+"slug": "tbo-tek-ltd"
+},
+"NHPC": {
+"sid": "938",
+"slug": "nhpc-ltd"
+},
+"GVT&D": {
+"sid": "67",
+"slug": "ge-vernova-t-d-india-ltd"
+},
+"MARUTI": {
+"sid": "842",
+"slug": "maruti-suzuki-india-ltd"
+},
+"MAXHEALTH": {
+"sid": "276825",
+"slug": "max-healthcare-institute-ltd"
+},
+"BIOCON": {
+"sid": "197",
+"slug": "biocon-ltd"
+},
+"SYNGENE": {
+"sid": "1771",
+"slug": "syngene-international-ltd"
+},
+"CANBK": {
+"sid": "232",
+"slug": "canara-bank"
+},
+"DEEPAKNTR": {
+"sid": "318",
+"slug": "deepak-nitrite-ltd"
+},
+"KPIL": {
+"sid": "712",
+"slug": "kalpataru-projects-international-ltd"
+},
+"SAGILITY": {
+"sid": "2757688",
+"slug": "sagility-ltd"
+},
+"SRF": {
+"sid": "1283",
+"slug": "srf-ltd"
+},
+"GODREJIND": {
+"sid": "477",
+"slug": "godrej-industries-ltd"
+},
+"BEL": {
+"sid": "175",
+"slug": "bharat-electronics-ltd"
+},
+"AARTIIND": {
+"sid": "14",
+"slug": "aarti-industries-ltd"
+},
+"EMBASSY": {
+"sid": "139325",
+"slug": "embassy-office-parks-reit"
+},
+"AFFLE": {
+"sid": "154217",
+"slug": "affle-3i-ltd"
+},
+"SIEMENS": {
+"sid": "1237",
+"slug": "siemens-ltd"
+},
+"HEGAM": {
+"sid": "535",
+"slug": "heg-advanced-materials-ltd"
+},
+"CAMS": {
+"sid": "297909",
+"slug": "computer-age-management-services-ltd"
+},
+"TATATECH": {
+"sid": "1792699",
+"slug": "tata-technologies-ltd"
+},
+"ADANIGREEN": {
+"sid": "93115",
+"slug": "adani-green-energy-ltd"
+},
+"MANYAVAR": {
+"sid": "816269",
+"slug": "vedant-fashions-ltd"
+},
+"EMAMILTD": {
+"sid": "374",
+"slug": "emami-ltd"
+},
+"DIXON": {
+"sid": "60393",
+"slug": "dixon-technologies-india-ltd"
+},
+"VOLTAMP": {
+"sid": "1499",
+"slug": "voltamp-transformers-ltd"
+},
+"ICICIGI": {
+"sid": "61147",
+"slug": "icici-lombard-general-insurance-company-ltd"
+},
+"BAJAJ-AUTO": {
+"sid": "144",
+"slug": "bajaj-auto-ltd"
+},
+"VIYASH": {
+"sid": "1984",
+"slug": "viyash-scientific-ltd"
+},
+"GUJALKALI": {
+"sid": "510",
+"slug": "gujarat-alkalies-chemicals-ltd"
+},
+"ELGIEQUIP": {
+"sid": "371",
+"slug": "elgi-equipments-ltd"
+},
+"IREDA": {
+"sid": "1791996",
+"slug": "indian-renewable-energy-development-agency-ltd"
+},
+"HBLENGINE": {
+"sid": "526",
+"slug": "hbl-engineering-ltd"
+},
+"LICI": {
+"sid": "829878",
+"slug": "life-insurance-corporation-of-india"
+},
+"CUB": {
+"sid": "295",
+"slug": "city-union-bank-ltd"
+},
+"SHREECEM": {
+"sid": "1226",
+"slug": "shree-cements-ltd"
+},
+"LINDEINDIA": {
+"sid": "791",
+"slug": "linde-india-ltd"
+},
+"LTM": {
+"sid": "4596",
+"slug": "ltm-ltd"
+},
+"SOBHA": {
+"sid": "1261",
+"slug": "sobha-ltd"
+},
+"JKCEMENT": {
+"sid": "683",
+"slug": "jk-cement-ltd"
+},
+"MGL": {
+"sid": "4581",
+"slug": "mahanagar-gas-ltd"
+},
+"BAJAJFINSV": {
+"sid": "147",
+"slug": "bajaj-finserv-ltd"
+},
+"KIRLOSENG": {
+"sid": "745",
+"slug": "kirloskar-oil-engines-ltd"
+},
+"GRINDWELL": {
+"sid": "496",
+"slug": "grindwell-norton-ltd"
+},
+"BECTORFOOD": {
+"sid": "369403",
+"slug": "mrs-bectors-food-specialities-ltd"
+},
+"COROMANDEL": {
+"sid": "284",
+"slug": "coromandel-international-ltd"
+},
+"LXCHEM": {
+"sid": "445357",
+"slug": "laxmi-organic-industries-ltd"
+},
+"TATACOMM": {
+"sid": "1357",
+"slug": "tata-communications-ltd"
+},
+"TATACAP": {
+"sid": "3279131",
+"slug": "tata-capital-ltd"
+},
+"JKTYRE": {
+"sid": "687",
+"slug": "jk-tyre-industries-ltd"
+},
+"SAMHI": {
+"sid": "1679657",
+"slug": "samhi-hotels-ltd"
+},
+"PARADEEP": {
+"sid": "895889",
+"slug": "paradeep-phosphates-ltd"
+},
+"BALUFORGE": {
+"sid": "3465",
+"slug": "balu-forge-industries-ltd"
+},
+"FIEMIND": {
+"sid": "413",
+"slug": "fiem-industries-ltd"
+},
+"JINDALSTEL": {
+"sid": "677",
+"slug": "jindal-steel-ltd"
+},
+"SBILIFE": {
+"sid": "60957",
+"slug": "sbi-life-insurance-company-ltd"
+},
+"PRICOLLTD": {
+"sid": "1072",
+"slug": "pricol-ltd"
+},
+"WHIRLPOOL": {
+"sid": "1521",
+"slug": "whirlpool-of-india-ltd"
+},
+"EPL": {
+"sid": "393",
+"slug": "epl-ltd"
+},
+"ATLANTAELE": {
+"sid": "3264361",
+"slug": "atlanta-electricals-ltd"
+},
+"BLUEJET": {
+"sid": "1761328",
+"slug": "blue-jet-healthcare-ltd"
+},
+"TATAELXSI": {
+"sid": "1358",
+"slug": "tata-elxsi-ltd"
+},
+"IIFL": {
+"sid": "598",
+"slug": "iifl-finance-ltd"
+},
+"PNGJL": {
+"sid": "2618334",
+"slug": "p-n-gadgil-jewellers-ltd"
+},
+"HDFCLIFE": {
+"sid": "65394",
+"slug": "hdfc-life-insurance-company-ltd"
+},
+"EMMVEE": {
+"sid": "3321511",
+"slug": "emmvee-photovoltaic-power-ltd"
+},
+"ELECON": {
+"sid": "367",
+"slug": "elecon-engineering-company-ltd"
+},
+"SAIL": {
+"sid": "1165",
+"slug": "steel-authority-of-india-sail-ltd"
+},
+"BIRET": {
+"sid": "414152",
+"slug": "brookfield-india-real-estate-trust"
+},
+"GMRAIRPORT": {
+"sid": "472",
+"slug": "gmr-airports-ltd"
+},
+"CAPILLARY": {
+"sid": "3326341",
+"slug": "capillary-technologies-india-ltd"
+},
+"LUMAXIND": {
+"sid": "802",
+"slug": "lumax-industries-ltd"
+},
+"IIFLCAPS": {
+"sid": "166182",
+"slug": "iifl-capital-services-ltd"
+},
+"POWERGRID": {
+"sid": "1057",
+"slug": "power-grid-corporation-of-india-ltd"
+},
+"GALLANTT": {
+"sid": "433",
+"slug": "gallantt-ispat-ltd"
+},
+"IKS": {
+"sid": "2842042",
+"slug": "inventurus-knowledge-solutions-ltd"
+},
+"JAMNAAUTO": {
+"sid": "660",
+"slug": "jamna-auto-industries-ltd"
+},
+"VTL": {
+"sid": "1504",
+"slug": "vardhman-textiles-ltd"
+},
+"NAVA": {
+"sid": "917",
+"slug": "nava-ltd"
+},
+"POLYMED": {
+"sid": "1053",
+"slug": "poly-medicure-ltd"
+},
+"BHARTIHEXA": {
+"sid": "2170198",
+"slug": "bharti-hexacom-ltd"
+},
+"FORTIS": {
+"sid": "424",
+"slug": "fortis-healthcare-ltd"
+},
+"NESTLEIND": {
+"sid": "930",
+"slug": "nestle-india-ltd"
+},
+"CGPOWER": {
+"sid": "293",
+"slug": "cg-power-and-industrial-solutions-ltd"
+},
+"GOKULAGRO": {
+"sid": "1981",
+"slug": "gokul-agro-resources-ltd"
+},
+"RAINBOW": {
+"sid": "877862",
+"slug": "rainbow-childrens-medicare-ltd"
+},
+"MRF": {
+"sid": "883",
+"slug": "mrf-ltd"
+},
+"HERITGFOOD": {
+"sid": "539",
+"slug": "heritage-foods-ltd"
+},
+"LUPIN": {
+"sid": "804",
+"slug": "lupin-ltd"
+},
+"GILLETTE": {
+"sid": "456",
+"slug": "gillette-india-ltd"
+},
+"BPCL": {
+"sid": "215",
+"slug": "bharat-petroleum-corporation-ltd"
+},
+"AUBANK": {
+"sid": "54902",
+"slug": "au-small-finance-bank-ltd"
+},
+"HEXT": {
+"sid": "2974675",
+"slug": "hexaware-technologies-ltd"
+},
+"ALKEM": {
+"sid": "1878",
+"slug": "alkem-laboratories-ltd"
+},
+"ADANIENT": {
+"sid": "26",
+"slug": "adani-enterprises-ltd"
+},
+"VOLTAS": {
+"sid": "1500",
+"slug": "voltas-ltd"
+},
+"LLOYDSENT": {
+"sid": "2583",
+"slug": "lloyds-enterprises-ltd"
+},
+"STAR": {
+"sid": "1291",
+"slug": "strides-pharma-science-ltd"
+},
+"RELIANCE": {
+"sid": "1127",
+"slug": "reliance-industries-ltd"
+},
+"SCI": {
+"sid": "1196",
+"slug": "shipping-corporation-of-india-ltd"
+},
+"OLAELEC": {
+"sid": "2484734",
+"slug": "ola-electric-mobility-ltd"
+},
+"JSWENERGY": {
+"sid": "697",
+"slug": "jsw-energy-ltd"
+},
+"SMLMAH": {
+"sid": "1257",
+"slug": "sml-mahindra-ltd"
+},
+"TATAINVEST": {
+"sid": "1360",
+"slug": "tata-investment-corporation-ltd"
+},
+"TENNIND": {
+"sid": "3321513",
+"slug": "tenneco-clean-air-india-ltd"
+},
+"ASHOKLEY": {
+"sid": "114",
+"slug": "ashok-leyland-ltd"
+},
+"GOLDIAM": {
+"sid": "483",
+"slug": "goldiam-international-ltd"
+},
+"COALINDIA": {
+"sid": "275",
+"slug": "coal-india-ltd"
+},
+"CIEINDIA": {
+"sid": "816",
+"slug": "cie-automotive-india-ltd"
+},
+"KIRLOSBROS": {
+"sid": "744",
+"slug": "kirloskar-brothers-ltd"
+},
+"HINDALCO": {
+"sid": "549",
+"slug": "hindalco-industries-ltd"
+},
+"AMBER": {
+"sid": "73518",
+"slug": "amber-enterprises-india-ltd"
+},
+"HINDZINC": {
+"sid": "561",
+"slug": "hindustan-zinc-ltd"
+},
+"KANSAINER": {
+"sid": "718",
+"slug": "kansai-nerolac-paints-ltd"
+},
+"USHAMART": {
+"sid": "1456",
+"slug": "usha-martin-ltd"
+},
+"SPLPETRO": {
+"sid": "1322",
+"slug": "supreme-petrochem-ltd"
+},
+"JKPAPER": {
+"sid": "686",
+"slug": "jk-paper-ltd"
+},
+"SAFARI": {
+"sid": "2912",
+"slug": "safari-industries-india-ltd"
+},
+"SHRIRAMFIN": {
+"sid": "1288",
+"slug": "shriram-finance-ltd"
+},
+"DABUR": {
+"sid": "303",
+"slug": "dabur-india-ltd"
+},
+"JSL": {
+"sid": "696",
+"slug": "jindal-stainless-ltd"
+},
+"OIL": {
+"sid": "965",
+"slug": "oil-india-ltd"
+},
+"MRPL": {
+"sid": "885",
+"slug": "mangalore-refinery-and-petrochemicals-ltd"
+},
+"NTPC": {
+"sid": "959",
+"slug": "ntpc-ltd"
+},
+"IGL": {
+"sid": "596",
+"slug": "indraprastha-gas-ltd"
+},
+"ADVENZYMES": {
+"sid": "4635",
+"slug": "advanced-enzyme-technologies-ltd"
+},
+"UCOBANK": {
+"sid": "1439",
+"slug": "uco-bank"
+},
+"PTC": {
+"sid": "1081",
+"slug": "ptc-india-ltd"
+},
+"GODREJAGRO": {
+"sid": "62812",
+"slug": "godrej-agrovet-ltd"
+},
+"FACT": {
+"sid": "405",
+"slug": "the-fertilisers-and-chemicals-travancore-ltd"
+},
+"PIRAMALFIN": {
+"sid": "3322124",
+"slug": "piramal-finance-ltd"
+},
+"JYOTHYLAB": {
+"sid": "706",
+"slug": "jyothy-labs-ltd"
+},
+"WEBELSOLAR": {
+"sid": "1511",
+"slug": "websol-energy-systems-ltd"
+},
+"BLS": {
+"sid": "4751",
+"slug": "bls-international-services-ltd"
+},
+"GICRE": {
+"sid": "63527",
+"slug": "general-insurance-corporation-of-india"
+},
+"ONGC": {
+"sid": "974",
+"slug": "oil-and-natural-gas-corporation-ltd"
+},
+"IFBIND": {
+"sid": "592",
+"slug": "ifb-industries-ltd"
+},
+"VGUARD": {
+"sid": "1476",
+"slug": "v-guard-industries-ltd"
+},
+"SCHAEFFLER": {
+"sid": "406",
+"slug": "schaeffler-india-ltd"
+},
+"AVL": {
+"sid": "52912",
+"slug": "aditya-vision-ltd"
+},
+"ABREL": {
+"sid": "253",
+"slug": "aditya-birla-real-estate-ltd"
+},
+"INDUSTOWER": {
+"sid": "629",
+"slug": "indus-towers-ltd"
+},
+"ITI": {
+"sid": "649",
+"slug": "iti-ltd"
+},
+"LTF": {
+"sid": "777",
+"slug": "l-t-finance-ltd"
+},
+"PURVA": {
+"sid": "1085",
+"slug": "puravankara-ltd"
+},
+"TTKPRESTIG": {
+"sid": "1421",
+"slug": "ttk-prestige-ltd"
+},
+"PATANJALI": {
+"sid": "1157",
+"slug": "patanjali-foods-ltd"
+},
+"BRITANNIA": {
+"sid": "220",
+"slug": "britannia-industries-ltd"
+},
+"IEX": {
+"sid": "63143",
+"slug": "indian-energy-exchange-ltd"
+},
+"VBL": {
+"sid": "4813",
+"slug": "varun-beverages-ltd"
+},
+"GAEL": {
+"sid": "430",
+"slug": "gujarat-ambuja-exports-ltd"
+},
+"JUBLINGREA": {
+"sid": "450809",
+"slug": "jubilant-ingrevia-ltd"
+},
+"DATAMATICS": {
+"sid": "307",
+"slug": "datamatics-global-services-ltd"
+},
+"NIVABUPA": {
+"sid": "2768807",
+"slug": "niva-bupa-health-insurance-company-ltd"
+},
+"UBL": {
+"sid": "1437",
+"slug": "united-breweries-ltd"
+},
+"NATCOPHARM": {
+"sid": "908",
+"slug": "natco-pharma-ltd"
+},
+"CAPLIPOINT": {
+"sid": "237",
+"slug": "caplin-point-laboratories-ltd"
+},
+"MASTEK": {
+"sid": "843",
+"slug": "mastek-ltd"
+},
+"CCL": {
+"sid": "243",
+"slug": "ccl-products-india-ltd"
+},
+"TITAGARH": {
+"sid": "1434",
+"slug": "titagarh-rail-systems-ltd"
+},
+"HYUNDAI": {
+"sid": "2710663",
+"slug": "hyundai-motor-india-ltd"
+},
+"GODREJCP": {
+"sid": "476",
+"slug": "godrej-consumer-products-ltd"
+},
+"BERGEPAINT": {
+"sid": "178",
+"slug": "berger-paints-india-ltd"
+},
+"ABSLAMC": {
+"sid": "674158",
+"slug": "aditya-birla-sun-life-amc-ltd"
+},
+"IDEA": {
+"sid": "589",
+"slug": "vodafone-idea-ltd"
+},
+"TARC": {
+"sid": "376564",
+"slug": "tarc-ltd"
+},
+"IOB": {
+"sid": "638",
+"slug": "indian-overseas-bank"
+},
+"CERA": {
+"sid": "254",
+"slug": "cera-sanitaryware-ltd"
+},
+"CELLO": {
+"sid": "1767397",
+"slug": "cello-world-ltd"
+},
+"BIRLACORPN": {
+"sid": "198",
+"slug": "birla-corporation-ltd"
+},
+"HCG": {
+"sid": "1978",
+"slug": "healthcare-global-enterprises-ltd"
+},
+"DMART": {
+"sid": "53208",
+"slug": "avenue-supermarts-ltd"
+},
+"RELIGARE": {
+"sid": "1128",
+"slug": "religare-enterprises-ltd"
+},
+"CANFINHOME": {
+"sid": "234",
+"slug": "can-fin-homes-ltd"
+},
+"GRAVITA": {
+"sid": "491",
+"slug": "gravita-india-ltd"
+},
+"POLYCAB": {
+"sid": "139599",
+"slug": "polycab-india-ltd"
+},
+"ZYDUSWELL": {
+"sid": "1550",
+"slug": "zydus-wellness-ltd"
+},
+"PFOCUS": {
+"sid": "1028",
+"slug": "prime-focus-ltd"
+},
+"TECHNOE": {
+"sid": "118204",
+"slug": "techno-electric-engineering-company-ltd"
+},
+"SUNDARMFIN": {
+"sid": "1311",
+"slug": "sundaram-finance-ltd"
+},
+"SENCO": {
+"sid": "1525832",
+"slug": "senco-gold-ltd"
+},
+"BANDHANBNK": {
+"sid": "79883",
+"slug": "bandhan-bank-ltd"
+},
+"RHIM": {
+"sid": "989",
+"slug": "rhi-magnesita-india-ltd"
+},
+"HAVELLS": {
+"sid": "525",
+"slug": "havells-india-ltd"
+},
+"GRSE": {
+"sid": "105874",
+"slug": "garden-reach-shipbuilders-engineers-ltd"
+},
+"SUPRIYA": {
+"sid": "755502",
+"slug": "supriya-lifescience-ltd"
+},
+"DBL": {
+"sid": "4652",
+"slug": "dilip-buildcon-ltd"
+},
+"EIEL": {
+"sid": "2799242",
+"slug": "enviro-infra-engineers-ltd"
+},
+"ECLERX": {
+"sid": "356",
+"slug": "eclerx-services-ltd"
+},
+"JAIBALAJI": {
+"sid": "656",
+"slug": "jai-balaji-industries-ltd"
+},
+"BDL": {
+"sid": "80210",
+"slug": "bharat-dynamics-ltd"
+},
+"RECLTD": {
+"sid": "1119",
+"slug": "rec-ltd"
+},
+"GNFC": {
+"sid": "473",
+"slug": "gujarat-narmada-valley-fertilizers-chemicals-ltd"
+},
+"CANHLIFE": {
+"sid": "3286107",
+"slug": "canara-hsbc-life-insurance-company-ltd"
+},
+"TEGA": {
+"sid": "743298",
+"slug": "tega-industries-ltd"
+},
+"BAJAJCON": {
+"sid": "145",
+"slug": "bajaj-consumer-care-ltd"
+},
+"PAGEIND": {
+"sid": "994",
+"slug": "page-industries-ltd"
+},
+"UJJIVANSFB": {
+"sid": "175415",
+"slug": "ujjivan-small-finance-bank-ltd"
+},
+"ERIS": {
+"sid": "54899",
+"slug": "eris-lifesciences-ltd"
+},
+"JMFINANCIL": {
+"sid": "689",
+"slug": "jm-financial-ltd"
+},
+"TIMKEN": {
+"sid": "1399",
+"slug": "timken-india-ltd"
+},
+"RATEGAIN": {
+"sid": "747240",
+"slug": "rategain-travel-technologies-ltd"
+},
+"CRAMC": {
+"sid": "3286108",
+"slug": "canara-robeco-asset-management-company-ltd"
+},
+"BSOFT": {
+"sid": "763",
+"slug": "birlasoft-ltd"
+},
+"AADHARHFC": {
+"sid": "2249184",
+"slug": "aadhar-housing-finance-ltd"
+},
+"RRKABEL": {
+"sid": "1681351",
+"slug": "r-r-kabel-ltd"
+},
+"BAJAJHFL": {
+"sid": "2607004",
+"slug": "bajaj-housing-finance-ltd"
+},
+"NTPCGREEN": {
+"sid": "2789016",
+"slug": "ntpc-green-energy-ltd"
+},
+"IXIGO": {
+"sid": "2328701",
+"slug": "le-travenues-technology-ltd"
+},
+"COLPAL": {
+"sid": "276",
+"slug": "colgate-palmolive-india-ltd"
+},
+"KSCL": {
+"sid": "769",
+"slug": "kaveri-seed-company-ltd"
+},
+"KPIGREEN": {
+"sid": "125099",
+"slug": "kpi-green-energy-ltd"
+},
+"CAMPUS": {
+"sid": "877863",
+"slug": "campus-activewear-ltd"
+},
+"CHOLAHLDNG": {
+"sid": "1424",
+"slug": "cholamandalam-financial-holdings-ltd"
+},
+"MANAPPURAM": {
+"sid": "827",
+"slug": "manappuram-finance-ltd"
+},
+"ELLEN": {
+"sid": "3147464",
+"slug": "ellenbarrie-industrial-gases-ltd"
+},
+"UPL": {
+"sid": "1455",
+"slug": "upl-ltd"
+},
+"OLECTRA": {
+"sid": "484",
+"slug": "olectra-greentech-ltd"
+},
+"ONESOURCE": {
+"sid": "2948098",
+"slug": "onesource-specialty-pharma-ltd"
+},
+"PINELABS": {
+"sid": "3317555",
+"slug": "pine-labs-ltd"
+},
+"UTIAMC": {
+"sid": "305194",
+"slug": "uti-asset-management-company-ltd"
+},
+"ALKYLAMINE": {
+"sid": "58",
+"slug": "alkyl-amines-chemicals-ltd"
+},
+"SURYAROSNI": {
+"sid": "1334",
+"slug": "surya-roshni-ltd"
+},
+"TORNTPOWER": {
+"sid": "1410",
+"slug": "torrent-power-ltd"
+},
+"NIACL": {
+"sid": "65182",
+"slug": "the-new-india-assurance-company-ltd"
+},
+"RITES": {
+"sid": "92280",
+"slug": "rites-ltd"
+},
+"CRISIL": {
+"sid": "292",
+"slug": "crisil-ltd"
+},
+"ICICILIFE": {
+"sid": "4714",
+"slug": "icici-life-insurance-ltd"
+},
+"TRANSRAILL": {
+"sid": "2854411",
+"slug": "transrail-lighting-ltd"
+},
+"SUBROS": {
+"sid": "1302",
+"slug": "subros-ltd"
+},
+"TATASTEEL": {
+"sid": "1366",
+"slug": "tata-steel-ltd"
+},
+"PCBL": {
+"sid": "1034",
+"slug": "pcbl-chemical-ltd"
+},
+"ATGL": {
+"sid": "114071",
+"slug": "adani-total-gas-ltd"
+},
+"SUPREMEIND": {
+"sid": "1324",
+"slug": "supreme-industries-ltd"
+},
+"IDBI": {
+"sid": "588",
+"slug": "idbi-bank-ltd"
+},
+"JIOFIN": {
+"sid": "1564869",
+"slug": "jio-financial-services-ltd"
+},
+"PFC": {
+"sid": "1026",
+"slug": "power-finance-corporation-ltd"
+},
+"MMTC": {
+"sid": "869",
+"slug": "mmtc-ltd"
+},
+"GMRP&UI": {
+"sid": "854535",
+"slug": "gmr-power-and-urban-infra-ltd"
+},
+"MOIL": {
+"sid": "872",
+"slug": "moil-ltd"
+},
+"JSFB": {
+"sid": "755504",
+"slug": "jana-small-finance-bank-ltd"
+},
+"KRN": {
+"sid": "2656551",
+"slug": "krn-heat-exchanger-and-refrigeration-ltd"
+},
+"NATIONALUM": {
+"sid": "911",
+"slug": "national-aluminium-company-ltd"
+},
+"IRFC": {
+"sid": "402503",
+"slug": "indian-railway-finance-corporation-ltd"
+},
+"PREMIERENE": {
+"sid": "2571009",
+"slug": "premier-energies-ltd"
+},
+"MFSL": {
+"sid": "845",
+"slug": "max-financial-services-ltd"
+},
+"FEDFINA": {
+"sid": "1785397",
+"slug": "fedbank-financial-services-ltd"
+},
+"ARE&M": {
+"sid": "68",
+"slug": "amara-raja-energy-mobility-ltd"
+},
+"NSLNISP": {
+"sid": "1368720",
+"slug": "nmdc-steel-ltd"
+},
+"TATAPOWER": {
+"sid": "1364",
+"slug": "tata-power-company-ltd"
+},
+"CONCORDBIO": {
+"sid": "1587026",
+"slug": "concord-biotech-ltd"
+},
+"NORTHARC": {
+"sid": "755077",
+"slug": "northern-arc-capital-ltd"
+},
+"RAILTEL": {
+"sid": "424520",
+"slug": "railtel-corporation-of-india-ltd"
+},
+"MEDPLUS": {
+"sid": "752902",
+"slug": "medplus-health-services-ltd"
+},
+"JUBLFOOD": {
+"sid": "701",
+"slug": "jubilant-foodworks-ltd"
+},
+"SARDAEN": {
+"sid": "1184",
+"slug": "sarda-energy-minerals-ltd"
+},
+"BATAINDIA": {
+"sid": "168",
+"slug": "bata-india-ltd"
+},
+"BLACKBUCK": {
+"sid": "2779148",
+"slug": "blackbuck-ltd"
+},
+"NLCINDIA": {
+"sid": "935",
+"slug": "nlc-india-ltd"
+},
+"FINPIPE": {
+"sid": "417",
+"slug": "finolex-industries-ltd"
+},
+"WAAREEENER": {
+"sid": "2723026",
+"slug": "waaree-energies-ltd"
+},
+"CUMMINSIND": {
+"sid": "297",
+"slug": "cummins-india-ltd"
+},
+"JAINREC": {
+"sid": "3267507",
+"slug": "jain-resource-recycling-ltd"
+},
+"PFIZER": {
+"sid": "1027",
+"slug": "pfizer-ltd"
+},
+"HONAUT": {
+"sid": "569",
+"slug": "honeywell-automation-india-ltd"
+},
+"ASHOKA": {
+"sid": "113",
+"slug": "ashoka-buildcon-ltd"
+},
+"GPIL": {
+"sid": "486",
+"slug": "godawari-power-ispat-ltd"
+},
+"RATNAMANI": {
+"sid": "1114",
+"slug": "ratnamani-metals-tubes-ltd"
+},
+"ACC": {
+"sid": "22",
+"slug": "acc-ltd"
+},
+"GSFC": {
+"sid": "499",
+"slug": "gujarat-state-fertilizer-chemicals-ltd"
+},
+"NFL": {
+"sid": "936",
+"slug": "national-fertilizers-ltd"
+},
+"SWSOLAR": {
+"sid": "155630",
+"slug": "sterling-and-wilson-renewable-energy-ltd"
+},
+"THANGAMAYL": {
+"sid": "1384",
+"slug": "thangamayil-jewellery-ltd"
+},
+"ZFCVINDIA": {
+"sid": "1508",
+"slug": "zf-commercial-vehicle-control-systems-india-ltd"
+},
+"IFCI": {
+"sid": "593",
+"slug": "ifci-ltd"
+},
+"IRCTC": {
+"sid": "167028",
+"slug": "indian-railway-catering-tourism-corporation-ltd"
+},
+"AMBUJACEM": {
+"sid": "71",
+"slug": "ambuja-cements-ltd"
+},
+"AWL": {
+"sid": "755501",
+"slug": "awl-agri-business-ltd"
+},
+"CONCOR": {
+"sid": "279",
+"slug": "container-corporation-of-india-ltd"
+},
+"GENUSPOWER": {
+"sid": "449",
+"slug": "genus-power-infrastructures-ltd"
+},
+"SFL": {
+"sid": "4957",
+"slug": "sheela-foam-ltd"
+},
+"SONATSOFTW": {
+"sid": "1267",
+"slug": "sonata-software-ltd"
+},
+"TRITURBINE": {
+"sid": "1418",
+"slug": "triveni-turbine-ltd"
+},
+"IRCON": {
+"sid": "109297",
+"slug": "ircon-international-ltd"
+},
+"ANANTRAJ": {
+"sid": "78",
+"slug": "anant-raj-ltd"
+},
+"RAMCOCEM": {
+"sid": "1103",
+"slug": "the-ramco-cements-ltd"
+},
+"EMBDL": {
+"sid": "580",
+"slug": "embassy-developments-ltd"
+},
+"ROUTE": {
+"sid": "290299",
+"slug": "route-mobile-ltd"
+},
+"CSBBANK": {
+"sid": "174482",
+"slug": "csb-bank-ltd"
+},
+"HINDCOPPER": {
+"sid": "551",
+"slug": "hindustan-copper-ltd"
+},
+"ESCORTS": {
+"sid": "387",
+"slug": "escorts-kubota-ltd"
+},
+"NMDC": {
+"sid": "949",
+"slug": "nmdc-ltd"
+},
+"EIDPARRY": {
+"sid": "361",
+"slug": "eid-parry-india-ltd"
+},
+"RCF": {
+"sid": "1117",
+"slug": "rashtriya-chemicals-fertilizers-ltd"
+},
+"SAMMAANCAP": {
+"sid": "582",
+"slug": "sammaan-capital-ltd"
+},
+"NCC": {
+"sid": "918",
+"slug": "ncc-ltd"
+},
+"M&MFIN": {
+"sid": "808",
+"slug": "mahindra-mahindra-financial-services-ltd"
+},
+"AAVAS": {
+"sid": "106807",
+"slug": "aavas-financiers-ltd"
+},
+"ELECTCAST": {
+"sid": "368",
+"slug": "electrosteel-castings-ltd"
+},
+"CROMPTON": {
+"sid": "2020",
+"slug": "crompton-greaves-consumer-electricals-ltd"
+},
+"BORORENEW": {
+"sid": "2118",
+"slug": "borosil-renewables-ltd"
+},
+"SHILCTECH": {
+"sid": "3495",
+"slug": "shilchar-technologies-ltd"
+},
+"APLAPOLLO": {
+"sid": "91",
+"slug": "apl-apollo-tubes-ltd"
+},
+"YESBANK": {
+"sid": "1535",
+"slug": "yes-bank-ltd"
+},
+"ASTRAL": {
+"sid": "122",
+"slug": "astral-ltd"
+},
+"VIKRAMSOLR": {
+"sid": "3220744",
+"slug": "vikram-solar-ltd"
+},
+"WAAREERTL": {
+"sid": "3931",
+"slug": "waaree-renewable-technologies-ltd"
+},
+"SBFC": {
+"sid": "1578900",
+"slug": "sbfc-finance-ltd"
+},
+"CHAMBLFERT": {
+"sid": "258",
+"slug": "chambal-fertilisers-chemicals-ltd"
+},
+"SBICARD": {
+"sid": "188792",
+"slug": "sbi-cards-and-payment-services-ltd"
+},
+"MUTHOOTFIN": {
+"sid": "897",
+"slug": "muthoot-finance-ltd"
+},
+"HOMEFIRST": {
+"sid": "407835",
+"slug": "home-first-finance-company-india-ltd"
+},
+"KEI": {
+"sid": "729",
+"slug": "kei-industries-ltd"
+},
+"CLEAN": {
+"sid": "580869",
+"slug": "clean-science-technology-ltd"
+},
+"CESC": {
+"sid": "256",
+"slug": "cesc-ltd"
+},
+"ATUL": {
+"sid": "129",
+"slug": "atul-ltd"
+},
+"KPITTECH": {
+"sid": "141324",
+"slug": "kpit-technologies-ltd"
+},
+"NBCC": {
+"sid": "916",
+"slug": "nbcc-india-ltd"
+},
+"PICCADIL": {
+"sid": "3305",
+"slug": "piccadily-agro-industries-ltd"
+},
+"HUDCO": {
+"sid": "54143",
+"slug": "housing-and-urban-development-corporation-ltd"
+},
+"HAPPSTMNDS": {
+"sid": "288827",
+"slug": "happiest-minds-technologies-ltd"
+},
+"VESUVIUS": {
+"sid": "1475",
+"slug": "vesuvius-india-ltd"
+},
+"SANDUMA": {
+"sid": "2200",
+"slug": "sandur-manganese-iron-ores-ltd"
+},
+"TMPV": {
+"sid": "1362",
+"slug": "tata-motors-passenger-vehicles-ltd"
+},
+"ABLBL": {
+"sid": "3148199",
+"slug": "aditya-birla-lifestyle-brands-ltd"
+},
+"KSB": {
+"sid": "768",
+"slug": "ksb-ltd"
+},
+"GMDCLTD": {
+"sid": "471",
+"slug": "gujarat-mineral-development-corporation-ltd"
+},
+"TIINDIA": {
+"sid": "67548",
+"slug": "tube-investments-of-india-ltd"
+},
+"GODFRYPHLP": {
+"sid": "475",
+"slug": "godfrey-phillips-india-ltd"
+},
+"RENUKA": {
+"sid": "1131",
+"slug": "shree-renuka-sugars-ltd"
+},
+"TTML": {
+"sid": "1423",
+"slug": "tata-teleservices-maharashtra-ltd"
+},
+"MAZDOCK": {
+"sid": "305195",
+"slug": "mazagon-dock-shipbuilders-ltd"
+},
+"AVANTIFEED": {
+"sid": "138",
+"slug": "avanti-feeds-ltd"
+},
+"RALLIS": {
+"sid": "1101",
+"slug": "rallis-india-ltd"
+},
+"INDIAMART": {
+"sid": "149049",
+"slug": "indiamart-intermesh-ltd"
+},
+"IRB": {
+"sid": "644",
+"slug": "irb-infrastructure-developers-ltd"
+},
+"NEWGEN": {
+"sid": "73363",
+"slug": "newgen-software-technologies-ltd"
+},
+"JWL": {
+"sid": "245",
+"slug": "jupiter-wagons-ltd"
+},
+"RTNPOWER": {
+"sid": "579",
+"slug": "rattanindia-power-ltd"
+},
+"PRAJIND": {
+"sid": "1061",
+"slug": "praj-industries-ltd"
+},
+"JBMA": {
+"sid": "667",
+"slug": "jbm-auto-ltd"
+},
+"SUMICHEM": {
+"sid": "182906",
+"slug": "sumitomo-chemical-india-ltd"
+},
+"AIAENG": {
+"sid": "46",
+"slug": "aia-engineering-ltd"
+},
+"RVNL": {
+"sid": "139596",
+"slug": "rail-vikas-nigam-ltd"
+},
+"DBREALTY": {
+"sid": "309",
+"slug": "valor-estate-ltd"
+},
+"ARVINDFASN": {
+"sid": "130968",
+"slug": "arvind-fashions-ltd"
+},
+"MAPMYINDIA": {
+"sid": "750563",
+"slug": "c-e-info-systems-ltd"
+},
+"FIRSTCRY": {
+"sid": "2487439",
+"slug": "brainbees-solutions-ltd"
+},
+"CMSINFO": {
+"sid": "755507",
+"slug": "cms-info-systems-ltd"
+},
+"COCHINSHIP": {
+"sid": "57095",
+"slug": "cochin-shipyard-ltd"
+},
+"JPPOWER": {
+"sid": "695",
+"slug": "jaiprakash-power-ventures-ltd"
+},
+"AURIONPRO": {
+"sid": "131",
+"slug": "aurionpro-solutions-ltd"
+},
+"SHARDACROP": {
+"sid": "1214",
+"slug": "sharda-cropchem-ltd"
+},
+"DALBHARAT": {
+"sid": "120412",
+"slug": "dalmia-bharat-ltd"
+},
+"TEJASNET": {
+"sid": "54898",
+"slug": "tejas-networks-ltd"
+},
+"SWANCORP": {
+"sid": "1338",
+"slug": "swan-corp-ltd"
+},
+"IMFA": {
+"sid": "602",
+"slug": "indian-metals-ferro-alloys-ltd"
+},
+"SJVN": {
+"sid": "1250",
+"slug": "sjvn-ltd"
+},
+"ZEEL": {
+"sid": "1537",
+"slug": "zee-entertainment-enterprises-ltd"
+},
+"NETWORK18": {
+"sid": "932",
+"slug": "network18-media-investments-ltd"
+},
+"KNRCON": {
+"sid": "752",
+"slug": "knr-constructions-ltd"
+},
+"RESPONIND": {
+"sid": "1134",
+"slug": "responsive-industries-ltd"
+},
+"HDBFS": {
+"sid": "3147463",
+"slug": "hdb-financial-services-ltd"
+},
+"THERMAX": {
+"sid": "1387",
+"slug": "thermax-ltd"
+},
+"RELAXO": {
+"sid": "1125",
+"slug": "relaxo-footwears-ltd"
+},
+"KAYNES": {
+"sid": "1124672",
+"slug": "kaynes-technology-india-ltd"
+},
+"INDIACEM": {
+"sid": "607",
+"slug": "india-cements-ltd"
+},
+"ZAGGLE": {
+"sid": "1690561",
+"slug": "zaggle-prepaid-ocean-services-ltd"
+},
+"REFEX": {
+"sid": "1121",
+"slug": "refex-industries-ltd"
+},
+"HCC": {
+"sid": "528",
+"slug": "hindustan-construction-company-ltd"
+},
+"INTELLECT": {
+"sid": "1553",
+"slug": "intellect-design-arena-ltd"
+},
+"SWIGGY": {
+"sid": "2755533",
+"slug": "swiggy-ltd"
+},
+"VMM": {
+"sid": "2839786",
+"slug": "vishal-mega-mart-ltd"
+},
+"EQUITASBNK": {
+"sid": "325199",
+"slug": "equitas-small-finance-bank-ltd"
+},
+"CREDITACC": {
+"sid": "100478",
+"slug": "creditaccess-grameen-ltd"
+},
+"FIVESTAR": {
+"sid": "1114733",
+"slug": "five-star-business-finance-ltd"
+},
+"AFCONS": {
+"sid": "2734936",
+"slug": "afcons-infrastructure-ltd"
+},
+"POLICYBZR": {
+"sid": "710819",
+"slug": "pb-fintech-ltd"
+},
+"SUZLON": {
+"sid": "1337",
+"slug": "suzlon-energy-ltd"
+},
+"VIPIND": {
+"sid": "1488",
+"slug": "vip-industries-ltd"
+},
+"ASHAPURMIN": {
+"sid": "110",
+"slug": "ashapura-minechem-ltd"
+},
+"SHAKTIPUMP": {
+"sid": "1211",
+"slug": "shakti-pumps-india-ltd"
+},
+"RAYMONDLSL": {
+"sid": "2613901",
+"slug": "raymond-lifestyle-ltd"
+},
+"VAIBHAVGBL": {
+"sid": "1463",
+"slug": "vaibhav-global-ltd"
+},
+"HGINFRA": {
+"sid": "78664",
+"slug": "hg-infra-engineering-ltd"
+},
+"RPOWER": {
+"sid": "1149",
+"slug": "reliance-power-ltd"
+},
+"VEDL": {
+"sid": "1289",
+"slug": "vedanta-ltd"
+},
+"APTUS": {
+"sid": "623876",
+"slug": "aptus-value-housing-finance-india-ltd"
+},
+"LATENTVIEW": {
+"sid": "717540",
+"slug": "latent-view-analytics-ltd"
+},
+"IONEXCHANG": {
+"sid": "2050",
+"slug": "ion-exchange-india-ltd"
+},
+"V2RETAIL": {
+"sid": "1461",
+"slug": "v2-retail-ltd"
+},
+"KEC": {
+"sid": "727",
+"slug": "kec-international-ltd"
+},
+"OSWALPUMPS": {
+"sid": "3134742",
+"slug": "oswal-pumps-ltd"
+},
+"ABFRL": {
+"sid": "1029",
+"slug": "aditya-birla-fashion-and-retail-ltd"
+},
+"INOXWIND": {
+"sid": "1627",
+"slug": "inox-wind-ltd"
+},
+"PNCINFRA": {
+"sid": "1717",
+"slug": "pnc-infratech-ltd"
+},
+"JSLL": {
+"sid": "856675",
+"slug": "jeena-sikho-lifecare-ltd"
+},
+"INDIAGLYCO": {
+"sid": "608",
+"slug": "india-glycols-ltd"
+},
+"PIIND": {
+"sid": "1038",
+"slug": "pi-industries-ltd"
+},
+"TI": {
+"sid": "1391",
+"slug": "tilaknagar-industries-ltd"
+}
+}
