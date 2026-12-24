@@ -26,6 +26,11 @@
           value:{symbol:String(msg.symbol||''),nonce:String(msg.nonce||Date.now())},
           dataType:'json'
         });
+      } else if(msg.type==='marketpulse:detail-request'&&event.source===frame.contentWindow){
+        send('streamlit:setComponentValue',{
+          value:{detail:String(msg.symbol||''),col:String(msg.col||''),nonce:String(msg.nonce||Date.now())},
+          dataType:'json'
+        });
       }
     });
     send('streamlit:componentReady',{apiVersion:1});
