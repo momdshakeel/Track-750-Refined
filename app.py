@@ -3125,16 +3125,18 @@ elif active_screen == "mf_inflow":
     with v_title:
         refresh_public = st.button(
             "Refresh public feed", key="mf_inflow_refresh", icon=":material/refresh:",
-            help="Try Trendlyne's public screener again. If Trendlyne asks for human verification, upload the final CSV below.",
+            help="Reload the saved CSV and try Trendlyne's public screener again. You can also upload the final CSV below.",
         )
 
-    with st.spinner("Loading Trendlyne MF inflow rows into this session…"):
-        public_frame, fetched_at, fetch_error = mf.load_month_change(force_refresh=refresh_public)
+    with st.spinner("Loading Trendlyne MF inflow rows…"):
+        public_frame, fetched_at, fetch_error, source_label = mf.load_month_change_with_source(
+            force_refresh=refresh_public
+        )
 
     uploaded = st.file_uploader(
         "Upload the final Trendlyne CSV (session only)",
         type=["csv"], key="mf_inflow_csv",
-        help="Use the exported CSV with 'NSE Symbol' and 'Month Change %' columns. It is read in memory and is not saved to the app, repository, cache or database.",
+        help="Optional override with 'NSE Symbol' and 'Month Change %' columns. It is read in memory and is not saved to the app, repository, cache or database.",
     )
 
     source_text = ""
@@ -3148,14 +3150,20 @@ elif active_screen == "mf_inflow":
             inflow = mf._empty_result()
             source_text = "Uploaded CSV could not be read"
     elif fetch_error:
-        st.warning(f"{fetch_error} Upload the final CSV below to use this page.")
-    elif fetched_at is not None:
-        source_text = f"Public Trendlyne feed fetched {_day_label(fetched_at.astimezone(IST))}, {fetched_at.astimezone(IST):%H:%M} IST"
+        if inflow.empty:
+            st.warning(f"{fetch_error} Upload the final CSV below to use this page.")
+        else:
+            st.caption(fetch_error)
+    elif fetched_at is not None and source_label:
+        source_text = (
+            f"{source_label} · {_day_label(fetched_at.astimezone(IST))}, "
+            f"{fetched_at.astimezone(IST):%H:%M} IST"
+        )
 
     if not inflow.empty:
         st.caption(
             f"Source: {source_text} · {len(inflow)} Trendlyne rows have MF holding change > 0 and Month Chg % > 0. "
-            "Rows stay in this browser session only; no data file is written."
+            "The saved feed is refreshed by GitHub Actions; an uploaded CSV stays in this browser session only."
         )
     merged = mf.merge_master_with_month_change(master_list, inflow)
     show(merged, "mf_inflow",

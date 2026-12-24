@@ -1,12 +1,13 @@
-"""Session-only Trendlyne MF inflow mapping for the MF Inflow screen.
+"""Trendlyne MF inflow mapping for the MF Inflow screen.
 
-No CSV, JSON, cache folder, database or repository data file is written. The
-Trendlyne rows are either fetched at runtime from the public screener API or
-supplied by the user through an in-app CSV uploader; both paths keep the rows
-only in the current Streamlit session.
+The primary source is data/mf_inflow.csv, refreshed by
+.github/workflows/mf_inflow.yml from GitHub Actions (where Trendlyne's public
+screener API is reachable). The app can also try a live fetch on Refresh, or
+use a session-only CSV uploaded by the user; neither of those writes a file.
 """
 # --- MF INFLOW PANEL START (rollback-safe) ---
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pandas as pd
 import requests
@@ -18,6 +19,7 @@ GROUP_TYPE = "index"
 GROUP_NAME = "NFTYTOTMKT"
 PAGE_SIZE = 100
 CACHE_SECONDS = 15 * 60
+SAVED_CSV = Path(__file__).resolve().parent / "data" / "mf_inflow.csv"
 
 _HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -56,12 +58,8 @@ def _numeric(series):
     )
 
 
-def parse_uploaded_csv(uploaded):
-    """Normalise the user's final Trendlyne CSV into symbol/month-change rows."""
-    if uploaded is None:
-        return _empty_result()
-
-    raw = pd.read_csv(uploaded)
+def _normalise_raw(raw):
+    """Normalise a Trendlyne table (saved CSV or upload) into symbol/month-change rows."""
     symbol_col = _pick_column(raw, _SYMBOL_COLS)
     month_col = _pick_column(raw, _MONTH_COLS)
     name_col = _pick_column(raw, _NAME_COLS)
@@ -85,6 +83,25 @@ def parse_uploaded_csv(uploaded):
     out = out[out["MF_Month_Chg_%"] > 0].copy()
     out = out.drop_duplicates(subset="Symbol" if symbol_col else "Stock_Name", keep="first")
     return out[["Symbol", "Stock_Name", "MF_Month_Chg_%"]].reset_index(drop=True)
+
+
+def parse_uploaded_csv(uploaded):
+    """Normalise the user's final Trendlyne CSV into symbol/month-change rows."""
+    if uploaded is None:
+        return _empty_result()
+    return _normalise_raw(pd.read_csv(uploaded))
+
+
+def load_saved_csv():
+    """Read the workflow-refreshed data/mf_inflow.csv without writing anything."""
+    if not SAVED_CSV.exists():
+        return _empty_result(), None
+    try:
+        saved_at = datetime.fromtimestamp(SAVED_CSV.stat().st_mtime, timezone.utc)
+        frame = _normalise_raw(pd.read_csv(SAVED_CSV))
+        return frame, saved_at
+    except Exception:
+        return _empty_result(), None
 
 
 def _fetch_page(page_number):
@@ -147,30 +164,52 @@ def fetch_month_change_frame():
     return out[["Symbol", "Stock_Name", "MF_Month_Chg_%"]].reset_index(drop=True)
 
 
-def load_month_change(force_refresh=False):
-    """Return session-only cached rows plus fetch time and an optional error."""
+def load_month_change_with_source(force_refresh=False):
+    """Return (rows, fetched_at, error, source_label).
+
+    Prefers the workflow-refreshed data/mf_inflow.csv so deployed hosts blocked
+    by Trendlyne's WAF still work. A live fetch is attempted only on Refresh or
+    when no saved CSV exists; CSV upload in the page always overrides both.
+    """
     now = datetime.now(timezone.utc)
+    saved, saved_at = load_saved_csv()
+    saved_source = "Saved Trendlyne CSV (GitHub feed)"
+
+    if not force_refresh and not saved.empty:
+        return saved, saved_at, None, saved_source
+
     cached = st.session_state.get(_STATE_KEY)
-    fetched_at = st.session_state.get(_STATE_AT_KEY)
-    fresh = (
-        cached is not None
-        and fetched_at is not None
-        and (now - fetched_at).total_seconds() < CACHE_SECONDS
+    cached_at = st.session_state.get(_STATE_AT_KEY)
+    fresh_live = (
+        not force_refresh
+        and cached is not None
+        and cached_at is not None
+        and (now - cached_at).total_seconds() < CACHE_SECONDS
     )
-    if fresh and not force_refresh:
-        return cached.copy(), fetched_at, None
+    if fresh_live:
+        return cached.copy(), cached_at, None, "Live Trendlyne feed"
 
     try:
         frame = fetch_month_change_frame()
         fetched_at = now
         st.session_state[_STATE_KEY] = frame
         st.session_state[_STATE_AT_KEY] = fetched_at
-        return frame.copy(), fetched_at, None
-    except Exception as error:  # keep the last good in-memory result if present
+        return frame.copy(), fetched_at, None, "Live Trendlyne feed"
+    except Exception as error:
+        if not saved.empty:
+            return saved, saved_at, (
+                f"Live Trendlyne refresh unavailable ({error}); using the saved CSV."
+            ), saved_source
         message = f"Automatic Trendlyne fetch unavailable: {error}"
         if cached is not None:
-            return cached.copy(), fetched_at, message
-        return _empty_result(), None, message
+            return cached.copy(), cached_at, message, "Live Trendlyne feed (cached)"
+        return _empty_result(), None, message, ""
+
+
+def load_month_change(force_refresh=False):
+    """Backwards-compatible wrapper returning (rows, fetched_at, error)."""
+    frame, fetched_at, error, _source = load_month_change_with_source(force_refresh)
+    return frame, fetched_at, error
 
 
 def merge_master_with_month_change(master, inflow):
