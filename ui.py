@@ -607,6 +607,18 @@ SPEC = {
     # --- MASTER LIST END ---
     # --- MF INFLOW PANEL START (rollback-safe) ---
     "MF_Month_Chg_%": dict(t="MF month chg %", type="spct", pri=1),
+    "MF_Shares_M1": dict(t="MF shares (M1)", type="shares", pri=2),
+    "MF_Shares_M2": dict(t="MF shares (M2)", type="shares", pri=3),
+    "MF_Shares_M3": dict(t="MF shares (M3)", type="shares", pri=3),
+    "MF_Shares_Chg_M1": dict(t="MF shares chg", type="sgn0", pri=2),
+    "MF_Shares_Chg_M2": dict(t="MF shares chg M2", type="sgn0", pri=3),
+    "MF_Shares_Chg_%": dict(t="MF shares chg %", type="spct", pri=2),
+    "MF_Shares_Chg_3M": dict(t="MF shares 3M chg", type="sgn0", pri=3),
+    "MF_Shares_3M_Chg_%": dict(t="MF shares 3M %", type="spct", pri=3),
+    "MFs_Holders": dict(t="MFs holding", type="n0", pri=3),
+    "MFs_Bought": dict(t="MFs bought", type="n0", pri=3),
+    "MFs_Sold": dict(t="MFs sold", type="n0", pri=3),
+    "MF_Data_Month": dict(t="MF month", type="text", pri=3, left=True),
     # --- MF INFLOW PANEL END ---
     # --- WEEKLY SHORTLIST START (rollback-safe) ---
     "Selection_Date": dict(t="Selected", type="text", pri=1, left=True),
@@ -742,10 +754,12 @@ COLS_MASTER = ["Symbol", "Confluence_Score", "Tier", "Filter_Count", "In_Filters
                "Pct_From_52W_High", "Pct_Above_50SMA", "Close", "Sector", "Company Name"]
 # --- MASTER LIST END ---
 # --- MF INFLOW PANEL START (rollback-safe) ---
-COLS_MF_INFLOW = ["Symbol", "Confluence_Score", "Tier", "MF_Month_Chg_%", "Filter_Count",
-                  "In_Filters", "RS_Rating", "TT_Score", "Stage", "VCP_Contractions",
-                  "Pct_To_Pivot", "Pct_From_52W_High", "Pct_Above_50SMA", "Close",
-                  "Sector", "Company Name"]
+COLS_MF_INFLOW = ["Symbol", "Confluence_Score", "Tier", "MF_Month_Chg_%", "MF_Shares_M1",
+                  "MF_Shares_Chg_M1", "MF_Shares_Chg_%", "MF_Shares_M2", "MF_Shares_M3",
+                  "MF_Shares_Chg_3M", "MF_Shares_3M_Chg_%", "MFs_Bought", "MFs_Sold",
+                  "MFs_Holders", "MF_Data_Month", "Filter_Count", "In_Filters", "RS_Rating",
+                  "TT_Score", "Stage", "VCP_Contractions", "Pct_To_Pivot", "Pct_From_52W_High",
+                  "Pct_Above_50SMA", "Close", "Sector", "Company Name"]
 # --- MF INFLOW PANEL END ---
 # --- WEEKLY SHORTLIST START (rollback-safe) ---
 COLS_WEEKLY = ["Symbol", "Confluence_Score", "Tier", "Filter_Count", "In_Filters",
@@ -866,6 +880,10 @@ box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
 .bar .t{flex:1;height:8px;border-radius:99px;background:var(--soft);overflow:hidden}
 .bar .f{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent2))}
 .bar b{min-width:24px;text-align:right}
+/* --- MF INFLOW PANEL START (rollback-safe) --- */
+td.clickable{cursor:pointer;text-decoration:underline dotted color-mix(in srgb,var(--accent) 55%,transparent);text-underline-offset:3px}
+td.clickable:hover{background:color-mix(in srgb,var(--accent) 10%,var(--bg))}
+/* --- MF INFLOW PANEL END --- */
 .txt{color:color-mix(in srgb,var(--fg) 85%,var(--bg))}
 .empty{text-align:center;padding:36px 12px;opacity:.6}
 .searchbar{display:flex;align-items:center;gap:10px;margin:0 0 8px}
@@ -888,12 +906,17 @@ let sk=P.sort[0],sd=P.sort[1];
 const pc=c=>(c.pri==2?'p2':c.pri==3?'p3':'')+(c.left?' l':'');
 let query='';
 function cell(c,r){
-  const v=r[c.k],k='<td class="'+pc(c)+'">';
+  const v=r[c.k],cl=pc(c)+(P.detailCol&&c.k===P.detailCol?' clickable':'');
+  const k='<td class="'+cl+'" data-k="'+c.k+'">';
   switch(c.type){
     case 'sym':return k+'<span class="symcell"><a class="sym" target="_blank" rel="noopener" href="https://www.tradingview.com/chart/?symbol=NSE%3A'+encodeURIComponent(v)+'">'+esc(v)+'</a><button class="info-btn" type="button" title="Stock details and chart" aria-label="Stock details and chart for '+esc(v)+'" data-symbol="'+esc(v)+'">i</button></span></td>';
     case 'grp':return k+'<b>'+esc(v)+'</b></td>';
     case 'cr0':return k+(v==null?'<span class="faint">–</span>':Number(v).toLocaleString('en-IN',{maximumFractionDigits:0}))+'</td>';
     case 'cr':return k+(v==null?'<span class="faint">–</span>':Number(v).toLocaleString('en-IN',{maximumFractionDigits:1}))+'</td>';
+    /* --- MF INFLOW PANEL START (rollback-safe) --- */
+    case 'shares':return k+(v==null?'<span class="faint">–</span>':Number(v).toLocaleString('en-IN',{maximumFractionDigits:0}))+'</td>';
+    case 'sgn0':return k+(v==null?'<span class="faint">–</span>':'<span class="'+(v>0?'up':v<0?'dn':'faint')+'">'+(v>0?'+':'')+Number(v).toLocaleString('en-IN',{maximumFractionDigits:0})+'</span>')+'</td>';
+    /* --- MF INFLOW PANEL END --- */
     case 'txt':return k+'<span class="ell" title="'+esc(v)+'">'+esc(v)+'</span></td>';
     case 'text':return k+(v?'<span class="txt">'+esc(v)+'</span>':'<span class="faint">–</span>')+'</td>';
     case 'rs':{if(v==null)return k+'–</td>';const q=v>=90?'c1':v>=80?'c2':v>=70?'c3':v>=50?'c4':'c5';return k+'<span class="badge '+q+'">'+v+'</span></td>';}
@@ -938,6 +961,13 @@ function draw(){
   document.querySelectorAll('th').forEach(th=>th.onclick=()=>{const k=th.dataset.k;
     if(k===sk)sd=-sd;else{sk=k;sd=P.cols.find(c=>c.k===k).left?1:-1;}draw();});
   document.querySelectorAll('.info-btn').forEach(btn=>btn.onclick=e=>{e.stopPropagation();window.parent.postMessage({type:'marketpulse:chart-request',symbol:btn.dataset.symbol,nonce:Date.now()},'*');});
+  /* --- MF INFLOW PANEL START (rollback-safe) --- */
+  if(P.detailCol){document.querySelectorAll('td.clickable').forEach(td=>td.onclick=e=>{
+    if(e.target.closest('.info-btn'))return;
+    const btn=td.closest('tr')?.querySelector('.info-btn');
+    if(btn)window.parent.postMessage({type:'marketpulse:detail-request',symbol:btn.dataset.symbol,col:P.detailCol,nonce:Date.now()},'*');
+  });}
+  /* --- MF INFLOW PANEL END --- */
 }
 if(P.searchLabel)document.getElementById('search').addEventListener('input',e=>{query=e.target.value.trim().toLocaleLowerCase();draw();});
 // follow the Streamlit theme (light / dark / custom) live
@@ -954,7 +984,8 @@ sync();setInterval(sync,2000);draw();
 
 def table(df, keys, sort, font="Inter", density="Comfortable",
           empty="No stocks match the current filters.", titles=None, search_keys=None,
-          search_label="Search stock / symbol or company name", market_context=None):
+          search_label="Search stock / symbol or company name", market_context=None,
+          detail_col=None, detail_state_key=None):
     """Render a sortable, theme-aware table. `sort` = (column key, -1 desc | 1 asc)."""
     cols = [dict(SPEC[k], k=k) for k in keys if k in df.columns and k in SPEC]
     for c in cols:
@@ -967,7 +998,8 @@ def table(df, keys, sort, font="Inter", density="Comfortable",
     height = (120 if not data else min(len(data) * rowh + 46, 640)) + 48
     payload = json.dumps({"cols": cols, "rows": data, "searchRows": search_rows,
                           "searchLabel": search_label if search_keys else "",
-                          "sort": list(sort), "empty": empty}).replace("</", "<\\/")
+                          "sort": list(sort), "empty": empty,
+                          "detailCol": detail_col if detail_state_key else ""}).replace("</", "<\\/")
     html = (_TABLE_HTML
             .replace("__IMPORT__", f"@import url('{font_url(font)}');" if font_url(font) else "")
             .replace("__FAMILY__", font_family(font))
@@ -975,10 +1007,17 @@ def table(df, keys, sort, font="Inter", density="Comfortable",
             .replace("__PAYLOAD__", payload))
     identity_key = "Symbol" if "Symbol" in df.columns else (df.columns[0] if len(df.columns) else "table")
     identity = df[identity_key].head(3).fillna("").astype(str).tolist() if len(df) and identity_key in df else []
-    key_source = json.dumps([keys, search_keys or [], search_label, titles or {}, identity_key, identity], sort_keys=True)
+    key_source = json.dumps([keys, search_keys or [], search_label, titles or {}, identity_key,
+                             identity, detail_col if detail_state_key else ""], sort_keys=True)
     component_key = "mp_table_" + hashlib.md5(key_source.encode("utf-8")).hexdigest()[:14]
     clicked = _TABLE_COMPONENT(html=html, height=height, key=component_key, default=None)
-    if isinstance(clicked, dict) and clicked.get("symbol"):
+    if isinstance(clicked, dict) and clicked.get("detail") and detail_state_key:
+        nonce = clicked.get("nonce")
+        if nonce and nonce != st.session_state.get("_last_table_detail_click"):
+            st.session_state["_last_table_detail_click"] = nonce
+            st.session_state[detail_state_key] = str(clicked["detail"])
+            st.rerun()
+    elif isinstance(clicked, dict) and clicked.get("symbol"):
         nonce = clicked.get("nonce")
         if nonce and nonce != st.session_state.get("_last_table_chart_click"):
             st.session_state["_last_table_chart_click"] = nonce

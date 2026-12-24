@@ -6,6 +6,8 @@ screener API is reachable). The app can also try a live fetch on Refresh, or
 use a session-only CSV uploaded by the user; neither of those writes a file.
 """
 # --- MF INFLOW PANEL START (rollback-safe) ---
+import gzip
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -20,6 +22,16 @@ GROUP_NAME = "NFTYTOTMKT"
 PAGE_SIZE = 100
 CACHE_SECONDS = 15 * 60
 SAVED_CSV = Path(__file__).resolve().parent / "data" / "mf_inflow.csv"
+HOLDINGS_CSV = SAVED_CSV.parent / "mf_holdings_3m.csv"
+DETAIL_GZ = SAVED_CSV.parent / "mf_holdings_detail.json.gz"
+IDS_JSON = SAVED_CSV.parent / "mf_holdings_ids.json"
+HOLDINGS_COLS = [
+    "MF_Data_Month", "MF_Data_Month_2", "MF_Data_Month_3",
+    "MF_Shares_M1", "MF_Shares_M2", "MF_Shares_M3",
+    "MF_Shares_Chg_M1", "MF_Shares_Chg_M2", "MF_Shares_Chg_%",
+    "MF_Shares_Chg_3M", "MF_Shares_3M_Chg_%",
+    "MFs_Holders", "MFs_Bought", "MFs_Sold",
+]
 
 _HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -240,5 +252,126 @@ def merge_master_with_month_change(master, inflow):
     if out.empty:
         return out
     sort_cols = [c for c in ["Confluence_Score", column, "RS_Rating"] if c in out.columns]
+    return out.sort_values(sort_cols, ascending=[False] * len(sort_cols))
+
+
+def load_holdings_3m():
+    """Read the workflow-refreshed 3-month MF shareholdings summary CSV."""
+    if not HOLDINGS_CSV.exists():
+        return pd.DataFrame()
+    try:
+        return pd.read_csv(HOLDINGS_CSV)
+    except Exception:
+        return pd.DataFrame()
+
+
+def load_holdings_detail(symbol):
+    """Return the fund-level 3-month table for one symbol from the compressed cache."""
+    if not DETAIL_GZ.exists() or not symbol:
+        return None
+    key = str(symbol).strip().upper()
+    try:
+        with gzip.open(DETAIL_GZ, "rt", encoding="utf-8") as handle:
+            entry = json.load(handle).get(key)
+        if not entry:
+            return None
+        detail = dict(entry.get("detail") or {})
+        if not detail.get("url") and IDS_JSON.exists():
+            ids = json.loads(IDS_JSON.read_text(encoding="utf-8"))
+            hit = ids.get(key)
+            if hit and hit.get("sid") and hit.get("slug"):
+                detail["url"] = (
+                    f"https://trendlyne.com/equity/monthly-mutual-fund-share-holding/"
+                    f"{hit['sid']}/{key}/latest/{hit['slug']}/"
+                )
+        return detail
+    except Exception:
+        return None
+
+
+def _cell_number(value):
+    text = str(value if value is not None else "").strip().replace(",", "").replace("%", "")
+    if text in ("", "-", "--", "nan", "None"):
+        return None
+    try:
+        number = float(text)
+        return int(number) if number.is_integer() else number
+    except ValueError:
+        return None
+
+
+def holdings_detail_frame(detail):
+    """Turn a Trendlyne fund-level entry into a DataFrame for the popup table."""
+    if not detail:
+        return None, None
+    months = list(detail.get("months") or ["M1", "M2", "M3"])[:3]
+    while len(months) < 3:
+        months.append(f"M{len(months) + 1}")
+    m1, m2, m3 = months
+    columns = [
+        "MF", "AUM (Cr)", "AUM %",
+        f"{m1} Shares Held", f"{m1} Month Change", f"{m1} Month Change %",
+        f"{m2} Shares Held", f"{m2} Month Change %",
+        f"{m3} Shares Held", f"{m3} Month Change %",
+    ]
+    clean = []
+    for row in detail.get("funds") or []:
+        cells = list(row) + [""] * (10 - len(row))
+        cells[0] = str(cells[0] or "").strip()
+        out = [cells[0]]
+        for idx in range(1, 10):
+            out.append(_cell_number(cells[idx]) if idx in (1, 3, 4, 6, 8)
+                       else (str(cells[idx] or "").strip() or "–"))
+        clean.append(out)
+    frame = pd.DataFrame(clean, columns=columns)
+    total = detail.get("total") or []
+    return frame, total
+
+
+def holdings_months():
+    """Return the last 3 published month labels (latest first) for column titles."""
+    frame = load_holdings_3m()
+    if frame.empty or "MF_Data_Month" not in frame.columns:
+        return ["M1", "M2", "M3"]
+    months = [str(x) for x in frame["MF_Data_Month"].dropna().unique().tolist()]
+    out = [months[0]] if months else ["M1"]
+    out += [str(frame[c].dropna().iloc[0]) if c in frame.columns and len(frame[c].dropna()) else f"M{i}"
+            for i, c in enumerate(("MF_Data_Month_2", "MF_Data_Month_3"), start=2)]
+    return out
+
+
+def merge_holdings_3m(master, inflow, holdings, inflow_only=False):
+    """Full Master List + MF Month Chg % (screener) + 3M MF shareholdings."""
+    if master is None or master.empty:
+        return master.iloc[0:0].copy() if master is not None else pd.DataFrame()
+
+    out = master.copy()
+    column = "MF_Month_Chg_%"
+    symbols = (out["Symbol"].astype(str).str.strip().str.upper() if "Symbol" in out.columns
+               else pd.Series("", index=out.index))
+    for col in HOLDINGS_COLS:
+        out[col] = float("nan") if col not in ("MF_Data_Month", "MF_Data_Month_2", "MF_Data_Month_3") else ""
+    out[column] = float("nan")
+
+    if inflow is not None and not inflow.empty:
+        by_symbol = dict(zip(inflow["Symbol"].astype(str).str.strip().str.upper(), inflow[column]))
+        values = symbols.map(by_symbol)
+        if "Company Name" in out.columns and values.isna().any():
+            by_name = dict(zip(inflow["Stock_Name"].astype(str).str.strip().str.upper(), inflow[column]))
+            values = values.fillna(out["Company Name"].astype(str).str.strip().str.upper().map(by_name))
+        out[column] = pd.to_numeric(values, errors="coerce")
+
+    if holdings is not None and not holdings.empty:
+        h = holdings.copy()
+        h["_sym"] = h["Symbol"].astype(str).str.strip().str.upper()
+        h = h.drop_duplicates(subset="_sym", keep="first")
+        by_symbol = h.set_index("_sym")
+        for col in HOLDINGS_COLS:
+            if col in by_symbol.columns:
+                out[col] = symbols.map(by_symbol[col])
+
+    if inflow_only:
+        out = out[out[column].notna()].copy()
+    sort_cols = [c for c in ["Confluence_Score", "MF_Shares_Chg_%", column, "RS_Rating"] if c in out.columns]
     return out.sort_values(sort_cols, ascending=[False] * len(sort_cols))
 # --- MF INFLOW PANEL END ---

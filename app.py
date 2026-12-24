@@ -1306,6 +1306,15 @@ def choose_table_columns(frame, defaults, key, label="Visible columns"):
         if "Chg_1D_%" in default_keys and "Chg_1D_%" not in st.session_state[state_key]:
             st.session_state[state_key] = [*st.session_state[state_key], "Chg_1D_%"]
     st.session_state[migration_key] = True
+    # --- MF INFLOW PANEL START (rollback-safe) ---
+    mf_migration_key = f"mf_holdings_columns_migrated_{key}"
+    if mf_migration_key not in st.session_state:
+        extra = [c for c in default_keys if c.startswith(("MF_Shares_", "MF_Data_Month", "MFs_"))
+                 and c not in st.session_state[state_key]]
+        if extra:
+            st.session_state[state_key] = [*st.session_state[state_key], *extra]
+        st.session_state[mf_migration_key] = True
+    # --- MF INFLOW PANEL END ---
     if not _view_row_columns["used"]:
         _view_row_columns["used"] = True
         column_panel = _popover(v_columns, "Customize columns", icon=":material/view_column:")
@@ -1401,7 +1410,7 @@ def stock_strength_map(frame, key):
 
 
 def show(frame, name, text, keys=None, sort=("RS_Rating", -1), titles=None, scan_date=None,
-         history_dates=None, history_key=None):
+         history_dates=None, history_key=None, detail_col=None, detail_state_key=None):
     _set_view_note(text, len(frame))
     if custom_rules:
         rule_labels = []
@@ -1422,7 +1431,8 @@ def show(frame, name, text, keys=None, sort=("RS_Rating", -1), titles=None, scan
         visible = choose_table_columns(frame, defaults, name)
         if visible:
             ui.table(frame, visible, sort, font, density, titles=titles,
-                     search_keys=["Symbol", "Company Name"], market_context=market_context)
+                     search_keys=["Symbol", "Company Name"], market_context=market_context,
+                     detail_col=detail_col, detail_state_key=detail_state_key)
         else:
             st.info("Select at least one column to display this table.")
     if history_dates:
@@ -2454,6 +2464,68 @@ def show_symbol_chart_dialog(symbol: str) -> None:
     decorator(_show_symbol_chart_dialog)(symbol)
 
 
+# --- MF INFLOW PANEL START (rollback-safe popup) ---
+def _clear_mf_detail_request():
+    st.session_state.pop("_mf_detail_symbol", None)
+
+
+def _show_mf_detail_dialog(symbol):
+    """Fund-wise 3-month Trendlyne MF shareholding table for one stock."""
+    detail = mf.load_holdings_detail(symbol)
+    if not detail:
+        st.warning(f"Fund-level shareholding data for {symbol} is not available yet. "
+                   "Run the GitHub Action 'MF holdings 3M' to refresh the saved tables.")
+        if st.button("Close", key="mf_detail_close_missing"):
+            _clear_mf_detail_request()
+            st.rerun()
+        return
+
+    months = list(detail.get("months") or ["M1", "M2", "M3"])[:3]
+    funds, total = mf.holdings_detail_frame(detail)
+    meta = str(detail.get("meta") or "").strip()
+    link = str(detail.get("url") or "").strip()
+
+    if meta:
+        st.caption(meta)
+    if link:
+        st.markdown(f"[Open this table on Trendlyne ↗]({link})")
+
+    if total and len(total) >= 4:
+        cols = st.columns(3)
+        for idx, month in enumerate(months[:3]):
+            value = total[3 + idx * 2] if 3 + idx * 2 < len(total) else "-"
+            with cols[idx]:
+                st.metric(f"{month} total MF shares", value)
+
+    if funds is not None and not funds.empty:
+        numeric_cols = [c for c in funds.columns if c.endswith(("Shares Held", "Month Change"))]
+        cfg = {c: st.column_config.NumberColumn(format="%,d") for c in numeric_cols}
+        if "AUM (Cr)" in funds.columns:
+            cfg["AUM (Cr)"] = st.column_config.NumberColumn(format="%.2f")
+        st.dataframe(funds, use_container_width=True, hide_index=True, height=520,
+                     column_config=cfg)
+        st.caption(f"{len(funds)} mutual funds · {', '.join(months)} · Source: Trendlyne monthly MF shareholding")
+        st.download_button("⬇️ Download fund table CSV", funds.to_csv(index=False).encode("utf-8"),
+                           file_name=f"mf_holdings_{symbol}_{months[0]}.csv", mime="text/csv",
+                           key=f"mf_detail_dl_{symbol}")
+    else:
+        st.info("No fund-level rows were published for this stock.")
+
+    if st.button("Close", key="mf_detail_close"):
+        _clear_mf_detail_request()
+        st.rerun()
+
+
+def show_mf_detail_dialog(symbol):
+    try:
+        decorator = st.dialog(f"{symbol} · MF shareholding", width="large",
+                              on_dismiss=_clear_mf_detail_request)
+    except TypeError:
+        decorator = st.dialog(f"{symbol} · MF shareholding", width="large")
+    decorator(_show_mf_detail_dialog)
+# --- MF INFLOW PANEL END ---
+
+
 SCREEN_TABS = {
     "Top Picks": "top",
     "Momentum Leader": "momentum",
@@ -2721,6 +2793,11 @@ def _render_settings_view(key: str):
                "Open the sidebar to change them; calculations and data are untouched.")
 
 
+# --- MF INFLOW PANEL START (rollback-safe popup trigger) ---
+requested_mf_detail = st.session_state.get("_mf_detail_symbol")
+if requested_mf_detail:
+    show_mf_detail_dialog(str(requested_mf_detail))
+# --- MF INFLOW PANEL END ---
 requested_chart_symbol = st.session_state.get("_symbol_chart_request")
 if requested_chart_symbol:
     valid_symbols = set(result["Symbol"].dropna().astype(str))
@@ -3165,17 +3242,35 @@ elif active_screen == "mf_inflow":
             f"Source: {source_text} · {len(inflow)} Trendlyne rows have MF holding change > 0 and Month Chg % > 0. "
             "The saved feed is refreshed by GitHub Actions; an uploaded CSV stays in this browser session only."
         )
-    merged = mf.merge_master_with_month_change(master_list, inflow)
+    holdings = mf.load_holdings_3m()
+    if not holdings.empty:
+        m1, m2, m3 = mf.holdings_months()
+        st.caption(
+            f"3-month MF shareholdings: {len(holdings)} stocks · {m1}, {m2}, {m3} · "
+            "refreshed by the 'MF holdings 3M' GitHub Action. "
+            "Click any <b>MF Month Chg %</b> cell to open that stock's fund-wise Trendlyne table."
+        )
+    else:
+        m1, m2, m3 = "M1", "M2", "M3"
+    merged = mf.merge_holdings_3m(master_list, inflow, holdings)
     show(merged, "mf_inflow",
          "<b>MF Inflow</b> maps the final Trendlyne mutual-fund inflow table against the current "
          "<b>Master List</b>. Every Master List column is preserved, including <b>In filters</b> and "
-         "<b># filters</b> (with <b>Darvas Box</b> counted from the saved daily scan). The only added field is "
-         "<b>MF Month Chg %</b> from the Trendlyne CSV. Only positive one-month price changes are kept. "
-         "Click a symbol to open its chart and review the entry setup.",
+         "<b># filters</b> (with <b>Darvas Box</b> counted from the saved daily scan), plus "
+         "<b>MF Month Chg %</b> and the last 3 months of MF shares held, monthly share changes, "
+         "3-month net change, % change, and MFs buying / selling / holding. "
+         "Click any <b>MF Month Chg %</b> cell to open the fund-wise Trendlyne shareholding table, "
+         "or click a symbol's ⓘ to open its chart.",
          ui.COLS_MF_INFLOW, ("MF_Month_Chg_%", -1),
          titles={"MF_Month_Chg_%": "MF Month Chg %", "Confluence_Score": "Confluence",
-                 "In_Filters": "In filters", "Filter_Count": "# filters", "Tier": "Tier"},
-         scan_date=None)
+                 "In_Filters": "In filters", "Filter_Count": "# filters", "Tier": "Tier",
+                 "MF_Shares_M1": f"{m1} shares", "MF_Shares_M2": f"{m2} shares",
+                 "MF_Shares_M3": f"{m3} shares", "MF_Shares_Chg_M1": f"{m1} chg",
+                 "MF_Shares_Chg_M2": f"{m2} chg", "MF_Shares_Chg_%": f"{m1} chg %",
+                 "MF_Shares_Chg_3M": "3M shares chg", "MF_Shares_3M_Chg_%": "3M shares %",
+                 "MF_Data_Month": "MF month", "MF_Data_Month_2": "MF month 2",
+                 "MF_Data_Month_3": "MF month 3"},
+         scan_date=None, detail_col="MF_Month_Chg_%", detail_state_key="_mf_detail_symbol")
 # --- MF INFLOW PANEL END ---
 # --- WEEKLY SHORTLIST START (rollback-safe screen) ---
 elif active_screen == "weekly":
