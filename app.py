@@ -2522,7 +2522,7 @@ def show_mf_detail_dialog(symbol):
                               on_dismiss=_clear_mf_detail_request)
     except TypeError:
         decorator = st.dialog(f"{symbol} · MF shareholding", width="large")
-    decorator(_show_mf_detail_dialog)
+    decorator(_show_mf_detail_dialog)(symbol)
 # --- MF INFLOW PANEL END ---
 
 
