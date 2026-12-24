@@ -1,0 +1,47 @@
+# Fetches Trendlyne's monthly MF shareholdings (last 3 months) for all ~750 stocks
+# and saves the summary CSV plus fund-level detail for the MF Inflow popup.
+# 13:30 UTC = 7:00 PM IST, after the MF inflow feed and Momentum Portfolio.
+# You can also start it by hand: Actions tab -> MF holdings 3M -> Run workflow.
+name: MF holdings 3M
+
+on:
+  schedule:
+    - cron: "30 13 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mf-holdings-3m
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install packages
+        run: pip install pandas requests curl_cffi beautifulsoup4 lxml
+
+      - name: Fetch 3-month MF shareholdings
+        run: python mf_holdings_fetch.py
+
+      - name: Save results to the repository
+        run: |
+          git config user.name "scanner-bot"
+          git config user.email "scanner-bot@users.noreply.github.com"
+          git add data/mf_holdings_3m.csv data/mf_holdings_detail.json.gz data/mf_holdings_ids.json
+          if git diff --cached --quiet; then
+            echo "No changes to save"
+          else
+            git commit -m "Update 3M MF shareholdings"
+            git pull --rebase
+            git push
+          fi
