@@ -1426,13 +1426,20 @@ const NARROW=()=>innerWidth<560;
 function chartStyles(){
   const axis={axisLine:{color:pal.line},tickLine:{color:pal.line},tickText:{color:pal.text,size:11}};
   const tip=dark?'#475569':'#334155';
+  const tipBg=dark?'rgba(30,41,59,.96)':'rgba(248,250,252,.97)';
+  const tipBorder=dark?'rgba(148,163,184,.32)':'rgba(31,41,55,.20)';
+  const tipText=dark?'#f1f5f9':'#1e293b';
   return {grid:{horizontal:{color:pal.grid},vertical:{color:pal.grid}},
     candle:{bar:{upColor:pal.up,downColor:pal.dn,noChangeColor:'#94a3b8',upBorderColor:pal.up,downBorderColor:pal.dn,noChangeBorderColor:'#94a3b8',
                  upWickColor:pal.up,downWickColor:pal.dn,noChangeWickColor:'#94a3b8'},
             priceMark:{high:{show:false},low:{show:false},last:{upColor:pal.up,downColor:pal.dn,noChangeColor:'#94a3b8',line:{show:false}}},
-            tooltip:{showRule:'none'}},
+            tooltip:{showRule:'none',showType:'rect',
+                     rect:{position:'fixed',color:tipBg,borderColor:tipBorder,borderSize:1,borderRadius:6,
+                           paddingLeft:8,paddingRight:8,paddingTop:6,paddingBottom:6,
+                           offsetLeft:6,offsetTop:8,offsetRight:6,offsetBottom:8},
+                     legend:{color:tipText,size:11}}},
     indicator:{bars:[{style:'fill',borderStyle:'solid',borderSize:1,borderDashedValue:[2,2],upColor:'rgba(34,160,107,.55)',downColor:'rgba(229,72,77,.55)',noChangeColor:'#94a3b8'}],
-               tooltip:{showRule:'always',text:{color:pal.text,size:11}},
+               tooltip:{showRule:'always',showType:'rect',legend:{color:tipText,size:11}},
                lastValueMark:{show:false}},
     xAxis:axis,yAxis:axis,separator:{color:pal.line},
     crosshair:{horizontal:{line:{color:pal.line},text:{backgroundColor:tip,color:'#fff'}},vertical:{line:{color:pal.line},text:{backgroundColor:tip,color:'#fff'}}}};
@@ -2246,6 +2253,48 @@ document.addEventListener('keydown',e=>{
   else if(k==='delete'||k==='backspace'){e.preventDefault();deleteDraw();}
   else if(k==='escape'){dropIncomplete();setActiveTool(null);}
 });
+/* --- CHART KEYBOARD NAV START (rollback-safe) --- */
+function mpChartStep(delta){
+  try{
+    let d=window.parent&&window.parent.document;
+    if(!d||!d.querySelector('[data-testid="stDialog"]')){
+      const w=window.parent&&window.parent.parent;d=w&&w.document;
+    }
+    if(!d)return false;
+    const key=delta<0?'chart_prev':'chart_next';
+    const btn=d.querySelector('[data-testid="stDialog"] .st-key-'+key+' button[data-testid="stBaseButton-secondary"]')
+           ||d.querySelector('[data-testid="stDialog"] .st-key-'+key+' button')
+           ||d.querySelector('.st-key-'+key+' button');
+    if(btn&&!btn.disabled){btn.click();return true;}
+  }catch(e){}
+  return false;
+}
+document.addEventListener('keydown',e=>{
+  if(!e||e.defaultPrevented||e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+  if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+  const a=document.activeElement,t=a&&a.tagName;
+  if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT'||(a&&a.isContentEditable))return;
+  if(activeTool)return;
+  if(mpChartStep(e.key==='ArrowRight'?1:-1))e.preventDefault();
+});
+try{
+  const pw=window.parent;
+  if(pw&&pw!==window&&pw.document){
+    if(pw.__mpChartNavKeyHandler)pw.document.removeEventListener('keydown',pw.__mpChartNavKeyHandler);
+    const h=e=>{
+      if(!e||e.defaultPrevented||e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+      if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+      if(!pw.document.querySelector('[data-testid="stDialog"]'))return;
+      if(pw.document.querySelectorAll('[role="dialog"]').length>1)return;
+      const a=pw.document.activeElement,t=a&&a.tagName;
+      if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT'||(a&&a.isContentEditable))return;
+      if(mpChartStep(e.key==='ArrowRight'?1:-1))e.preventDefault();
+    };
+    pw.__mpChartNavKeyHandler=h;
+    pw.document.addEventListener('keydown',h);
+  }
+}catch(e){}
+/* --- CHART KEYBOARD NAV END --- */
 window.addEventListener('beforeunload',()=>writeSaved(serializeDraw()));
 document.querySelectorAll('#tf button').forEach(b=>b.classList.toggle('on',b.dataset.t===tf));
 document.querySelectorAll('#rng button').forEach(b=>b.classList.toggle('on',b.dataset.r===rng));
