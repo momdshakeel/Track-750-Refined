@@ -1663,6 +1663,65 @@ function drawDarvas(){
 }
 /* --- DARVAS BOX END --- */
 
+/* --- EMA CROSS MARKERS START (rollback-safe) --- */
+function emaSeries(list, period){
+  const n=Math.max(1, Math.round(Number(period)||1));
+  const out=new Array(list.length).fill(null);
+  if(!list.length) return out;
+  const k=2/(n+1);
+  let prev=Number(list[0].close);
+  if(!Number.isFinite(prev)) return out;
+  out[0]=prev;
+  for(let i=1;i<list.length;i++){
+    const c=Number(list[i].close);
+    if(!Number.isFinite(c)){ out[i]=prev; continue; }
+    prev = c*k + prev*(1-k);
+    out[i]=prev;
+  }
+  return out;
+}
+function latestEmaCross(fastN, slowN, lookback, label){
+  const n=data.length;
+  if(n<Math.max(fastN,slowN)+2) return null;
+  const fast=emaSeries(data, fastN);
+  const slow=emaSeries(data, slowN);
+  const start=Math.max(1, n - Math.max(2, Math.round(Number(lookback)||0)));
+  let found=null;
+  for(let i=start;i<n;i++){
+    const a=fast[i-1], b=slow[i-1], c=fast[i], d=slow[i];
+    if(a==null||b==null||c==null||d==null) continue;
+    const prev=a-b, cur=c-d;
+    if((prev<=0 && cur>0) || (prev>=0 && cur<0)){
+      const up=cur>0;
+      found={idx:i, dir:up?'up':'down', label:label+(up?'↑':'↓')};
+    }
+  }
+  return found;
+}
+function drawEmaCross(){
+  try{chart.removeOverlay({groupId:'mpEmaCross'});}catch(e){}
+  if(!chart||!data||data.length<25) return;
+  const pairs=[
+    {fast:10,slow:20,lookback:60,label:'10/20'},
+    {fast:20,slow:50,lookback:120,label:'20/50'},
+    {fast:50,slow:200,lookback:300,label:'50/200'}
+  ];
+  pairs.forEach(p=>{
+    const m=latestEmaCross(p.fast,p.slow,p.lookback,p.label);
+    if(!m) return;
+    const bar=data[m.idx];
+    if(!bar||!Number.isFinite(Number(bar.timestamp))) return;
+    const price=m.dir==='up' ? Number(bar.low) : Number(bar.high);
+    if(!Number.isFinite(price)) return;
+    try{
+      chart.createOverlay({name:'mpEmaCross',groupId:'mpEmaCross',lock:true,
+        points:[{timestamp:bar.timestamp, value:price}],
+        extendData:{dir:m.dir,label:m.label,fast:p.fast,slow:p.slow}});
+    }catch(e){}
+  });
+}
+/* --- EMA CROSS MARKERS END --- */
+
 /* ---------- hover info popup (per-candle, chip-aware) ---------- */
 const volFmt=v=>{
   const n=Number(v);
@@ -1797,7 +1856,7 @@ function setTF(t){
     try{ if(on.cross) IND.cross(); else dropInd('cross'); }catch(e){}
     document.querySelectorAll('#vmode button').forEach(b=>b.classList.toggle('on', b.dataset.v===(on.hve?'hve':(on.vol?'vol':'off'))));
     syncSmas();
-    drawBases();drawVcp();drawDarvas();restoreDraw(readSaved());setDrawHidden(readHidden(),false);
+    drawBases();drawVcp();drawDarvas();drawEmaCross();restoreDraw(readSaved());setDrawHidden(readHidden(),false);
     const cur=serializeDraw();hist=[cur];future=[];lastSnap=JSON.stringify(cur);
     applyView();legend();hideHinfo();syncIndCount();
   },160);
@@ -2084,6 +2143,32 @@ function start(){
         styles:{color:'#0ea5e9',size:10.5,backgroundColor:'transparent',borderSize:0}});
       return out;
     }});}catch(e){}
+  /* --- EMA CROSS MARKERS START (rollback-safe) --- */
+  try{klinecharts.registerOverlay({name:'mpEmaCross',totalStep:1,lock:true,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
+    createPointFigures:({coordinates,overlay})=>{
+      if(!coordinates||!coordinates[0])return [];
+      const dir=(overlay.extendData&&overlay.extendData.dir)||'up';
+      const label=String((overlay.extendData&&overlay.extendData.label)||'');
+      const x=coordinates[0].x,y=coordinates[0].y;
+      const up=dir==='up';
+      const color=up?'#16a34a':'#dc2626';
+      const gap=8, tw=Math.max(38,label.length*6.2+10), th=16;
+      if(up){
+        const tipY=y+gap, baseY=tipY+7, boxY=baseY+2, textY=boxY+th/2;
+        return [
+          {type:'polygon',attrs:{coordinates:[{x,y:tipY},{x:x-4,y:baseY},{x:x+4,y:baseY}]},styles:{style:'fill',color:color,borderColor:color,borderSize:0}},
+          {type:'rect',attrs:{x:x-tw/2,y:boxY,width:tw,height:th},styles:{style:'stroke_fill',fillColor:dark?'rgba(15,23,42,.92)':'rgba(255,255,255,.95)',borderColor:color,borderSize:1,borderRadius:3}},
+          {type:'text',attrs:{x:x,y:textY,text:label,align:'center',baseline:'middle'},styles:{color:color,size:10,backgroundColor:'transparent',borderSize:0}}
+        ];
+      }
+      const tipY=y-gap, baseY=tipY-7, boxY=baseY-2-th, textY=boxY+th/2;
+      return [
+        {type:'polygon',attrs:{coordinates:[{x,y:tipY},{x:x-4,y:baseY},{x:x+4,y:baseY}]},styles:{style:'fill',color:color,borderColor:color,borderSize:0}},
+        {type:'rect',attrs:{x:x-tw/2,y:boxY,width:tw,height:th},styles:{style:'stroke_fill',fillColor:dark?'rgba(15,23,42,.92)':'rgba(255,255,255,.95)',borderColor:color,borderSize:1,borderRadius:3}},
+        {type:'text',attrs:{x:x,y:textY,text:label,align:'center',baseline:'middle'},styles:{color:color,size:10,backgroundColor:'transparent',borderSize:0}}
+      ];
+    }});}catch(e){}
+  /* --- EMA CROSS MARKERS END --- */
   chart=klinecharts.init('chart');chart.setTimezone('Asia/Kolkata');chart.setStyles(chartStyles());
   chart.setSymbol({ticker:P.symbol,pricePrecision:2,volumePrecision:0});chart.setPeriod({span:1,type:PERIOD[tf]});
   chart.setLocale('en-US');
@@ -2158,7 +2243,7 @@ function start(){
   $('chart').addEventListener('contextmenu',()=>setTimeout(commitDraw,60));
   setTimeout(()=>{
     if(on.cross&&!chart.getIndicators({name:'MP_SMA_CROSS'}).length)IND.cross();
-    drawBases();drawVcp();drawDarvas();restoreDraw(readSaved());setDrawHidden(readHidden(),false);
+    drawBases();drawVcp();drawDarvas();drawEmaCross();restoreDraw(readSaved());setDrawHidden(readHidden(),false);
     const cur=serializeDraw();hist=[cur];future=[];lastSnap=JSON.stringify(cur);
     applyView();legend();
   },250);
