@@ -1433,7 +1433,7 @@ function chartStyles(){
     candle:{bar:{upColor:pal.up,downColor:pal.dn,noChangeColor:'#94a3b8',upBorderColor:pal.up,downBorderColor:pal.dn,noChangeBorderColor:'#94a3b8',
                  upWickColor:pal.up,downWickColor:pal.dn,noChangeWickColor:'#94a3b8'},
             priceMark:{high:{show:false},low:{show:false},last:{upColor:pal.up,downColor:pal.dn,noChangeColor:'#94a3b8',line:{show:false}}},
-            tooltip:{showRule:'always',showType:'rect',
+            tooltip:{showRule:'none',showType:'rect',
                      rect:{position:'fixed',color:tipBg,borderColor:tipBorder,borderSize:1,borderRadius:6,
                            paddingLeft:8,paddingRight:8,paddingTop:6,paddingBottom:6,
                            offsetLeft:6,offsetTop:8,offsetRight:6,offsetBottom:8},
