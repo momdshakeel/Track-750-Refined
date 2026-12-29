@@ -1133,12 +1133,12 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
 #lg .m{opacity:.6;margin-left:6px}#lg .dt{font-weight:600;margin-right:4px}
 #lg .hl{color:#2563eb;font-weight:600}
 /* --- HOVER INFO START (rollback-safe) --- */
-#hinfo{position:absolute;display:none;z-index:4;pointer-events:none;min-width:150px;max-width:240px;
+#hinfo{position:absolute;display:none;z-index:4;pointer-events:none;min-width:175px;max-width:290px;
   padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);
   font-size:11px;line-height:1.45;box-shadow:0 6px 16px rgba(0,0,0,.10)}
 #hinfo .hd{font-weight:700;margin-bottom:4px;opacity:.9}
 #hinfo .row{display:flex;justify-content:space-between;gap:10px;white-space:nowrap}
-#hinfo .k{opacity:.78}
+#hinfo .k{opacity:.78;flex-shrink:0}
 #hinfo .v{font-weight:700;font-variant-numeric:tabular-nums}
 /* --- HOVER INFO END --- */
 #ft{font-size:10.5px;opacity:.6;text-align:right}
@@ -1770,10 +1770,17 @@ function hideHinfo(){try{const el=$('hinfo');if(el){el.style.display='none';el.i
 function showHinfo(i,x,y){
   const k=data[i];if(!k){hideHinfo();return;}
   const rows=[],sv=smaValues();
+  const close=Number(k.close);
   smaDefs.forEach(d=>{
     if(!d.on) return;
     const v=sv[d.id]?sv[d.id][i]:null;
-    rows.push(['SMA '+d.n, v==null?'-':fmt(v), d.color]);
+    let extra=null;
+    if(v!=null&&Number.isFinite(Number(v))&&Number(v)!==0&&Number.isFinite(close)){
+      const pct=(close-Number(v))/Number(v)*100;
+      const pc=pct>=0?(dark?'#4ade80':'#15803d'):(dark?'#f87171':'#dc2626');
+      extra=['('+sgn(pct,2)+'%)',pc];
+    }
+    rows.push(['SMA '+d.n, v==null?'-':fmt(v), d.color, extra]);
   });
   if(on.rs&&k.rs!=null){
     const a=data[rsBase],b0=(a&&a.rs)?a.rs:1;
@@ -1790,7 +1797,9 @@ function showHinfo(i,x,y){
   const dt=k.timestamp?fmtTs(k.timestamp):(k.date?fmtISO(k.date):'');
   let html='<div class="hd">'+esc(dt)+'</div>';
   rows.forEach(r=>{html+='<div class="row"><span class="k" style="color:'+esc(r[2])+'">'+esc(r[0])+'</span>'+
-    '<span class="v" style="color:'+esc(r[2])+'">'+esc(r[1])+'</span></div>';});
+    '<span class="v" style="color:'+esc(r[2])+'">'+esc(r[1])+
+    (r[3]?'<span style="color:'+esc(r[3][1])+';margin-left:5px">'+esc(r[3][0])+'</span>':'')+
+    '</span></div>';});
   const el=$('hinfo'),wrap=$('wrap');
   el.innerHTML=html;el.style.display='block';
   const rr=wrap.getBoundingClientRect(),w=el.offsetWidth,h=el.offsetHeight;
