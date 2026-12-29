@@ -1178,6 +1178,9 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
    <div class="indsec">
     <div class="hd">Signals / overlays</div>
     <div class="irow"><label><input type="checkbox" id="i_cross" checked><span class="sw" style="background:#166534"></span>SMA 10/20 cross</label></div>
+    <div class="irow"><label><input type="checkbox" id="i_ema1020" checked><span class="sw" style="background:#14532d"></span>EMA Cross 10/20</label></div>
+    <div class="irow"><label><input type="checkbox" id="i_ema2050" checked><span class="sw" style="background:#1d4ed8"></span>EMA Cross 20/50</label></div>
+    <div class="irow"><label><input type="checkbox" id="i_ema50200" checked><span class="sw" style="background:#7f1d1d"></span>EMA Cross 50/200</label></div>
     <div class="irow"><label><input type="checkbox" id="i_rs" checked><span class="sw" style="background:#16a34a"></span>RS line</label></div>
     <div class="irow"><label><input type="checkbox" id="i_vcp" checked><span class="sw" style="background:#0891b2"></span>VCP pivot boxes</label></div>
     <div class="irow"><label><input type="checkbox" id="i_base" checked><span class="sw" style="background:#3b82f6"></span>Base markers</label></div>
@@ -1242,9 +1245,9 @@ const SMA_DEFAULTS=[
 const SMA_WIDTHS=['1','1.5','2','2.5','3','4','5'];
 const SMA_PATTERNS=[['solid','Solid'],['dash','Dashed'],['dot','Dotted']];
 let smaDefs=SMA_DEFAULTS.map(x=>Object.assign({},x));
-const on={vol:false,hve:true,rs:true,vcp:true,base:true,darvas:true,cross:true}; // HVE/HVY/HVQ default
+const on={vol:false,hve:true,rs:true,vcp:true,base:true,darvas:true,cross:true,ema1020:true,ema2050:true,ema50200:true}; // HVE/HVY/HVQ default
 function activeSmas(){return smaDefs.filter(d=>d.on);}
-function indCount(){let n=activeSmas().length; if(on.cross)n++; if(on.rs)n++; if(on.vcp)n++; if(on.base)n++; if(on.darvas)n++; if(on.vol||on.hve)n++; return n;}
+function indCount(){let n=activeSmas().length; if(on.cross)n++; if(on.ema1020)n++; if(on.ema2050)n++; if(on.ema50200)n++; if(on.rs)n++; if(on.vcp)n++; if(on.base)n++; if(on.darvas)n++; if(on.vol||on.hve)n++; return n;}
 function syncIndCount(){const el=$('indcount'); if(el) el.textContent='('+indCount()+')'; const b=$('indbtn'); if(b) b.classList.toggle('on',indCount()>0); }
 function smaDashValue(pattern){
   if(pattern==='dash') return [5,4];
@@ -1344,7 +1347,7 @@ function currentSettings(){
   return {
     tf:tf, rng:rng, chartType:chartType||'hlc', viewMode:viewMode||'range',
     barSpace:(Number.isFinite(Number(zbs))?Number(zbs):null),
-    on:{vol:!!on.vol,hve:!!on.hve,rs:!!on.rs,vcp:!!on.vcp,base:!!on.base,darvas:!!on.darvas,cross:!!on.cross},
+    on:{vol:!!on.vol,hve:!!on.hve,rs:!!on.rs,vcp:!!on.vcp,base:!!on.base,darvas:!!on.darvas,cross:!!on.cross,ema1020:!!on.ema1020,ema2050:!!on.ema2050,ema50200:!!on.ema50200},
     smaDefs:smaDefs.map(d=>({n:Number(d.n),on:!!d.on,color:d.color,width:Number(d.width)||1.5,pattern:d.pattern||'solid',id:d.id,builtin:!!d.builtin}))
   };
 }
@@ -1362,7 +1365,7 @@ function persistSettings(){ saveSettings(currentSettings()); }
     smaDefs=merged;
   }
   if(sv.on&&typeof sv.on==='object'){
-    ['vol','hve','rs','vcp','base','darvas','cross'].forEach(k=>{ if(typeof sv.on[k]==='boolean') on[k]=sv.on[k]; });
+    ['vol','hve','rs','vcp','base','darvas','cross','ema1020','ema2050','ema50200'].forEach(k=>{ if(typeof sv.on[k]==='boolean') on[k]=sv.on[k]; });
     if(on.vol&&on.hve) on.hve=false;
   }
   if(['D','W','M'].includes(sv.tf)) tf=sv.tf;
@@ -1702,10 +1705,10 @@ function drawEmaCross(){
   try{chart.removeOverlay({groupId:'mpEmaCross'});}catch(e){}
   if(!chart||!data||data.length<25) return;
   const pairs=[
-    {fast:10,slow:20,lookback:60,label:'10/20'},
-    {fast:20,slow:50,lookback:120,label:'20/50'},
-    {fast:50,slow:200,lookback:300,label:'50/200'}
-  ];
+    {key:'ema1020',fast:10,slow:20,lookback:60,label:'10/20',on:on.ema1020},
+    {key:'ema2050',fast:20,slow:50,lookback:120,label:'20/50',on:on.ema2050},
+    {key:'ema50200',fast:50,slow:200,lookback:300,label:'50/200',on:on.ema50200}
+  ].filter(p=>p.on);
   pairs.forEach(p=>{
     const m=latestEmaCross(p.fast,p.slow,p.lookback,p.label);
     if(!m) return;
@@ -2151,21 +2154,23 @@ function start(){
       const label=String((overlay.extendData&&overlay.extendData.label)||'');
       const x=coordinates[0].x,y=coordinates[0].y;
       const up=dir==='up';
-      const color=up?'#16a34a':'#dc2626';
-      const gap=8, tw=Math.max(38,label.length*6.2+10), th=16;
+      const color=up?'#14532d':'#7f1d1d';
+      const signColor=up?'#15803d':'#b91c1c';
+      const chipBg=dark?'rgba(248,250,252,.96)':'rgba(255,255,255,.98)';
+      const gap=9, tw=Math.max(44,label.length*7.1+12), th=18;
       if(up){
-        const tipY=y+gap, baseY=tipY+7, boxY=baseY+2, textY=boxY+th/2;
+        const tipY=y+gap, baseY=tipY+8, boxY=baseY+2, textY=boxY+th/2;
         return [
-          {type:'polygon',attrs:{coordinates:[{x,y:tipY},{x:x-4,y:baseY},{x:x+4,y:baseY}]},styles:{style:'fill',color:color,borderColor:color,borderSize:0}},
-          {type:'rect',attrs:{x:x-tw/2,y:boxY,width:tw,height:th},styles:{style:'stroke_fill',fillColor:dark?'rgba(15,23,42,.92)':'rgba(255,255,255,.95)',borderColor:color,borderSize:1,borderRadius:3}},
-          {type:'text',attrs:{x:x,y:textY,text:label,align:'center',baseline:'middle'},styles:{color:color,size:10,backgroundColor:'transparent',borderSize:0}}
+          {type:'polygon',attrs:{coordinates:[{x,y:tipY},{x:x-5,y:baseY},{x:x+5,y:baseY}]},styles:{style:'fill',color:signColor,borderColor:color,borderSize:1}},
+          {type:'rect',attrs:{x:x-tw/2,y:boxY,width:tw,height:th},styles:{style:'stroke_fill',fillColor:chipBg,borderColor:color,borderSize:1.2,borderRadius:3}},
+          {type:'text',attrs:{x:x,y:textY,text:label,align:'center',baseline:'middle'},styles:{color:color,size:11,weight:'bold',backgroundColor:'transparent',borderSize:0}}
         ];
       }
-      const tipY=y-gap, baseY=tipY-7, boxY=baseY-2-th, textY=boxY+th/2;
+      const tipY=y-gap, baseY=tipY-8, boxY=baseY-2-th, textY=boxY+th/2;
       return [
-        {type:'polygon',attrs:{coordinates:[{x,y:tipY},{x:x-4,y:baseY},{x:x+4,y:baseY}]},styles:{style:'fill',color:color,borderColor:color,borderSize:0}},
-        {type:'rect',attrs:{x:x-tw/2,y:boxY,width:tw,height:th},styles:{style:'stroke_fill',fillColor:dark?'rgba(15,23,42,.92)':'rgba(255,255,255,.95)',borderColor:color,borderSize:1,borderRadius:3}},
-        {type:'text',attrs:{x:x,y:textY,text:label,align:'center',baseline:'middle'},styles:{color:color,size:10,backgroundColor:'transparent',borderSize:0}}
+        {type:'polygon',attrs:{coordinates:[{x,y:tipY},{x:x-5,y:baseY},{x:x+5,y:baseY}]},styles:{style:'fill',color:signColor,borderColor:color,borderSize:1}},
+        {type:'rect',attrs:{x:x-tw/2,y:boxY,width:tw,height:th},styles:{style:'stroke_fill',fillColor:chipBg,borderColor:color,borderSize:1.2,borderRadius:3}},
+        {type:'text',attrs:{x:x,y:textY,text:label,align:'center',baseline:'middle'},styles:{color:color,size:11,weight:'bold',backgroundColor:'transparent',borderSize:0}}
       ];
     }});}catch(e){}
   /* --- EMA CROSS MARKERS END --- */
@@ -2190,6 +2195,7 @@ function start(){
   if(on.cross) { try{IND.cross();}catch(e){} }
   const _ic=(id,v)=>{const e=$(id); if(e) e.checked=!!v;};
   _ic('i_cross',on.cross); _ic('i_rs',on.rs); _ic('i_vcp',on.vcp); _ic('i_base',on.base); _ic('i_darvas',on.darvas);
+  _ic('i_ema1020',on.ema1020); _ic('i_ema2050',on.ema2050); _ic('i_ema50200',on.ema50200);
   document.querySelectorAll('#vmode button').forEach(b=>b.classList.toggle('on', b.dataset.v===(on.hve?'hve':(on.vol?'vol':'off'))));
   syncIndCount();
   // --- INDICATOR MENU END ---
@@ -2226,6 +2232,9 @@ function start(){
   });
   function bindCheck(id, key, fn){ const el=$(id); if(!el) return; el.addEventListener('change',function(){ on[key]=!!this.checked; if(fn) fn(); syncIndCount(); persistSettings(); }); }
   bindCheck('i_cross','cross',function(){ try{ if(on.cross) IND.cross(); else dropInd('cross'); }catch(e){} hideHinfo(); try{chart.resize();}catch(e){} });
+  bindCheck('i_ema1020','ema1020',function(){ drawEmaCross(); });
+  bindCheck('i_ema2050','ema2050',function(){ drawEmaCross(); });
+  bindCheck('i_ema50200','ema50200',function(){ drawEmaCross(); });
   bindCheck('i_rs','rs',function(){ if(on.rs) IND.rs(); else dropInd('rs'); hideHinfo(); });
   bindCheck('i_vcp','vcp',function(){ drawVcp(); });
   bindCheck('i_base','base',function(){ drawBases(); });
