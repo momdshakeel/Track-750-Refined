@@ -1,11 +1,24 @@
 # ISOLATED TEST ONLY — manually triggered (Run workflow). Never runs on schedule or push.
-# Never commits to main and never modifies data/ or any project file.
-# Writes reports only to the separate branch: probe-nse-delivery-results (plus artifacts & job summary).
-# Safe to delete after testing.
+# Never commits to main and never modifies data/ or any project file on main.
+# Writes ONLY to separate branch: probe-nse-delivery-results.
 name: Test NSE delivery (isolated probe)
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "Test mode (backfill_1y or daily_incremental)"
+        required: true
+        default: "backfill_1y"
+        type: choice
+        options:
+          - backfill_1y
+          - daily_incremental
+      as_of_date:
+        description: "Optional YYYY-MM-DD as-of date (blank = today IST)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -17,7 +30,7 @@ concurrency:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -26,13 +39,17 @@ jobs:
           python-version: "3.12"
 
       - name: Install minimal test packages
-        run: pip install -q pandas curl_cffi
+        run: pip install -q pandas numpy
 
-      - name: Phase 1 - Connectivity & access matrix probe
+      - name: Run 1-year backfill (252 trading days)
+        if: inputs.mode == 'backfill_1y'
         env:
           REPO_DIR: ${{ github.workspace }}
+          PROBE_AS_OF_DATE: ${{ inputs.as_of_date }}
         run: |
-          cat > "$RUNNER_TEMP/nse_probe.py" <<'PROBE1_EOF'
+          mkdir -p "$RUNNER_TEMP/nse_probe_out"
+          cat > "$RUNNER_TEMP/p_backfill_1y.py" <<'P1Y_EOF'
+          import collections
           import csv
           import datetime as dt
           import io
@@ -41,133 +58,27 @@ jobs:
           import time
           import urllib.error
           import urllib.request
-          import zipfile
           from zoneinfo import ZoneInfo
 
+          import numpy as np
           import pandas as pd
-          try:
-              from curl_cffi import requests as creq
-          except Exception:
-              creq = None
 
           IST = ZoneInfo("Asia/Kolkata")
           NOW_IST = dt.datetime.now(IST)
-          REPO_DIR = os.environ.get("REPO_DIR", os.getcwd())
           OUT_DIR = os.environ.get("PROBE_OUT_DIR", os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "nse_probe_out"))
           os.makedirs(OUT_DIR, exist_ok=True)
 
-          UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+          PRIMARY = "https://nsearchives.nseindia.com"
+          FALLBACK = "https://archives.nseindia.com"
           HEADERS = {
-              "User-Agent": UA,
-              "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+              "Accept": "*/*",
               "Accept-Language": "en-US,en;q=0.9",
           }
-          DOMAINS = [
-              "https://nsearchives.nseindia.com",
-              "https://archives.nseindia.com",
-              "https://www.nseindia.com",
-          ]
 
-          def sec_url(base, date_obj):
-              return f"{base}/products/content/sec_bhavdata_full_{date_obj.strftime('%d%m%Y')}.csv"
+          TARGET_DAYS = 252
+          SLEEP_S = 0.25
 
-          def parse_sec(body):
-              text = body.decode("utf-8-sig", "replace")
-              rdr = csv.reader(io.StringIO(text))
-              raw = list(rdr)
-              if not raw:
-                  return None, []
-              hdr = [c.strip() for c in raw[0]]
-              rows = []
-              for r in raw[1:]:
-                  if len(r) == len(hdr):
-                      rows.append({k: v.strip() for k, v in zip(hdr, r)})
-              return hdr, rows
-
-          def fetch_urllib(url, timeout=20):
-              t0 = time.time()
-              try:
-                  req = urllib.request.Request(url, headers=HEADERS)
-                  with urllib.request.urlopen(req, timeout=timeout) as r:
-                      b = r.read()
-                      ms = round((time.time() - t0) * 1000)
-                      h = {k.lower(): v for k, v in r.headers.items()}
-                      return {"ok": True, "status": r.status, "ms": ms, "ct": h.get("content-type", ""), "server": h.get("server", ""), "waf": h.get("x-amzn-waf-action", ""), "body": b}
-              except urllib.error.HTTPError as e:
-                  try:
-                      b = e.read(600)
-                  except Exception:
-                      b = b""
-                  ms = round((time.time() - t0) * 1000)
-                  return {"ok": False, "status": e.code, "ms": ms, "ct": e.headers.get("Content-Type", "") if e.headers else "", "err": str(e), "body": b}
-              except Exception as e:
-                  ms = round((time.time() - t0) * 1000)
-                  return {"ok": False, "status": type(e).__name__, "ms": ms, "err": str(e)[:200], "body": b""}
-
-          def fetch_cffi(sess, url, use_cookies=False):
-              t0 = time.time()
-              try:
-                  r = sess.get(url, headers=HEADERS, timeout=20, impersonate="chrome")
-                  ms = round((time.time() - t0) * 1000)
-                  return {"ok": r.status_code == 200, "status": r.status_code, "ms": ms, "ct": r.headers.get("content-type", ""), "server": r.headers.get("server", ""), "body": r.content if r.status_code == 200 else r.content[:600]}
-              except Exception as e:
-                  ms = round((time.time() - t0) * 1000)
-                  return {"ok": False, "status": type(e).__name__, "ms": ms, "err": str(e)[:200], "body": b""}
-
-          def summarize_fetch(res):
-              b = res.get("body", b"") or b""
-              s = {
-                  "status": res.get("status"),
-                  "ms": res.get("ms"),
-                  "bytes": len(b),
-                  "ct": res.get("ct", ""),
-              }
-              if res.get("waf"):
-                  s["waf_header"] = res["waf"]
-              if res.get("server"):
-                  s["server"] = res["server"]
-              if res.get("err") and not b:
-                  s["err"] = res["err"]
-              if b:
-                  is_csv = b.lstrip().upper().startswith(b"SYMBOL")
-                  s["is_csv"] = is_csv
-                  if is_csv:
-                      try:
-                          hdr, rows = parse_sec(b)
-                          dates = sorted(set(r.get("DATE1", "") for r in rows))
-                          s["date1_values"] = dates[:4]
-                          s["rows"] = len(rows)
-                      except Exception as e:
-                          s["parse_err"] = str(e)[:120]
-                  else:
-                      snip = b[:180].decode("utf-8", "replace").replace("\n", " ").strip()
-                      s["non_csv_preview"] = snip
-              return s
-
-          def load_universe():
-              p = os.path.join(REPO_DIR, "data", "latest.csv")
-              df = pd.read_csv(p)
-              sym_col = "Symbol" if "Symbol" in df.columns else df.columns[0]
-              syms = sorted(set(df[sym_col].astype(str).str.strip().str.replace(".NS", "", regex=False)))
-              close_map = {}
-              if "Close" in df.columns:
-                  for _, r in df.iterrows():
-                      try:
-                          close_map[str(r[sym_col]).strip().replace(".NS", "")] = float(r["Close"])
-                      except Exception:
-                          pass
-              return syms, close_map
-
-          def pick_best_by_symbol(rows):
-              prio = {"EQ": 0, "BE": 1, "RR": 2, "BZ": 3, "SM": 4, "ST": 5}
-              best = {}
-              for r in rows:
-                  sym = r.get("SYMBOL", "")
-                  if not sym:
-                      continue
-                  if sym not in best or prio.get(r.get("SERIES", ""), 9) < prio.get(best[sym].get("SERIES", ""), 9):
-                      best[sym] = r
-              return best
 
           def num(x):
               try:
@@ -177,310 +88,188 @@ jobs:
               except Exception:
                   return None
 
-          def main():
-              report = {
-                  "run_at_ist": NOW_IST.strftime("%Y-%m-%d %H:%M:%S %Z"),
-                  "hostname": os.uname().nodename if hasattr(os, "uname") else "n/a",
-              }
-              # 0) Egress IP
-              try:
-                  ip_res = fetch_urllib("https://api.ipify.org?format=json", timeout=8)
-                  report["egress_ip_info"] = ip_res.get("body", b"").decode("utf-8", "replace")[:120]
-              except Exception:
-                  report["egress_ip_info"] = "unavailable"
 
-              syms, close_map = load_universe()
-              sym_set = set(syms)
-              report["universe_count"] = len(syms)
-              lines = []
-              lines.append("# Isolated NSE Delivery Data Probe Report")
-              lines.append("")
-              lines.append(f"- Run at (IST): **{report['run_at_ist']}**")
-              lines.append(f"- Runner egress IP: `{report['egress_ip_info']}`")
-              lines.append(f"- Universe size from `data/latest.csv`: **{len(syms)}** symbols")
-              lines.append("")
-
-              # 1) Scan backwards up to 20 calendar days to find 5 genuine trading days + observe stale-date traps
-              start_d = NOW_IST.date() - dt.timedelta(days=1)
-              genuine_days = []
-              day_checks = []
-              stale_hits = []
-              base_scan = "https://nsearchives.nseindia.com"
-              for i in range(20):
-                  d = start_d - dt.timedelta(days=i)
-                  u = sec_url(base_scan, d)
-                  res = fetch_urllib(u)
-                  s = summarize_fetch(res)
-                  req_str = d.strftime("%d-%b-%Y")
-                  rec = {"requested": d.isoformat(), "weekday": d.strftime("%a"), **s}
-                  if s.get("is_csv"):
-                      d1 = s.get("date1_values", [])
-                      if d1 == [req_str]:
-                          rec["verdict"] = "GENUINE_TRADING_DAY"
-                          if len(genuine_days) < 5:
-                              genuine_days.append(d)
-                      else:
-                          rec["verdict"] = f"STALE_COPY (DATE1={d1})"
-                          stale_hits.append({"requested": d.isoformat(), "weekday": d.strftime("%a"), "date1_inside_csv": d1})
-                  else:
-                      rec["verdict"] = f"HTTP_{s['status']}" + (" (HTML/non-CSV body)" if s.get("non_csv_preview") else "")
-                  day_checks.append(rec)
-                  time.sleep(0.25)
-
-              report["date_scan"] = day_checks
-              report["stale_copy_traps"] = stale_hits
-              report["genuine_days_found"] = [d.isoformat() for d in genuine_days]
-
-              lines.append("## 1) Last-20-calendar-days scan on `nsearchives.nseindia.com`")
-              lines.append("")
-              lines.append("| Requested date | Day | HTTP | ms | Verdict | DATE1 inside CSV |")
-              lines.append("|---|---|---:|---:|---|---|")
-              for r in day_checks:
-                  d1 = ", ".join(r.get("date1_values", [])) or "-"
-                  lines.append(f"| {r['requested']} | {r['weekday']} | {r['status']} | {r['ms']} | {r['verdict']} | {d1} |")
-              lines.append("")
-              if stale_hits:
-                  lines.append(f"**Confirmed stale-copy trap:** {len(stale_hits)} non-trading date(s) returned HTTP 200 whose internal `DATE1` belongs to a previous trading session. Checking `DATE1 == requested_date` is mandatory.")
-                  lines.append("")
-              lines.append(f"Genuine trading days found (newest {len(genuine_days)}): {', '.join(d.isoformat() for d in genuine_days)}")
-              lines.append("")
-
-              # 2) Domain x client matrix on latest genuine trading day
-              ref_d = genuine_days[0] if genuine_days else start_d
-              ref_str = ref_d.strftime("%d-%b-%Y")
-              lines.append(f"## 2) Domain & client access matrix on latest trading day ({ref_d.isoformat()})")
-              lines.append("")
-              matrix = []
-
-              sess_plain = creq.Session() if creq is not None else None
-              sess_warm = creq.Session() if creq is not None else None
-              warmup_res = None
-              if creq is not None:
+          def fetch_day(d, timeout=25):
+              ddmmyyyy = d.strftime("%d%m%Y")
+              want_d1 = d.strftime("%d-%b-%Y")
+              last_meta = None
+              for attempt in range(3):
+                  base = PRIMARY if attempt < 2 else FALLBACK
+                  u = f"{base}/products/content/sec_bhavdata_full_{ddmmyyyy}.csv"
+                  t0 = time.time()
                   try:
-                      t0 = time.time()
-                      w = sess_warm.get("https://www.nseindia.com/", headers=HEADERS, timeout=20, impersonate="chrome")
-                      warmup_res = {"status": w.status_code, "ms": round((time.time() - t0) * 1000), "cookies": sorted(list(sess_warm.cookies.keys()))[:8]}
+                      req = urllib.request.Request(u, headers=HEADERS)
+                      with urllib.request.urlopen(req, timeout=timeout) as r:
+                          b = r.read()
+                          code = r.status
+                  except urllib.error.HTTPError as e:
+                      code = e.code
+                      ms = round((time.time() - t0) * 1000)
+                      last_meta = {"http": code, "ms": ms, "kind": f"HTTP_{code}", "host": base}
+                      if code == 404:
+                          return last_meta, None
+                      # 429 / 5xx -> backoff and retry
+                      time.sleep(5.0 * (attempt + 1))
+                      continue
                   except Exception as e:
-                      warmup_res = {"err": str(e)[:200]}
-              else:
-                  warmup_res = {"skipped": "curl_cffi not installed"}
-              report["www_warmup_cffi"] = warmup_res
-
-              clients = [("urllib_no_cookies", lambda u: fetch_urllib(u))]
-              if creq is not None:
-                  clients += [
-                      ("curl_cffi_chrome_no_cookies", lambda u: fetch_cffi(sess_plain, u)),
-                      ("curl_cffi_chrome_with_www_cookies", lambda u: fetch_cffi(sess_warm, u)),
-                  ]
-              for base in DOMAINS:
-                  for cname, fn in clients:
-                      u = sec_url(base, ref_d)
-                      res = fn(u)
-                      s = summarize_fetch(res)
-                      if s.get("is_csv"):
-                          d1 = s.get("date1_values", [])
-                          s["matches_req_date"] = (d1 == [ref_str])
-                      row = {"domain": base, "client": cname, "url": u, **s}
-                      matrix.append(row)
-                      time.sleep(0.3)
-              report["access_matrix"] = matrix
-              report["www_cookie_warmup"] = warmup_res
-
-              lines.append(f"Warmup GET `https://www.nseindia.com/` via `curl_cffi`: `{json.dumps(warmup_res)}`")
-              lines.append("")
-              lines.append("| URL host | Client | HTTP | ms | Size | CSV? | DATE1 match | Notes |")
-              lines.append("|---|---|---:|---:|---:|---|---|---|")
-              for m in matrix:
-                  host = m["domain"].replace("https://", "")
-                  d1m = str(m.get("matches_req_date", "-")) if m.get("is_csv") else "-"
-                  note = m.get("non_csv_preview", "")[:70] if not m.get("is_csv") else (m.get("waf_header", "") or "OK")
-                  note = note.replace("|", "/")
-                  lines.append(f"| {host} | {m['client']} | {m['status']} | {m['ms']} | {m['bytes']} | {m.get('is_csv', False)} | {d1m} | {note} |")
-              lines.append("")
-
-              # 3) Historical depth test (~3m, ~6m, ~12m back)
-              lines.append("## 3) Historical archive depth check (for EMA warmup / backfill)")
-              lines.append("")
-              depth_results = []
-              for label, cal_days_back in [("~3 months back", 92), ("~6 months back", 185), ("~12 months back", 365)]:
-                  target = ref_d - dt.timedelta(days=cal_days_back)
-                  found_rec = None
-                  attempts = 0
-                  for step in range(0, 10):
-                      cand = target - dt.timedelta(days=step)
-                      if cand.weekday() >= 5:
-                          continue
-                      attempts += 1
-                      u = sec_url("https://nsearchives.nseindia.com", cand)
-                      res = fetch_urllib(u)
-                      s = summarize_fetch(res)
-                      if s.get("is_csv") and s.get("date1_values") == [cand.strftime("%d-%b-%Y")]:
-                          found_rec = {"label": label, "target": target.isoformat(), "actual_date": cand.isoformat(), "http": res["status"], "ms": res["ms"], "bytes": s["bytes"], "rows": s["rows"], "attempts": attempts}
-                          break
-                      time.sleep(0.2)
-                  if not found_rec:
-                      found_rec = {"label": label, "target": target.isoformat(), "actual_date": None, "attempts": attempts}
-                  depth_results.append(found_rec)
-                  time.sleep(0.2)
-              report["depth_test"] = depth_results
-              lines.append("| Target | Matched trading date | HTTP | ms | Rows | Attempts |")
-              lines.append("|---|---|---:|---:|---:|---:|")
-              for r in depth_results:
-                  lines.append(f"| {r['label']} ({r['target']}) | {r['actual_date'] or 'NOT FOUND'} | {r.get('http', '-')} | {r.get('ms', '-')} | {r.get('rows', '-')} | {r['attempts']} |")
-              lines.append("")
-
-              # 4) Coverage & quality on genuine trading days across both archive domains + official BhavCopy cross-check
-              lines.append("## 4) Universe coverage & data quality (728 symbols)")
-              lines.append("")
-              cov = []
-              best_base = "https://nsearchives.nseindia.com"
-              # prefer whichever base works cleanly on genuine_days[0]
-              for base in DOMAINS[:2]:
-                  u = sec_url(base, ref_d)
-                  r = fetch_urllib(u)
-                  if r.get("status") == 200 and r.get("body", b"").lstrip().upper().startswith(b"SYMBOL"):
-                      best_base = base
-                      break
-
-              for d in genuine_days:
-                  u = sec_url(best_base, d)
-                  res = fetch_urllib(u)
-                  if not res.get("status") == 200:
-                      cov.append({"date": d.isoformat(), "http": res.get("status")})
+                      ms = round((time.time() - t0) * 1000)
+                      last_meta = {"http": type(e).__name__, "ms": ms, "kind": "ERR", "host": base}
+                      time.sleep(3.0 * (attempt + 1))
                       continue
-                  hdr, rows = parse_sec(res["body"])
-                  best = pick_best_by_symbol(rows)
-                  matched = sorted(sym_set & set(best.keys()))
-                  missing = sorted(sym_set - set(best.keys()))
-                  by_ser = {}
-                  deliv_valid = 0
-                  deliv_zero = 0
-                  gt_vol_viol = 0
-                  pct_out_of_range = 0
-                  for s in matched:
-                      r = best[s]
+
+                  ms = round((time.time() - t0) * 1000)
+                  if not b.lstrip().upper().startswith(b"SYMBOL"):
+                      last_meta = {"http": code, "ms": ms, "kind": "NON_CSV", "host": base}
+                      time.sleep(3.0)
+                      continue
+
+                  raw = list(csv.reader(io.StringIO(b.decode("utf-8-sig", "replace"))))
+                  hdr = [c.strip() for c in raw[0]]
+                  rows = [dict(zip(hdr, [x.strip() for x in r])) for r in raw[1:] if len(r) == len(hdr)]
+                  d1s = sorted(set(r.get("DATE1", "") for r in rows))
+                  if d1s != [want_d1]:
+                      return {"http": code, "ms": ms, "kind": "STALE_COPY", "date1": d1s[:3], "host": base}, None
+
+                  prio = {"EQ": 0, "BE": 1, "RR": 2, "BZ": 3, "SM": 4, "ST": 5}
+                  best = {}
+                  for r in rows:
+                      s = r.get("SYMBOL", "")
                       ser = r.get("SERIES", "")
-                      by_ser[ser] = by_ser.get(ser, 0) + 1
-                      dq = num(r.get("DELIV_QTY"))
-                      tv = num(r.get("TTL_TRD_QNTY"))
-                      dp = num(r.get("DELIV_PER"))
-                      if dq is not None:
-                          deliv_valid += 1
-                          if dq == 0:
-                              deliv_zero += 1
-                      if dq is not None and tv is not None and dq > tv * 1.001:
-                          gt_vol_viol += 1
-                      if dp is not None and (dp < 0 or dp > 100):
-                          pct_out_of_range += 1
-                  non_eq_detail = []
-                  for s in matched:
-                      r = best[s]
-                      if r.get("SERIES") != "EQ":
-                          non_eq_detail.append({"symbol": s, "series": r.get("SERIES"), "deliv_qty": r.get("DELIV_QTY"), "deliv_per": r.get("DELIV_PER"), "ttl_qty": r.get("TTL_TRD_QNTY")})
-                  # formula check on EQ with valid numbers
-                  formula_err_max = 0.0
-                  for s in matched:
-                      r = best[s]
-                      if r.get("SERIES") == "EQ":
-                          dq, tv, dp = num(r.get("DELIV_QTY")), num(r.get("TTL_TRD_QNTY")), num(r.get("DELIV_PER"))
-                          if dq is not None and tv is not None and dp is not None and tv > 0:
-                              err = abs((dq / tv) * 100.0 - dp)
-                              if err > formula_err_max:
-                                  formula_err_max = err
-                  # cross-check close price vs latest.csv close if close dates align? Also cross-check with official BhavCopy zip for this exact date
-                  bc_check = None
-                  ymd = d.strftime("%Y%m%d")
-                  for zbase in [best_base, "https://nsearchives.nseindia.com", "https://archives.nseindia.com"]:
-                      zu = f"{zbase}/content/cm/BhavCopy_NSE_CM_0_0_0_{ymd}_F_0000.csv.zip"
-                      zr = fetch_urllib(zu)
-                      if zr.get("status") == 200 and zr.get("body", b"")[:2] == b"PK":
-                          try:
-                              z = zipfile.ZipFile(io.BytesIO(zr["body"]))
-                              with z.open(z.namelist()[0]) as f:
-                                  zrows = list(csv.DictReader(io.TextIOWrapper(f, encoding="utf-8-sig")))
-                              zbest = {}
-                              for zrrow in zrows:
-                                  if zrrow.get("SctySrs") == "EQ":
-                                      zbest[zrrow.get("TckrSymb", "").strip()] = zrrow
-                              cmp_n = 0
-                              close_diff_gt_01 = 0
-                              vol_diff_cnt = 0
-                              for s in matched:
-                                  r = best[s]
-                                  if r.get("SERIES") == "EQ" and s in zbest:
-                                      cmp_n += 1
-                                      c1, c2 = num(r.get("CLOSE_PRICE")), num(zbest[s].get("ClsPric"))
-                                      v1, v2 = num(r.get("TTL_TRD_QNTY")), num(zbest[s].get("TtlTradgVol"))
-                                      if c1 is not None and c2 is not None and abs(c1 - c2) > 0.05:
-                                          close_diff_gt_01 += 1
-                                      if v1 is not None and v2 is not None and abs(v1 - v2) > max(5, v1 * 0.001):
-                                          vol_diff_cnt += 1
-                              bc_check = {"compared_eq": cmp_n, "close_diff_count": close_diff_gt_01, "vol_diff_count": vol_diff_cnt, "date1_tradDt_sample": zrows[0].get("TradDt") if zrows else None}
-                          except Exception as e:
-                              bc_check = {"err": str(e)[:150]}
-                          break
+                      if s not in best or prio.get(ser, 9) < prio.get(best[s].get("SERIES", ""), 9):
+                          best[s] = r
+                  return {"http": code, "ms": ms, "kind": "OK", "host": base, "rows": len(rows)}, best
+              return last_meta or {"http": "UNKNOWN", "kind": "UNKNOWN"}, None
 
-                  samples = []
-                  for s in ["SHILPAMED", "CUPID"] + syms[:3]:
-                      if s in best:
-                          r = best[s]
-                          samples.append({"symbol": s, **{k: r.get(k) for k in ("SERIES", "CLOSE_PRICE", "TTL_TRD_QNTY", "DELIV_QTY", "DELIV_PER")}})
 
-                  cov.append({
-                      "date": d.isoformat(),
-                      "source": best_base,
-                      "matched_total": len(matched),
-                      "universe": len(syms),
-                      "by_series": by_ser,
-                      "missing": missing,
-                      "deliv_qty_valid": deliv_valid,
-                      "deliv_qty_zero": deliv_zero,
-                      "deliv_gt_total_qty_violations": gt_vol_viol,
-                      "deliv_per_out_of_0_100": pct_out_of_range,
-                      "max_deliv_per_rounding_diff_pct_points": round(formula_err_max, 5),
-                      "non_eq_matched": non_eq_detail,
-                      "bhavcopy_crosscheck": bc_check,
-                      "samples": samples,
-                  })
-                  time.sleep(0.3)
-
-              report["coverage"] = cov
-              for c in cov:
-                  if "http" in c:
-                      lines.append(f"- {c['date']}: HTTP {c['http']} (fetch failed)")
+          def extract_d_fraction(best):
+              """Return dict symbol -> delivery fraction in [0,1] (BE -> 1.0, RR/EQ -> DELIV_QTY/TTL_TRD_QNTY)."""
+              out = {}
+              for s, r in best.items():
+                  ser = r.get("SERIES", "")
+                  tv = num(r.get("TTL_TRD_QNTY"))
+                  dq = num(r.get("DELIV_QTY"))
+                  if tv is None or tv <= 0:
                       continue
-                  lines.append(f"### {c['date']}")
-                  lines.append(f"- Matched **{c['matched_total']}/{c['universe']}** (by series: `{json.dumps(c['by_series'])}`)")
-                  lines.append(f"- `DELIV_QTY` valid numeric: **{c['deliv_qty_valid']}** (zero-delivery rows: {c['deliv_qty_zero']}); missing list: `{c['missing']}`")
-                  lines.append(f"- Quality checks: `DELIV_QTY > TTL_TRD_QNTY` violations = **{c['deliv_gt_total_qty_violations']}**, `DELIV_PER` outside 0..100 = **{c['deliv_per_out_of_0_100']}**, max `DELIV_PER` vs `DELIV_QTY/TTL_TRD_QNTY×100` difference on EQ = **{c['max_deliv_per_rounding_diff_pct_points']}** percentage points (≤0.005 = pure 2-decimal rounding)")
-                  if c["non_eq_matched"]:
-                      lines.append(f"- Non-EQ matched rows: `{json.dumps(c['non_eq_matched'])}`")
-                  lines.append(f"- Official `BhavCopy_NSE_CM` zip cross-check: `{json.dumps(c['bhavcopy_crosscheck'])}`")
-                  lines.append(f"- Samples: `{json.dumps(c['samples'][:2])}`")
-                  lines.append("")
+                  if ser == "BE":
+                      out[s] = 1.0
+                  elif dq is not None and dq >= 0:
+                      out[s] = min(1.0, max(0.0, dq / tv))
+                  else:
+                      # other non-EQ series with '-' delivery: leave missing (do not guess)
+                      pass
+              return out
 
-              # 5) Throughput estimate for backfill (~130 days) and daily update
-              timings = [m["ms"] for m in matrix if m["client"] == "urllib_no_cookies" and m.get("is_csv")]
-              avg_ms = sum(timings) / len(timings) if timings else 400
-              est_130_s = round(130 * (avg_ms / 1000 + 0.3), 1)
-              report["throughput"] = {"avg_ms_per_file_urllib": round(avg_ms), "est_130_day_backfill_seconds_with_politeness": est_130_s}
 
-              lines.append("## 5) Speed & verdict summary")
-              lines.append("")
-              ok_domains = sorted(set(m["domain"] for m in matrix if m["client"] == "urllib_no_cookies" and m.get("is_csv") and m.get("matches_req_date")))
-              report["urllib_working_domains"] = ok_domains
-              lines.append(f"- Domains working with plain `urllib` (no cookies/TLS spoofing) from this machine: **{ok_domains if ok_domains else 'NONE'}**")
-              lines.append(f"- Average fetch time per daily file: **{avg_ms:.0f} ms** → estimated one-time ~130-trading-day backfill with 0.3s politeness delay: **~{est_130_s} seconds**; daily incremental update (1 file): **< 2 seconds**.")
-              lines.append(f"- Genuine trading days coverage out of {len(syms)}: **{[c.get('matched_total') for c in cov]}**")
-              lines.append(f"- Stale non-trading-date HTTP-200 files observed: **{len(stale_hits)}** (all must be filtered by `DATE1 == requested date`).")
+          def main():
+              t_start = time.time()
+              d = NOW_IST.date() - dt.timedelta(days=1)
+              # Allow testing arbitrary "today" override via env (useful for dress rehearsal)
+              override = os.environ.get("PROBE_AS_OF_DATE", "").strip()
+              if override:
+                  d = dt.date.fromisoformat(override)
 
-              md = "\n".join(lines) + "\n"
-              with open(os.path.join(OUT_DIR, "report.md"), "w", encoding="utf-8") as f:
-                  f.write(md)
-              with open(os.path.join(OUT_DIR, "report.json"), "w", encoding="utf-8") as f:
-                  json.dump(report, f, indent=2)
-              print(md)
+              series_by_date = {}  # iso date -> {sym: d_frac}
+              skipped = []
+              kinds = collections.Counter()
+              hosts_used = collections.Counter()
+              times_ms = []
+              weekday_reqs = 0
+              cal_checked = 0
+
+              while len(series_by_date) < TARGET_DAYS and weekday_reqs < 380 and (time.time() - t_start) < 1200:
+                  cur = d
+                  d -= dt.timedelta(days=1)
+                  cal_checked += 1
+                  if cur.weekday() >= 5:
+                      continue
+                  weekday_reqs += 1
+                  meta, best = fetch_day(cur)
+                  kinds[meta["kind"]] += 1
+                  hosts_used[meta.get("host", "")] += 1
+                  times_ms.append(meta["ms"])
+                  if meta["kind"] == "OK" and best is not None:
+                      df_map = extract_d_fraction(best)
+                      series_by_date[cur.isoformat()] = df_map
+                  else:
+                      skipped.append({"date": cur.isoformat(), "weekday": cur.strftime("%a"), **meta})
+                  time.sleep(SLEEP_S)
+
+              dates = sorted(series_by_date.keys())
+              elapsed = round(time.time() - t_start, 1)
+
+              # Build wide DataFrame filtered to universe symbols in data/latest.csv (read-only)
+              universe_syms = set()
+              try:
+                  udf = pd.read_csv(os.path.join(os.environ.get("REPO_DIR", "."), "data", "latest.csv"))
+                  scol = "Symbol" if "Symbol" in udf.columns else udf.columns[0]
+                  for s in udf[scol].astype(str).str.strip().str.replace(".NS", "", regex=False):
+                      if s and s != "nan":
+                          universe_syms.add(s)
+              except Exception:
+                  pass
+              found_syms = set().union(*[set(v.keys()) for v in series_by_date.values()])
+              all_syms = sorted(universe_syms | found_syms.intersection(universe_syms)) if universe_syms else sorted(found_syms)
+              all_syms = sorted(set(all_syms).intersection(universe_syms)) if universe_syms else sorted(found_syms)
+              wide = pd.DataFrame(
+                  [[series_by_date[dt_s].get(s, np.nan) for s in all_syms] for dt_s in dates],
+                  index=pd.Index(dates, name="Date"),
+                  columns=all_syms,
+                  dtype="float64",
+              ).round(5)
+
+              # Save wide matrix CSV (plain csv -> line per day, easy git diffs) + gz
+              wide_csv_path = os.path.join(OUT_DIR, "delivery_pct.csv")
+              wide.to_csv(wide_csv_path, float_format="%.5f", lineterminator="\n")
+              wide.to_csv(os.path.join(OUT_DIR, "delivery_pct.csv.gz"), float_format="%.5f", compression="gzip", lineterminator="\n")
+              size_csv = os.path.getsize(wide_csv_path)
+
+              # Also save raw universe close from latest.csv for reference
+              # Summary stats
+              non_nan_per_col = wide.notna().sum(axis=0)
+              avg_ms = round(sum(times_ms) / len(times_ms)) if times_ms else 0
+              max_ms = max(times_ms) if times_ms else 0
+
+              summary = {
+                  "run_at_ist": NOW_IST.strftime("%Y-%m-%d %H:%M:%S %Z"),
+                  "elapsed_seconds": elapsed,
+                  "genuine_days": len(dates),
+                  "oldest_day": dates[0] if dates else None,
+                  "newest_day": dates[-1] if dates else None,
+                  "calendar_days_scanned": cal_checked,
+                  "weekday_requests": weekday_reqs,
+                  "outcome_kinds": dict(kinds),
+                  "hosts_used": dict(hosts_used),
+                  "avg_fetch_ms": avg_ms,
+                  "max_fetch_ms": max_ms,
+                  "symbols_union": len(all_syms),
+                  "symbols_with_all_days": int((non_nan_per_col == len(dates)).sum()),
+                  "symbols_with_ge45_days": int((non_nan_per_col >= 45).sum()),
+                  "symbols_with_lt45_days": sorted(non_nan_per_col[non_nan_per_col < 45].to_dict().items(), key=lambda x: x[1]),
+                  "wide_csv_bytes": size_csv,
+                  "bytes_per_day_row_approx": round(size_csv / max(1, len(dates))),
+                  "skipped_sample": skipped[:30],
+                  "skipped_count": len(skipped),
+              }
+              with open(os.path.join(OUT_DIR, "backfill1y_summary.json"), "w", encoding="utf-8") as f:
+                  json.dump(summary, f, indent=2)
+
+              md = [
+                  "# 1-Year Backfill Test — Wide Delivery-Fraction Matrix",
+                  "",
+                  f"- Run at (IST): **{summary['run_at_ist']}** | elapsed **{elapsed}s**",
+                  f"- Collected **{len(dates)}** genuine trading days from **{summary['oldest_day']}** to **{summary['newest_day']}**",
+                  f"- Outcome kinds: `{json.dumps(summary['outcome_kinds'])}` (hosts: `{json.dumps(summary['hosts_used'])}`)",
+                  f"- Avg fetch **{avg_ms} ms** (max {max_ms} ms), politeness sleep {SLEEP_S}s",
+                  f"- Wide matrix shape: **{wide.shape[0]} rows × {wide.shape[1]} symbol columns**, file size **{size_csv/1024:.1f} KB** (~{summary['bytes_per_day_row_approx']} bytes per daily row appended)",
+                  f"- Symbols with all {len(dates)} days: **{summary['symbols_with_all_days']}**; with ≥45 days: **{summary['symbols_with_ge45_days']}**",
+                  f"- Non-trading weekdays skipped (holiday stale copies / 404): **{len(skipped)}**",
+                  f"- Symbols with <45 days (recent IPOs): `{summary['symbols_with_lt45_days']}`",
+              ]
+              with open(os.path.join(OUT_DIR, "backfill1y_summary.md"), "w", encoding="utf-8") as f:
+                  f.write("\n".join(md) + "\n")
+              print("\n".join(md))
               return 0
+
 
           if __name__ == "__main__":
               try:
@@ -490,21 +279,44 @@ jobs:
               except Exception as e:
                   import traceback
                   tb = traceback.format_exc()
-                  with open(os.path.join(OUT_DIR, "report.md"), "w", encoding="utf-8") as f:
-                      f.write("# Probe crashed unexpectedly\n\n```\n" + tb + "\n```\n")
-                  with open(os.path.join(OUT_DIR, "report.json"), "w", encoding="utf-8") as f:
+                  with open(os.path.join(OUT_DIR, "backfill1y_summary.md"), "w", encoding="utf-8") as f:
+                      f.write("# Backfill 1y crashed\n\n```\n" + tb + "\n```\n")
+                  with open(os.path.join(OUT_DIR, "backfill1y_summary.json"), "w", encoding="utf-8") as f:
                       json.dump({"fatal_error": str(e), "traceback": tb}, f, indent=2)
                   print(tb)
                   raise SystemExit(0)
-          PROBE1_EOF
-          python "$RUNNER_TEMP/nse_probe.py" || true
+          P1Y_EOF
+          python "$RUNNER_TEMP/p_backfill_1y.py" || true
 
-      - name: Phase 2 - Sustained 135-day backfill stress test
+      - name: Seed delivery_store.csv on probe branch from 1y backfill
+        if: inputs.mode == 'backfill_1y'
+        run: |
+          REPO_URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          rm -rf "$RUNNER_TEMP/store_repo"
+          git clone -q --branch probe-nse-delivery-results "$REPO_URL" "$RUNNER_TEMP/store_repo"
+          cp "$RUNNER_TEMP/nse_probe_out/delivery_pct.csv" "$RUNNER_TEMP/store_repo/delivery_store.csv"
+          cp "$RUNNER_TEMP/nse_probe_out/delivery_pct.csv.gz" "$RUNNER_TEMP/store_repo/delivery_pct.csv.gz"
+          cp "$RUNNER_TEMP/nse_probe_out/backfill1y_summary.json" "$RUNNER_TEMP/nse_probe_out/backfill1y_summary.md" "$RUNNER_TEMP/store_repo/"
+          cd "$RUNNER_TEMP/store_repo"
+          git config user.name "scanner-bot"
+          git config user.email "scanner-bot@users.noreply.github.com"
+          git add delivery_store.csv delivery_pct.csv.gz backfill1y_summary.json backfill1y_summary.md
+          git commit -q -m "Seed delivery_store (1y backfill test)" || true
+          git push -q origin probe-nse-delivery-results
+
+      - name: Run daily incremental dress rehearsal
+        if: inputs.mode == 'daily_incremental'
         env:
           REPO_DIR: ${{ github.workspace }}
+          STORE_DIR: ${{ runner.temp }}/store_repo
+          PROBE_OUT_DIR: ${{ runner.temp }}/nse_probe_out
+          PROBE_AS_OF_DATE: ${{ inputs.as_of_date }}
         run: |
-          cat > "$RUNNER_TEMP/nse_probe_p2.py" <<'PROBE2_EOF'
-          import collections
+          mkdir -p "$RUNNER_TEMP/nse_probe_out"
+          REPO_URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          rm -rf "$RUNNER_TEMP/store_repo"
+          git clone -q --branch probe-nse-delivery-results "$REPO_URL" "$RUNNER_TEMP/store_repo"
+          cat > "$RUNNER_TEMP/p_daily_incremental.py" <<'PINC_EOF'
           import csv
           import datetime as dt
           import io
@@ -516,47 +328,23 @@ jobs:
           import urllib.request
           from zoneinfo import ZoneInfo
 
+          import numpy as np
           import pandas as pd
 
           IST = ZoneInfo("Asia/Kolkata")
           NOW_IST = dt.datetime.now(IST)
-          REPO_DIR = os.environ.get("REPO_DIR", os.getcwd())
+          STORE_DIR = os.environ["STORE_DIR"]  # checked-out probe-nse-delivery-results branch directory (NOT main)
           OUT_DIR = os.environ.get("PROBE_OUT_DIR", os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "nse_probe_out"))
           os.makedirs(OUT_DIR, exist_ok=True)
 
-          BASE = "https://nsearchives.nseindia.com"
+          PRIMARY = "https://nsearchives.nseindia.com"
+          FALLBACK = "https://archives.nseindia.com"
           HEADERS = {
               "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
               "Accept": "*/*",
-              "Accept-Language": "en-US,en;q=0.9",
           }
-
-          TARGET_DAYS = 135
-          SLEEP_BETWEEN = 0.30
-
-
-          def fetch_one(d):
-              u = f"{BASE}/products/content/sec_bhavdata_full_{d.strftime('%d%m%Y')}.csv"
-              req_str = d.strftime("%d-%b-%Y")
-              t0 = time.time()
-              try:
-                  with urllib.request.urlopen(urllib.request.Request(u, headers=HEADERS), timeout=25) as r:
-                      b = r.read()
-                      code = r.status
-              except urllib.error.HTTPError as e:
-                  return {"status": e.code, "ms": round((time.time() - t0) * 1000), "kind": f"HTTP_{e.code}"}, None
-              except Exception as e:
-                  return {"status": type(e).__name__, "ms": round((time.time() - t0) * 1000), "kind": "ERR"}, None
-              ms = round((time.time() - t0) * 1000)
-              if not b.lstrip().upper().startswith(b"SYMBOL"):
-                  return {"status": code, "ms": ms, "kind": "NON_CSV"}, None
-              raw = list(csv.reader(io.StringIO(b.decode("utf-8-sig", "replace"))))
-              hdr = [c.strip() for c in raw[0]]
-              rows = [dict(zip(hdr, [x.strip() for x in r])) for r in raw[1:] if len(r) == len(hdr)]
-              dates = sorted(set(r.get("DATE1", "") for r in rows))
-              if dates != [req_str]:
-                  return {"status": code, "ms": ms, "kind": "STALE_COPY", "date1": dates[:2]}, None
-              return {"status": code, "ms": ms, "kind": "OK", "rows": len(rows)}, rows
+          KEEP_DAYS = 260
+          COLS_SORTED = True
 
 
           def num(x):
@@ -568,364 +356,202 @@ jobs:
                   return None
 
 
-          def ema(vals, span):
-              alpha = 2.0 / (span + 1.0)
-              out = [None] * len(vals)
-              e = None
-              for i, v in enumerate(vals):
-                  if v is None or (isinstance(v, float) and math.isnan(v)):
-                      out[i] = e
-                  else:
-                      e = v if e is None else alpha * v + (1 - alpha) * e
-                      out[i] = e
-              return out
+          def fetch_day(d):
+              ddmmyyyy = d.strftime("%d%m%Y")
+              want_d1 = d.strftime("%d-%b-%Y")
+              for attempt, base in enumerate([PRIMARY, PRIMARY, FALLBACK]):
+                  u = f"{base}/products/content/sec_bhavdata_full_{ddmmyyyy}.csv"
+                  t0 = time.time()
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(u, headers=HEADERS), timeout=20) as r:
+                          b = r.read()
+                          code = r.status
+                  except urllib.error.HTTPError as e:
+                      if e.code == 404:
+                          return {"date": d.isoformat(), "status": 404, "kind": "NOT_PUBLISHED_OR_CLOSED", "ms": round((time.time() - t0) * 1000)}
+                      time.sleep(2.0 * (attempt + 1))
+                      continue
+                  except Exception as e:
+                      time.sleep(2.0 * (attempt + 1))
+                      continue
+
+                  ms = round((time.time() - t0) * 1000)
+                  if not b.lstrip().upper().startswith(b"SYMBOL"):
+                      return {"date": d.isoformat(), "status": code, "kind": "NON_CSV", "ms": ms}
+                  raw = list(csv.reader(io.StringIO(b.decode("utf-8-sig", "replace"))))
+                  hdr = [c.strip() for c in raw[0]]
+                  rows = [dict(zip(hdr, [x.strip() for x in r])) for r in raw[1:] if len(r) == len(hdr)]
+                  d1s = sorted(set(r.get("DATE1", "") for r in rows))
+                  if d1s != [want_d1]:
+                      return {"date": d.isoformat(), "status": code, "kind": "STALE_COPY_REJECTED", "date1_inside": d1s[:3], "ms": ms}
+                  prio = {"EQ": 0, "BE": 1, "RR": 2, "BZ": 3, "SM": 4, "ST": 5}
+                  best = {}
+                  for r in rows:
+                      s = r.get("SYMBOL", "")
+                      ser = r.get("SERIES", "")
+                      if s not in best or prio.get(ser, 9) < prio.get(best[s].get("SERIES", ""), 9):
+                          best[s] = r
+                  return {"date": d.isoformat(), "status": code, "kind": "OK", "ms": ms, "best": best}
+              return {"date": d.isoformat(), "status": "ERR", "kind": "FETCH_FAILED"}
 
 
-          def grade_of(score):
-              # exact MarketSmith cascading table
-              if score >= 55: return "A+"
-              if score >= 45: return "A"
-              if score >= 35: return "A-"
-              if score >= 25: return "B+"
-              if score >= 15: return "B"
-              if score >= 5: return "B-"
-              if score >= 0: return "C+"
-              if score >= -5: return "C"
-              if score >= -10: return "C-"
-              if score >= -15: return "D+"
-              if score >= -20: return "D"
-              if score >= -30: return "D-"
-              return "E"
+          def day_to_row(d_iso, best):
+              vals = {}
+              for s, r in best.items():
+                  ser = r.get("SERIES", "")
+                  tv = num(r.get("TTL_TRD_QNTY"))
+                  dq = num(r.get("DELIV_QTY"))
+                  if tv is None or tv <= 0:
+                      continue
+                  if ser == "BE":
+                      vals[s] = 1.0
+                  elif dq is not None and dq >= 0:
+                      vals[s] = min(1.0, max(0.0, dq / tv))
+              return {k: round(v, 5) for k, v in vals.items()}
 
 
-          def band_of(score):
-              g = grade_of(score)
-              if g in ("A+", "A", "A-"): return "A"
-              if g in ("B+", "B", "B-"): return "B"
-              if g in ("C+", "C", "C-"): return "C"
-              if g in ("D+", "D", "D-"): return "D"
-              return "E"
+          def update_once(as_of_date, lookback_cal_days=15):
+              """Production-style incremental update. Never trusts filename date; dedupes by Date."""
+              csv_path = os.path.join(STORE_DIR, "delivery_store.csv")
+              meta_path = os.path.join(STORE_DIR, "delivery_store_meta.json")
+
+              if os.path.exists(csv_path):
+                  wide = pd.read_csv(csv_path, index_col=0)
+                  wide = wide.apply(pd.to_numeric, errors="coerce")
+                  wide.index = wide.index.astype(str)
+                  columns = sorted(set(wide.columns.astype(str)))
+                  wide.columns = columns
+              else:
+                  wide = pd.DataFrame(index=pd.Index([], name="Date"), dtype=float)
+                  columns = []
+
+              existing_dates = sorted(set(wide.index.tolist()))
+              max_stored = existing_dates[-1] if existing_dates else None
+
+              # Universe symbols from data/latest.csv (read-only from main checkout), so we store ~731 cols not ~3,550
+              universe_syms = set(columns)
+              try:
+                  udf = pd.read_csv(os.path.join(os.environ.get("REPO_DIR", "."), "data", "latest.csv"))
+                  scol = "Symbol" if "Symbol" in udf.columns else udf.columns[0]
+                  for s in udf[scol].astype(str).str.strip().str.replace(".NS", "", regex=False):
+                      if s and s != "nan":
+                          universe_syms.add(s)
+              except Exception:
+                  pass
+
+              # Determine start date to check: if we have stored dates, start a few calendar days before max_stored
+              # (re-checking last few stored days is harmless thanks to idempotent replacement and catches corrections)
+              if max_stored:
+                  start_d = max(dt.date.fromisoformat(max_stored) - dt.timedelta(days=4), as_of_date - dt.timedelta(days=lookback_cal_days))
+              else:
+                  start_d = as_of_date - dt.timedelta(days=lookback_cal_days)
+
+              attempts = []
+              new_or_updated = {}
+              d = start_d
+              while d <= as_of_date:
+                  if d.weekday() < 5:  # weekdays only (Mon-Fri); weekends skipped (Sundays return stale copies)
+                      res = fetch_day(d)
+                      rec = {k: v for k, v in res.items() if k != "best"}
+                      if res["kind"] == "OK":
+                          row_all = day_to_row(d.isoformat(), res["best"])
+                          row = {k: v for k, v in row_all.items() if k in universe_syms}
+                          new_or_updated[d.isoformat()] = row
+                          rec["symbols_with_d"] = len(row)
+                      attempts.append(rec)
+                      time.sleep(0.25)
+                  d += dt.timedelta(days=1)
+
+              # Merge idempotently: combine existing + fetched, group by index keeping last (fetched wins for same date)
+              rows_dict = {}
+              for idx, r in wide.iterrows():
+                  rows_dict[str(idx)] = r.to_dict()
+              for dt_s, row in new_or_updated.items():
+                  rows_dict[dt_s] = row
+
+              all_cols = sorted(set(columns) | set(c for row in new_or_updated.values() for c in row.keys()))
+              all_dates = sorted(rows_dict.keys())
+              keep_dates = all_dates[-KEEP_DAYS:]
+
+              out_df = pd.DataFrame(
+                  [[rows_dict[dt_s].get(c, np.nan) for c in all_cols] for dt_s in keep_dates],
+                  index=pd.Index(keep_dates, name="Date"),
+                  columns=all_cols,
+                  dtype="float64",
+              ).round(5)
+
+              out_df.to_csv(csv_path, float_format="%.5f", lineterminator="\n")
+              meta = {
+                  "updated_at_ist": NOW_IST.strftime("%Y-%m-%d %H:%M:%S %Z"),
+                  "as_of_date_ist": as_of_date.isoformat(),
+                  "n_dates": len(out_df),
+                  "n_symbols": out_df.shape[1],
+                  "oldest_date": out_df.index[0] if len(out_df) else None,
+                  "newest_date": out_df.index[-1] if len(out_df) else None,
+              }
+              with open(meta_path, "w", encoding="utf-8") as f:
+                  json.dump(meta, f, indent=2)
+
+              return out_df, attempts, meta
 
 
           def main():
-              t_start = time.time()
-              df_u = pd.read_csv(os.path.join(REPO_DIR, "data", "latest.csv"))
-              sym_col = "Symbol" if "Symbol" in df_u.columns else df_u.columns[0]
-              syms = sorted(set(df_u[sym_col].astype(str).str.strip().str.replace(".NS", "", regex=False)))
+              t0 = time.time()
+              as_of_env = os.environ.get("PROBE_AS_OF_DATE", "").strip()
+              as_of = dt.date.fromisoformat(as_of_env) if as_of_env else NOW_IST.date()
 
-              # Collect TARGET_DAYS genuine trading days going back, weekday requests only
-              days_data = []  # list of (date, best_dict) newest first
-              skipped = []
-              http_counts = collections.Counter()
-              times_ms = []
-              retries = 0
-              max_cal = 260
-              d = NOW_IST.date() - dt.timedelta(days=1)
-              cal_checked = 0
-              while len(days_data) < TARGET_DAYS and cal_checked < max_cal and (time.time() - t_start) < 900:
-                  cal_checked += 1
-                  cur = d
-                  d -= dt.timedelta(days=1)
-                  if cur.weekday() >= 5:
-                      continue
-                  meta, rows = fetch_one(cur)
-                  http_counts[meta["kind"]] += 1
-                  times_ms.append(meta["ms"])
-                  if meta["kind"] == "OK":
-                      best = {}
-                      for r in rows:
-                          s = r.get("SYMBOL", "")
-                          ser = r.get("SERIES", "")
-                          prio = {"EQ": 0, "BE": 1, "RR": 2, "BZ": 3, "SM": 4, "ST": 5}
-                          if s not in best or prio.get(ser, 9) < prio.get(best[s].get("SERIES", ""), 9):
-                              best[s] = r
-                      days_data.append((cur.isoformat(), best))
-                  else:
-                      # retry once on timeout/5xx
-                      if meta["kind"] == "ERR" or (isinstance(meta["status"], int) and meta["status"] >= 500):
-                          time.sleep(2.0)
-                          retries += 1
-                          meta2, rows2 = fetch_one(cur)
-                          http_counts["RETRY_" + meta2["kind"]] += 1
-                          if meta2["kind"] == "OK":
-                              best = {}
-                              for r in rows2:
-                                  s = r.get("SYMBOL", "")
-                                  ser = r.get("SERIES", "")
-                                  prio = {"EQ": 0, "BE": 1, "RR": 2, "BZ": 3, "SM": 4, "ST": 5}
-                                  if s not in best or prio.get(ser, 9) < prio.get(best[s].get("SERIES", ""), 9):
-                                      best[s] = r
-                              days_data.append((cur.isoformat(), best))
-                              continue
-                      skipped.append({"date": cur.isoformat(), "weekday": cur.strftime("%a"), **meta})
-                  time.sleep(SLEEP_BETWEEN)
+              df1, att1, meta1 = update_once(as_of)
+              p1 = os.path.join(STORE_DIR, "delivery_store.csv")
+              bytes1 = open(p1, "rb").read()
 
-              days_data = days_data[:TARGET_DAYS]
-              days_data.reverse()  # oldest -> newest chronological order
-              n_days = len(days_data)
-              dates_iso = [x[0] for x in days_data]
+              # Second immediate pass — MUST produce byte-identical file (idempotency proof)
+              df2, att2, meta2 = update_once(as_of)
+              bytes2 = open(p1, "rb").read()
 
-              # Save compact raw panel for offline analysis (on test branch only)
-              panel_rows = []
-              for dt_s, best in days_data:
-                  for s in syms:
-                      r = best.get(s)
-                      if not r:
-                          continue
-                      panel_rows.append({
-                          "Date": dt_s,
-                          "Symbol": s,
-                          "Series": r.get("SERIES", ""),
-                          "Open": num(r.get("OPEN_PRICE")),
-                          "High": num(r.get("HIGH_PRICE")),
-                          "Low": num(r.get("LOW_PRICE")),
-                          "Close": num(r.get("CLOSE_PRICE")),
-                          "PrevClose": num(r.get("PREV_CLOSE")),
-                          "TradedQty": num(r.get("TTL_TRD_QNTY")),
-                          "DelivQtyRaw": num(r.get("DELIV_QTY")),
-                          "DelivPerRaw": num(r.get("DELIV_PER")),
-                      })
-              pd.DataFrame(panel_rows).to_csv(os.path.join(OUT_DIR, "delivery_135d.csv.gz"), index=False, compression="gzip")
+              idempotent = (bytes1 == bytes2)
+              newest_ok_dates = [a["date"] for a in att1 if a["kind"] == "OK"]
+              stale_rejected = [a for a in att1 if a["kind"] == "STALE_COPY_REJECTED"]
 
-              # Build per-symbol time series
-              per_sym = {}
-              be_day_count = 0
-              rr_day_count = 0
-              for s in syms:
-                  c_list, pc_list, h_list, l_list, v_list, dq_list = [], [], [], [], [], []
-                  valid_n = 0
-                  for dt_s, best in days_data:
-                      r = best.get(s)
-                      if not r:
-                          c_list.append(None); pc_list.append(None); h_list.append(None); l_list.append(None)
-                          v_list.append(None); dq_list.append(None)
-                          continue
-                      c = num(r.get("CLOSE_PRICE"))
-                      pc = num(r.get("PREV_CLOSE"))
-                      hi = num(r.get("HIGH_PRICE"))
-                      lo = num(r.get("LOW_PRICE"))
-                      v = num(r.get("TTL_TRD_QNTY"))
-                      ser = r.get("SERIES", "")
-                      dq = num(r.get("DELIV_QTY"))
-                      if ser == "BE":
-                          be_day_count += 1
-                          if dq is None and v is not None:
-                              dq = v  # T2T 100% delivery by rule
-                      if ser == "RR":
-                          rr_day_count += 1
-                      c_list.append(c); pc_list.append(pc); h_list.append(hi); l_list.append(lo)
-                      v_list.append(v); dq_list.append(dq)
-                      if c is not None and v is not None and v > 0:
-                          valid_n += 1
-                  per_sym[s] = {"c": c_list, "pc": pc_list, "h": h_list, "l": l_list, "v": v_list, "dq": dq_list, "valid_days": valid_n}
-
-              valid_counts = sorted([per_sym[s]["valid_days"] for s in syms])
-              hist_buckets = {
-                  f"all_{n_days}": sum(1 for x in valid_counts if x == n_days),
-                  f"ge_130": sum(1 for x in valid_counts if x >= 130),
-                  f"ge_100": sum(1 for x in valid_counts if x >= 100),
-                  f"ge_63": sum(1 for x in valid_counts if x >= 63),
-                  f"ge_45": sum(1 for x in valid_counts if x >= 45),
-                  "lt_45": sum(1 for x in valid_counts if x < 45),
-              }
-              low_cov_syms = [(s, per_sym[s]["valid_days"]) for s in syms if per_sym[s]["valid_days"] < 100]
-              low_cov_syms.sort(key=lambda x: x[1])
-
-              # Extreme daily returns check (to see if PREV_CLOSE is corporate-action adjusted on splits/bonus)
-              big_moves = []
-              for s in syms:
-                  a = per_sym[s]
-                  for i in range(1, n_days):
-                      c, pc = a["c"][i], a["pc"][i]
-                      if c and pc and pc > 0:
-                          ret = (c / pc - 1) * 100
-                          if ret <= -20 or ret >= 30:
-                              big_moves.append({"symbol": s, "date": dates_iso[i], "ret_pct": round(ret, 2), "prev_c": pc, "c": c})
-              big_moves.sort(key=lambda x: x["ret_pct"])
-
-              # Compute Flow_PV and Flow_DQ over last 63 trading sessions (EMA span 63, min 45 obs)
-              SPAN = 63
-              latest_idx = n_days - 1
-              flows_pv, flows_dq, flows_blend, dqrs = {}, {}, {}, {}
-              for s in syms:
-                  a = per_sym[s]
-                  n = n_days
-                  p_list, v_list, dq_list = [], [], []
-                  for i in range(n):
-                      c, pc, hi, lo, v, dq = a["c"][i], a["pc"][i], a["h"][i], a["l"][i], a["v"][i], a["dq"][i]
-                      if c is None or pc is None or pc <= 0 or v is None or v <= 0:
-                          p_list.append(None); v_list.append(None); dq_list.append(None)
-                          continue
-                      # skip unadjusted extreme split artifacts if return beyond +-25% (guard in test)
-                      ret = c / pc - 1.0
-                      if ret < -0.25 or ret > 0.40:
-                          p_list.append(None); v_list.append(None); dq_list.append(None)
-                          continue
-                      clv = 0.0 if (hi is None or lo is None or hi == lo) else max(-1.0, min(1.0, ((c - lo) - (hi - c)) / (hi - lo)))
-                      inter = max(-1.0, min(1.0, ret / 0.04))
-                      p = 0.5 * inter + 0.5 * clv
-                      # cap volume spike vs trailing 20 mean (simple trailing window)
-                      prev_vs = [x for x in a["v"][max(0, i - 20):i] if x]
-                      avg20 = (sum(prev_vs) / len(prev_vs)) if prev_vs else v
-                      vcap = min(v, 3.0 * avg20)
-                      dqcap = min(dq, 3.0 * avg20) if dq is not None else None
-                      p_list.append(p); v_list.append(vcap); dq_list.append(dqcap)
-
-                  num_pv = ema([ (p*v if p is not None and v is not None else None) for p, v in zip(p_list, v_list)], SPAN)
-                  den_v = ema(v_list, SPAN)
-                  # For DQ EMA skip days where dq is None
-                  num_dq = ema([ (p*q if p is not None and q is not None else None) for p, q in zip(p_list, dq_list)], SPAN)
-                  den_dq = ema(dq_list, SPAN)
-
-                  i = latest_idx
-                  if den_v[i] and den_v[i] > 0 and num_pv[i] is not None and per_sym[s]["valid_days"] >= 45:
-                      pv = num_pv[i] / den_v[i]
-                      dq = (num_dq[i] / den_dq[i]) if (den_dq[i] and den_dq[i] > 0 and num_dq[i] is not None) else None
-                      flows_pv[s] = pv
-                      if dq is not None:
-                          flows_dq[s] = dq
-                          flows_blend[s] = 0.65 * pv + 0.35 * dq
-
-              common = [s for s in flows_pv if s in flows_dq]
-              ser_pv = pd.Series({s: flows_pv[s] for s in common})
-              ser_dq = pd.Series({s: flows_dq[s] for s in common})
-              ser_bl = pd.Series({s: flows_blend[s] for s in common})
-              spearman_pv_dq = float(ser_pv.rank().corr(ser_dq.rank()))
-              spearman_pv_blend = float(ser_pv.rank().corr(ser_bl.rank()))
-
-              # Percentiles of flows
-              def pct_dict(s):
-                  return {str(k): round(float(s.quantile(k / 100.0)), 4) for k in (5, 10, 20, 25, 50, 75, 80, 90, 95)}
-
-              # Calibrate K separately for Flow_PV and Flow_Blend so score bands match target curve:
-              # Target cutoffs on raw flow via quantiles? Instead use FIXED linear K chosen from Flow_Blend std/IQR:
-              # Choose K so that p10->around -25, p50->around +2, p90->around +45 is impossible with single linear K if skewed.
-              # Test linear K = 180 on Blend (so 0.25 -> +45 A, 0.083 -> +15 B, -0.028 -> -5 C, etc.) AND report distribution!
-              K_TEST = 180.0
-              def grades_for(dic):
-                  out = {}
-                  for s, v in dic.items():
-                      sc = int(round(max(-100, min(100, K_TEST * v))))
-                      out[s] = (sc, grade_of(sc), band_of(sc))
-                  return out
-
-              g_pv = grades_for(flows_pv)
-              g_bl = grades_for(flows_blend)
-              all_k = set(g_pv) | set(g_bl)
-              band_counts_pv = collections.Counter(g_pv[s][2] for s in g_pv)
-              band_counts_bl = collections.Counter(g_bl[s][2] for s in g_bl)
-              letter_counts_pv = collections.Counter(g_pv[s][1] for s in g_pv)
-              letter_counts_bl = collections.Counter(g_bl[s][1] for s in g_bl)
-
-              band_changed = sum(1 for s in common if g_pv[s][2] != g_bl[s][2])
-              letter_changed = sum(1 for s in common if g_pv[s][1] != g_bl[s][1])
-              score_diffs = sorted(abs(g_bl[s][0] - g_pv[s][0]) for s in common)
-              median_abs_diff = score_diffs[len(score_diffs) // 2] if score_diffs else 0
-              # Examples where delivery changed band (largest band shifts)
-              order_band = {"A": 4, "B": 3, "C": 2, "D": 1, "E": 0}
-              shifts = []
-              for s in common:
-                  b0, b1 = g_pv[s][2], g_bl[s][2]
-                  if b0 != b1:
-                      shifts.append((abs(order_band[b1] - order_band[b0]), abs(g_bl[s][0] - g_pv[s][0]), s, g_pv[s][0], g_pv[s][1], g_bl[s][0], g_bl[s][1]))
-              shifts.sort(reverse=True)
-
-              # A band >=35 check, C or better (score >=0 and >=-5)
-              a_band_share_pv = sum(band_counts_pv[x] for x in ("A",)) / max(1, len(g_pv)) * 100
-              a_band_share_bl = sum(band_counts_bl[x] for x in ("A",)) / max(1, len(g_bl)) * 100
-
-              elapsed = round(time.time() - t_start, 1)
-              avg_ms = round(sum(times_ms) / len(times_ms)) if times_ms else 0
-
-              res = {
+              report = {
                   "run_at_ist": NOW_IST.strftime("%Y-%m-%d %H:%M:%S %Z"),
-                  "universe": len(syms),
-                  "genuine_days_collected": n_days,
-                  "oldest_day": dates_iso[0] if dates_iso else None,
-                  "newest_day": dates_iso[-1] if dates_iso else None,
-                  "elapsed_seconds": elapsed,
-                  "avg_fetch_ms": avg_ms,
-                  "http_kind_counts": dict(http_counts),
-                  "skipped_weekdays": skipped,
-                  "retries": retries,
-                  "valid_day_coverage_histogram_buckets": hist_buckets,
-                  "symbols_below_100_days_count": len(low_cov_syms),
-                  "symbols_below_100_days_sample": low_cov_syms[:40],
-                  "be_series_symbol_day_pairs": be_day_count,
-                  "rr_series_symbol_day_pairs": rr_day_count,
-                  "extreme_moves_le_minus20_or_ge30_count": len(big_moves),
-                  "biggest_drops_sample": big_moves[:15],
-                  "biggest_gains_sample": big_moves[-10:][::-1],
-                  "score_preview": {
-                      "ema_span": SPAN,
-                      "k_used_linear_test": K_TEST,
-                      "stocks_with_pv_score": len(g_pv),
-                      "stocks_with_dq_score": len(flows_dq),
-                      "stocks_with_blend_score": len(g_bl),
-                      "spearman_pv_vs_dq": round(spearman_pv_dq, 4),
-                      "spearman_pv_vs_blend": round(spearman_pv_blend, 4),
-                      "flow_pv_percentiles": pct_dict(ser_pv),
-                      "flow_dq_percentiles": pct_dict(ser_dq),
-                      "flow_blend_percentiles": pct_dict(ser_bl),
-                      "band_counts_pv": dict(band_counts_pv),
-                      "band_counts_blend": dict(band_counts_bl),
-                      "letter_counts_pv": dict(letter_counts_pv),
-                      "letter_counts_blend": dict(letter_counts_bl),
-                      "letter_changed_count": letter_changed,
-                      "band_changed_count": band_changed,
-                      "common_stocks": len(common),
-                      "median_abs_score_diff": median_abs_diff,
-                      "p90_abs_score_diff": score_diffs[int(len(score_diffs) * 0.9)] if score_diffs else None,
-                      "top_band_shift_examples": [{"sym": x[2], "pv": f"{x[3]} ({x[4]})", "blend": f"{x[5]} ({x[6]})"} for x in shifts[:20]],
-                      "shilpa_check": {"pv": g_pv.get("SHILPAMED"), "blend": g_bl.get("SHILPAMED")},
-                  },
+                  "as_of_date_tested": as_of.isoformat(),
+                  "as_of_is_today_ist": as_of == NOW_IST.date(),
+                  "total_seconds_for_two_full_passes": round(time.time() - t0, 1),
+                  "pass1_attempts": att1,
+                  "pass1_row_count": meta1["n_dates"],
+                  "pass1_date_range": [meta1["oldest_date"], meta1["newest_date"]],
+                  "pass1_symbol_cols": meta1["n_symbols"],
+                  "pass2_byte_identical_idempotency_check": idempotent,
+                  "stale_copies_rejected_count_pass1": len(stale_rejected),
+                  "newest_genuine_date_in_store": meta1["newest_date"],
+                  "contains_today_as_genuine": as_of.isoformat() in newest_ok_dates,
+                  "delivery_store_csv_bytes": len(bytes1),
               }
+              with open(os.path.join(OUT_DIR, "incremental_report.json"), "w", encoding="utf-8") as f:
+                  json.dump(report, f, indent=2)
 
-              with open(os.path.join(OUT_DIR, "phase2_report.json"), "w", encoding="utf-8") as f:
-                  json.dump(res, f, indent=2)
-
-              L = []
-              L.append("# Phase 2 — Sustained 135-Day Backfill Stress Test & Preliminary Score Preview")
-              L.append("")
-              L.append(f"- Run at (IST): **{res['run_at_ist']}**")
-              L.append(f"- Universe size (from `data/latest.csv` on `main`): **{len(syms)}**")
-              L.append(f"- Collected **{n_days}** genuine trading days from **{res['oldest_day']}** to **{res['newest_day']}** in **{elapsed}s** total")
-              L.append(f"- Average fetch time per file: **{avg_ms} ms** (politeness sleep {SLEEP_BETWEEN}s between requests)")
-              L.append(f"- Fetch outcome counts: `{json.dumps(res['http_kind_counts'])}`")
-              L.append(f"- Non-trading weekdays skipped (holidays/stale copies/404s): **{len(skipped)}** → `{json.dumps([s['date']+'('+s['kind']+')' for s in skipped])}`")
-              L.append("")
-              L.append("## Coverage over 135 trading days")
-              L.append("")
-              L.append(f"- Buckets: `{json.dumps(hist_buckets)}`")
-              L.append(f"- `BE` (T2T) symbol-day pairs encountered: **{be_day_count}** (`DELIV_QTY` `'-'` filled with 100% of traded qty in DQ flow)")
-              L.append(f"- `RR` (REIT) symbol-day pairs encountered: **{rr_day_count}**")
-              L.append(f"- Symbols with fewer than 100 valid days (IPOs/renames/suspensions): **{len(low_cov_syms)}** → `{json.dumps(low_cov_syms[:35])}`")
-              L.append("")
-              L.append("## Corporate-action / split return check (from NSE PREV_CLOSE vs CLOSE_PRICE)")
-              L.append("")
-              L.append(f"- Moves `<= -20%` or `>= +30%` in one day across all 135 days × 731 stocks: **{len(big_moves)}**")
-              L.append(f"- Largest drops: `{json.dumps(big_moves[:12])}`")
-              L.append("")
-              sp = res["score_preview"]
-              L.append(f"## Preliminary score preview (EMA span {SPAN}, linear test K={K_TEST}, NO app files touched)")
-              L.append("")
-              L.append(f"- Spearman rank correlation **Flow_PV (price/volume only) vs Flow_DQ (delivery-weighted)**: **{sp['spearman_pv_vs_dq']}**")
-              L.append(f"- Spearman **Flow_PV vs Blend (65% PV + 35% DQ)**: **{sp['spearman_pv_vs_blend']}**")
-              L.append(f"- Flow_PV percentiles (p5..p95): `{json.dumps(sp['flow_pv_percentiles'])}`")
-              L.append(f"- Flow_DQ percentiles: `{json.dumps(sp['flow_dq_percentiles'])}`")
-              L.append(f"- Flow_Blend percentiles: `{json.dumps(sp['flow_blend_percentiles'])}`")
-              L.append(f"- With fixed linear K={K_TEST}:")
-              L.append(f"  - Grade letter changed (PV → Blend): **{letter_changed}/{len(common)}** stocks")
-              L.append(f"  - Letter band (A/B/C/D/E) changed: **{band_changed}/{len(common)}** stocks")
-              L.append(f"  - Median absolute score shift: **{median_abs_diff}** points (p90: **{sp['p90_abs_score_diff']}** points on -100..+100 scale)")
-              L.append(f"  - Band counts PV: `{json.dumps(sp['band_counts_pv'])}`")
-              L.append(f"  - Band counts Blend: `{json.dumps(sp['band_counts_blend'])}`")
-              L.append(f"  - Letter counts Blend: `{json.dumps(sp['letter_counts_blend'])}`")
-              L.append(f"  - SHILPAMED preview (illustrative K): PV=`{g_pv.get('SHILPAMED')}` Blend=`{g_bl.get('SHILPAMED')}`")
-              L.append(f"- Top examples where delivery changed A/B/C/D/E band: `{json.dumps(sp['top_band_shift_examples'][:12])}`")
+              L = [
+                  "# Daily Incremental Dress-Rehearsal Report",
+                  "",
+                  f"- Run at (IST): **{report['run_at_ist']}** (testing as-of date `{as_of.isoformat()}`)",
+                  f"- Ran updater **twice** end-to-end in **{report['total_seconds_for_two_full_passes']}s** → **byte-identical file: {idempotent}** (zero duplicates, idempotent)",
+                  f"- Store now holds **{report['pass1_row_count']} trading dates** (`{meta1['oldest_date']}` → `{meta1['newest_date']}`) × **{report['pass1_symbol_cols']}** symbol columns (`delivery_store.csv` = {report['delivery_store_csv_bytes']/1024:.1f} KB)",
+                  f"- Newest genuine trading date in store: **{meta1['newest_date']}** | Today's date present as genuine: **{report['contains_today_as_genuine']}**",
+                  f"- Stale HTTP-200 files rejected by `DATE1` check: **{len(stale_rejected)}**",
+                  "",
+                  "## Requests attempted in pass 1",
+                  "",
+                  "| Date | HTTP | Kind | ms | DATE1 inside (if stale) | Symbols w/ delivery |",
+                  "|---|---:|---|---:|---|---:|",
+              ]
+              for a in att1:
+                  L.append(f"| {a['date']} | {a.get('status','-')} | {a['kind']} | {a.get('ms','-')} | {', '.join(a.get('date1_inside', [])) or '-'} | {a.get('symbols_with_d', '-')} |")
 
               md = "\n".join(L) + "\n"
-              with open(os.path.join(OUT_DIR, "phase2_report.md"), "w", encoding="utf-8") as f:
+              with open(os.path.join(OUT_DIR, "incremental_report.md"), "w", encoding="utf-8") as f:
+                  f.write(md)
+              # Also write a copy inside STORE_DIR on branch for audit history
+              with open(os.path.join(STORE_DIR, "last_incremental_run.md"), "w", encoding="utf-8") as f:
                   f.write(md)
               print(md)
               return 0
@@ -939,43 +565,33 @@ jobs:
               except Exception as e:
                   import traceback
                   tb = traceback.format_exc()
-                  with open(os.path.join(OUT_DIR, "phase2_report.md"), "w", encoding="utf-8") as f:
-                      f.write("# Phase 2 crashed\n\n```\n" + tb + "\n```\n")
+                  with open(os.path.join(OUT_DIR, "incremental_report.md"), "w", encoding="utf-8") as f:
+                      f.write("# Incremental rehearsal crashed\n\n```\n" + tb + "\n```\n")
+                  with open(os.path.join(OUT_DIR, "incremental_report.json"), "w", encoding="utf-8") as f:
+                      json.dump({"fatal_error": str(e), "traceback": tb}, f, indent=2)
                   print(tb)
                   raise SystemExit(0)
-          PROBE2_EOF
-          python "$RUNNER_TEMP/nse_probe_p2.py" || true
-
-      - name: Publish reports to separate branch (not main)
-        if: always()
-        run: |
-          OUT="$RUNNER_TEMP/nse_probe_out"
-          mkdir -p "$OUT"
-          if [ ! -f "$OUT/report.md" ]; then echo "No phase 1 report produced" > "$OUT/report.md"; fi
-          if [ ! -f "$OUT/phase2_report.md" ]; then echo "No phase 2 report produced" > "$OUT/phase2_report.md"; fi
-          rm -rf "$RUNNER_TEMP/report_repo"
-          mkdir -p "$RUNNER_TEMP/report_repo"
-          cp "$OUT"/* "$RUNNER_TEMP/report_repo/" 2>/dev/null || true
-          cd "$RUNNER_TEMP/report_repo"
-          git init -q
+          PINC_EOF
+          python "$RUNNER_TEMP/p_daily_incremental.py" || true
+          cp "$RUNNER_TEMP/nse_probe_out/incremental_report.json" "$RUNNER_TEMP/store_repo/incremental_report.json" 2>/dev/null || true
+          cd "$RUNNER_TEMP/store_repo"
           git config user.name "scanner-bot"
           git config user.email "scanner-bot@users.noreply.github.com"
-          git checkout -q -B probe-nse-delivery-results
-          git add .
-          git commit -q -m "Isolated NSE delivery probe reports (no main changes)"
-          git push --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "probe-nse-delivery-results:probe-nse-delivery-results"
+          git add delivery_store.csv delivery_store_meta.json last_incremental_run.md incremental_report.json
+          git commit -q -m "Daily incremental dress rehearsal run" || true
+          git push -q origin probe-nse-delivery-results || (git pull -q --rebase origin probe-nse-delivery-results && git push -q origin probe-nse-delivery-results)
 
       - name: Upload report artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nse-delivery-probe-report
+          name: nse-delivery-probe-report-${ inputs.mode }
           path: ${{ runner.temp }}/nse_probe_out/
           retention-days: 7
 
       - name: Write GitHub job summary
         if: always()
         run: |
-          cat "$RUNNER_TEMP/nse_probe_out/report.md" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          cat "$RUNNER_TEMP/nse_probe_out/phase2_report.md" >> "$GITHUB_STEP_SUMMARY"
+          for f in "$RUNNER_TEMP/nse_probe_out"/*.md; do
+            [ -f "$f" ] && cat "$f" >> "$GITHUB_STEP_SUMMARY" && echo "" >> "$GITHUB_STEP_SUMMARY"
+          done
