@@ -1,7 +1,7 @@
 # ISOLATED TEST ONLY — manually triggered (Run workflow). Never runs on schedule or push.
-# Uploads nothing to main and never modifies data/ or any project file.
-# Writes its report only to the separate branch: probe-nse-delivery-results (plus an artifact and job summary).
-# Safe to delete after testing (delete this file on main; optionally delete branch probe-nse-delivery-results).
+# Never commits to main and never modifies data/ or any project file.
+# Writes reports only to the separate branch: probe-nse-delivery-results (plus artifacts & job summary).
+# Safe to delete after testing.
 name: Test NSE delivery (isolated probe)
 
 on:
@@ -17,7 +17,7 @@ concurrency:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -28,11 +28,11 @@ jobs:
       - name: Install minimal test packages
         run: pip install -q pandas curl_cffi
 
-      - name: Run isolated NSE delivery probe
+      - name: Phase 1 - Connectivity & access matrix probe
         env:
           REPO_DIR: ${{ github.workspace }}
         run: |
-          cat > "$RUNNER_TEMP/nse_probe.py" <<'PROBE_EOF'
+          cat > "$RUNNER_TEMP/nse_probe.py" <<'PROBE1_EOF'
           import csv
           import datetime as dt
           import io
@@ -496,30 +496,454 @@ jobs:
                       json.dump({"fatal_error": str(e), "traceback": tb}, f, indent=2)
                   print(tb)
                   raise SystemExit(0)
-          PROBE_EOF
+          PROBE1_EOF
           python "$RUNNER_TEMP/nse_probe.py" || true
 
-      - name: Publish report to separate branch (not main)
+      - name: Phase 2 - Sustained 135-day backfill stress test
+        env:
+          REPO_DIR: ${{ github.workspace }}
+        run: |
+          cat > "$RUNNER_TEMP/nse_probe_p2.py" <<'PROBE2_EOF'
+          import collections
+          import csv
+          import datetime as dt
+          import io
+          import json
+          import math
+          import os
+          import time
+          import urllib.error
+          import urllib.request
+          from zoneinfo import ZoneInfo
+
+          import pandas as pd
+
+          IST = ZoneInfo("Asia/Kolkata")
+          NOW_IST = dt.datetime.now(IST)
+          REPO_DIR = os.environ.get("REPO_DIR", os.getcwd())
+          OUT_DIR = os.environ.get("PROBE_OUT_DIR", os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "nse_probe_out"))
+          os.makedirs(OUT_DIR, exist_ok=True)
+
+          BASE = "https://nsearchives.nseindia.com"
+          HEADERS = {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+              "Accept": "*/*",
+              "Accept-Language": "en-US,en;q=0.9",
+          }
+
+          TARGET_DAYS = 135
+          SLEEP_BETWEEN = 0.30
+
+
+          def fetch_one(d):
+              u = f"{BASE}/products/content/sec_bhavdata_full_{d.strftime('%d%m%Y')}.csv"
+              req_str = d.strftime("%d-%b-%Y")
+              t0 = time.time()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(u, headers=HEADERS), timeout=25) as r:
+                      b = r.read()
+                      code = r.status
+              except urllib.error.HTTPError as e:
+                  return {"status": e.code, "ms": round((time.time() - t0) * 1000), "kind": f"HTTP_{e.code}"}, None
+              except Exception as e:
+                  return {"status": type(e).__name__, "ms": round((time.time() - t0) * 1000), "kind": "ERR"}, None
+              ms = round((time.time() - t0) * 1000)
+              if not b.lstrip().upper().startswith(b"SYMBOL"):
+                  return {"status": code, "ms": ms, "kind": "NON_CSV"}, None
+              raw = list(csv.reader(io.StringIO(b.decode("utf-8-sig", "replace"))))
+              hdr = [c.strip() for c in raw[0]]
+              rows = [dict(zip(hdr, [x.strip() for x in r])) for r in raw[1:] if len(r) == len(hdr)]
+              dates = sorted(set(r.get("DATE1", "") for r in rows))
+              if dates != [req_str]:
+                  return {"status": code, "ms": ms, "kind": "STALE_COPY", "date1": dates[:2]}, None
+              return {"status": code, "ms": ms, "kind": "OK", "rows": len(rows)}, rows
+
+
+          def num(x):
+              try:
+                  if x in ("", "-", None):
+                      return None
+                  return float(str(x).replace(",", ""))
+              except Exception:
+                  return None
+
+
+          def ema(vals, span):
+              alpha = 2.0 / (span + 1.0)
+              out = [None] * len(vals)
+              e = None
+              for i, v in enumerate(vals):
+                  if v is None or (isinstance(v, float) and math.isnan(v)):
+                      out[i] = e
+                  else:
+                      e = v if e is None else alpha * v + (1 - alpha) * e
+                      out[i] = e
+              return out
+
+
+          def grade_of(score):
+              # exact MarketSmith cascading table
+              if score >= 55: return "A+"
+              if score >= 45: return "A"
+              if score >= 35: return "A-"
+              if score >= 25: return "B+"
+              if score >= 15: return "B"
+              if score >= 5: return "B-"
+              if score >= 0: return "C+"
+              if score >= -5: return "C"
+              if score >= -10: return "C-"
+              if score >= -15: return "D+"
+              if score >= -20: return "D"
+              if score >= -30: return "D-"
+              return "E"
+
+
+          def band_of(score):
+              g = grade_of(score)
+              if g in ("A+", "A", "A-"): return "A"
+              if g in ("B+", "B", "B-"): return "B"
+              if g in ("C+", "C", "C-"): return "C"
+              if g in ("D+", "D", "D-"): return "D"
+              return "E"
+
+
+          def main():
+              t_start = time.time()
+              df_u = pd.read_csv(os.path.join(REPO_DIR, "data", "latest.csv"))
+              sym_col = "Symbol" if "Symbol" in df_u.columns else df_u.columns[0]
+              syms = sorted(set(df_u[sym_col].astype(str).str.strip().str.replace(".NS", "", regex=False)))
+
+              # Collect TARGET_DAYS genuine trading days going back, weekday requests only
+              days_data = []  # list of (date, best_dict) newest first
+              skipped = []
+              http_counts = collections.Counter()
+              times_ms = []
+              retries = 0
+              max_cal = 260
+              d = NOW_IST.date() - dt.timedelta(days=1)
+              cal_checked = 0
+              while len(days_data) < TARGET_DAYS and cal_checked < max_cal and (time.time() - t_start) < 900:
+                  cal_checked += 1
+                  cur = d
+                  d -= dt.timedelta(days=1)
+                  if cur.weekday() >= 5:
+                      continue
+                  meta, rows = fetch_one(cur)
+                  http_counts[meta["kind"]] += 1
+                  times_ms.append(meta["ms"])
+                  if meta["kind"] == "OK":
+                      best = {}
+                      for r in rows:
+                          s = r.get("SYMBOL", "")
+                          ser = r.get("SERIES", "")
+                          prio = {"EQ": 0, "BE": 1, "RR": 2, "BZ": 3, "SM": 4, "ST": 5}
+                          if s not in best or prio.get(ser, 9) < prio.get(best[s].get("SERIES", ""), 9):
+                              best[s] = r
+                      days_data.append((cur.isoformat(), best))
+                  else:
+                      # retry once on timeout/5xx
+                      if meta["kind"] == "ERR" or (isinstance(meta["status"], int) and meta["status"] >= 500):
+                          time.sleep(2.0)
+                          retries += 1
+                          meta2, rows2 = fetch_one(cur)
+                          http_counts["RETRY_" + meta2["kind"]] += 1
+                          if meta2["kind"] == "OK":
+                              best = {}
+                              for r in rows2:
+                                  s = r.get("SYMBOL", "")
+                                  ser = r.get("SERIES", "")
+                                  prio = {"EQ": 0, "BE": 1, "RR": 2, "BZ": 3, "SM": 4, "ST": 5}
+                                  if s not in best or prio.get(ser, 9) < prio.get(best[s].get("SERIES", ""), 9):
+                                      best[s] = r
+                              days_data.append((cur.isoformat(), best))
+                              continue
+                      skipped.append({"date": cur.isoformat(), "weekday": cur.strftime("%a"), **meta})
+                  time.sleep(SLEEP_BETWEEN)
+
+              days_data = days_data[:TARGET_DAYS]
+              days_data.reverse()  # oldest -> newest chronological order
+              n_days = len(days_data)
+              dates_iso = [x[0] for x in days_data]
+
+              # Build per-symbol time series
+              per_sym = {}
+              be_day_count = 0
+              rr_day_count = 0
+              for s in syms:
+                  c_list, pc_list, h_list, l_list, v_list, dq_list = [], [], [], [], [], []
+                  valid_n = 0
+                  for dt_s, best in days_data:
+                      r = best.get(s)
+                      if not r:
+                          c_list.append(None); pc_list.append(None); h_list.append(None); l_list.append(None)
+                          v_list.append(None); dq_list.append(None)
+                          continue
+                      c = num(r.get("CLOSE_PRICE"))
+                      pc = num(r.get("PREV_CLOSE"))
+                      hi = num(r.get("HIGH_PRICE"))
+                      lo = num(r.get("LOW_PRICE"))
+                      v = num(r.get("TTL_TRD_QNTY"))
+                      ser = r.get("SERIES", "")
+                      dq = num(r.get("DELIV_QTY"))
+                      if ser == "BE":
+                          be_day_count += 1
+                          if dq is None and v is not None:
+                              dq = v  # T2T 100% delivery by rule
+                      if ser == "RR":
+                          rr_day_count += 1
+                      c_list.append(c); pc_list.append(pc); h_list.append(hi); l_list.append(lo)
+                      v_list.append(v); dq_list.append(dq)
+                      if c is not None and v is not None and v > 0:
+                          valid_n += 1
+                  per_sym[s] = {"c": c_list, "pc": pc_list, "h": h_list, "l": l_list, "v": v_list, "dq": dq_list, "valid_days": valid_n}
+
+              valid_counts = sorted([per_sym[s]["valid_days"] for s in syms])
+              hist_buckets = {
+                  f"all_{n_days}": sum(1 for x in valid_counts if x == n_days),
+                  f"ge_130": sum(1 for x in valid_counts if x >= 130),
+                  f"ge_100": sum(1 for x in valid_counts if x >= 100),
+                  f"ge_63": sum(1 for x in valid_counts if x >= 63),
+                  f"ge_45": sum(1 for x in valid_counts if x >= 45),
+                  "lt_45": sum(1 for x in valid_counts if x < 45),
+              }
+              low_cov_syms = [(s, per_sym[s]["valid_days"]) for s in syms if per_sym[s]["valid_days"] < 100]
+              low_cov_syms.sort(key=lambda x: x[1])
+
+              # Extreme daily returns check (to see if PREV_CLOSE is corporate-action adjusted on splits/bonus)
+              big_moves = []
+              for s in syms:
+                  a = per_sym[s]
+                  for i in range(1, n_days):
+                      c, pc = a["c"][i], a["pc"][i]
+                      if c and pc and pc > 0:
+                          ret = (c / pc - 1) * 100
+                          if ret <= -20 or ret >= 30:
+                              big_moves.append({"symbol": s, "date": dates_iso[i], "ret_pct": round(ret, 2), "prev_c": pc, "c": c})
+              big_moves.sort(key=lambda x: x["ret_pct"])
+
+              # Compute Flow_PV and Flow_DQ over last 63 trading sessions (EMA span 63, min 45 obs)
+              SPAN = 63
+              latest_idx = n_days - 1
+              flows_pv, flows_dq, flows_blend, dqrs = {}, {}, {}, {}
+              for s in syms:
+                  a = per_sym[s]
+                  n = n_days
+                  p_list, v_list, dq_list = [], [], []
+                  for i in range(n):
+                      c, pc, hi, lo, v, dq = a["c"][i], a["pc"][i], a["h"][i], a["l"][i], a["v"][i], a["dq"][i]
+                      if c is None or pc is None or pc <= 0 or v is None or v <= 0:
+                          p_list.append(None); v_list.append(None); dq_list.append(None)
+                          continue
+                      # skip unadjusted extreme split artifacts if return beyond +-25% (guard in test)
+                      ret = c / pc - 1.0
+                      if ret < -0.25 or ret > 0.40:
+                          p_list.append(None); v_list.append(None); dq_list.append(None)
+                          continue
+                      clv = 0.0 if (hi is None or lo is None or hi == lo) else max(-1.0, min(1.0, ((c - lo) - (hi - c)) / (hi - lo)))
+                      inter = max(-1.0, min(1.0, ret / 0.04))
+                      p = 0.5 * inter + 0.5 * clv
+                      # cap volume spike vs trailing 20 mean (simple trailing window)
+                      prev_vs = [x for x in a["v"][max(0, i - 20):i] if x]
+                      avg20 = (sum(prev_vs) / len(prev_vs)) if prev_vs else v
+                      vcap = min(v, 3.0 * avg20)
+                      dqcap = min(dq, 3.0 * avg20) if dq is not None else None
+                      p_list.append(p); v_list.append(vcap); dq_list.append(dqcap)
+
+                  num_pv = ema([ (p*v if p is not None and v is not None else None) for p, v in zip(p_list, v_list)], SPAN)
+                  den_v = ema(v_list, SPAN)
+                  # For DQ EMA skip days where dq is None
+                  num_dq = ema([ (p*q if p is not None and q is not None else None) for p, q in zip(p_list, dq_list)], SPAN)
+                  den_dq = ema(dq_list, SPAN)
+
+                  i = latest_idx
+                  if den_v[i] and den_v[i] > 0 and num_pv[i] is not None and per_sym[s]["valid_days"] >= 45:
+                      pv = num_pv[i] / den_v[i]
+                      dq = (num_dq[i] / den_dq[i]) if (den_dq[i] and den_dq[i] > 0 and num_dq[i] is not None) else None
+                      flows_pv[s] = pv
+                      if dq is not None:
+                          flows_dq[s] = dq
+                          flows_blend[s] = 0.65 * pv + 0.35 * dq
+
+              common = [s for s in flows_pv if s in flows_dq]
+              ser_pv = pd.Series({s: flows_pv[s] for s in common})
+              ser_dq = pd.Series({s: flows_dq[s] for s in common})
+              ser_bl = pd.Series({s: flows_blend[s] for s in common})
+              spearman_pv_dq = float(ser_pv.corr(ser_dq, method="spearman"))
+              spearman_pv_blend = float(ser_pv.corr(ser_bl, method="spearman"))
+
+              # Percentiles of flows
+              def pct_dict(s):
+                  return {str(k): round(float(s.quantile(k / 100.0)), 4) for k in (5, 10, 20, 25, 50, 75, 80, 90, 95)}
+
+              # Calibrate K separately for Flow_PV and Flow_Blend so score bands match target curve:
+              # Target cutoffs on raw flow via quantiles? Instead use FIXED linear K chosen from Flow_Blend std/IQR:
+              # Choose K so that p10->around -25, p50->around +2, p90->around +45 is impossible with single linear K if skewed.
+              # Test linear K = 180 on Blend (so 0.25 -> +45 A, 0.083 -> +15 B, -0.028 -> -5 C, etc.) AND report distribution!
+              K_TEST = 180.0
+              def grades_for(dic):
+                  out = {}
+                  for s, v in dic.items():
+                      sc = int(round(max(-100, min(100, K_TEST * v))))
+                      out[s] = (sc, grade_of(sc), band_of(sc))
+                  return out
+
+              g_pv = grades_for(flows_pv)
+              g_bl = grades_for(flows_blend)
+              all_k = set(g_pv) | set(g_bl)
+              band_counts_pv = collections.Counter(g_pv[s][2] for s in g_pv)
+              band_counts_bl = collections.Counter(g_bl[s][2] for s in g_bl)
+              letter_counts_pv = collections.Counter(g_pv[s][1] for s in g_pv)
+              letter_counts_bl = collections.Counter(g_bl[s][1] for s in g_bl)
+
+              band_changed = sum(1 for s in common if g_pv[s][2] != g_bl[s][2])
+              letter_changed = sum(1 for s in common if g_pv[s][1] != g_bl[s][1])
+              score_diffs = sorted(abs(g_bl[s][0] - g_pv[s][0]) for s in common)
+              median_abs_diff = score_diffs[len(score_diffs) // 2] if score_diffs else 0
+              # Examples where delivery changed band (largest band shifts)
+              order_band = {"A": 4, "B": 3, "C": 2, "D": 1, "E": 0}
+              shifts = []
+              for s in common:
+                  b0, b1 = g_pv[s][2], g_bl[s][2]
+                  if b0 != b1:
+                      shifts.append((abs(order_band[b1] - order_band[b0]), abs(g_bl[s][0] - g_pv[s][0]), s, g_pv[s][0], g_pv[s][1], g_bl[s][0], g_bl[s][1]))
+              shifts.sort(reverse=True)
+
+              # A band >=35 check, C or better (score >=0 and >=-5)
+              a_band_share_pv = sum(band_counts_pv[x] for x in ("A",)) / max(1, len(g_pv)) * 100
+              a_band_share_bl = sum(band_counts_bl[x] for x in ("A",)) / max(1, len(g_bl)) * 100
+
+              elapsed = round(time.time() - t_start, 1)
+              avg_ms = round(sum(times_ms) / len(times_ms)) if times_ms else 0
+
+              res = {
+                  "run_at_ist": NOW_IST.strftime("%Y-%m-%d %H:%M:%S %Z"),
+                  "universe": len(syms),
+                  "genuine_days_collected": n_days,
+                  "oldest_day": dates_iso[0] if dates_iso else None,
+                  "newest_day": dates_iso[-1] if dates_iso else None,
+                  "elapsed_seconds": elapsed,
+                  "avg_fetch_ms": avg_ms,
+                  "http_kind_counts": dict(http_counts),
+                  "skipped_weekdays": skipped,
+                  "retries": retries,
+                  "valid_day_coverage_histogram_buckets": hist_buckets,
+                  "symbols_below_100_days_count": len(low_cov_syms),
+                  "symbols_below_100_days_sample": low_cov_syms[:40],
+                  "be_series_symbol_day_pairs": be_day_count,
+                  "rr_series_symbol_day_pairs": rr_day_count,
+                  "extreme_moves_le_minus20_or_ge30_count": len(big_moves),
+                  "biggest_drops_sample": big_moves[:15],
+                  "biggest_gains_sample": big_moves[-10:][::-1],
+                  "score_preview": {
+                      "ema_span": SPAN,
+                      "k_used_linear_test": K_TEST,
+                      "stocks_with_pv_score": len(g_pv),
+                      "stocks_with_dq_score": len(flows_dq),
+                      "stocks_with_blend_score": len(g_bl),
+                      "spearman_pv_vs_dq": round(spearman_pv_dq, 4),
+                      "spearman_pv_vs_blend": round(spearman_pv_blend, 4),
+                      "flow_pv_percentiles": pct_dict(ser_pv),
+                      "flow_dq_percentiles": pct_dict(ser_dq),
+                      "flow_blend_percentiles": pct_dict(ser_bl),
+                      "band_counts_pv": dict(band_counts_pv),
+                      "band_counts_blend": dict(band_counts_bl),
+                      "letter_counts_pv": dict(letter_counts_pv),
+                      "letter_counts_blend": dict(letter_counts_bl),
+                      "letter_changed_count": letter_changed,
+                      "band_changed_count": band_changed,
+                      "common_stocks": len(common),
+                      "median_abs_score_diff": median_abs_diff,
+                      "p90_abs_score_diff": score_diffs[int(len(score_diffs) * 0.9)] if score_diffs else None,
+                      "top_band_shift_examples": [{"sym": x[2], "pv": f"{x[3]} ({x[4]})", "blend": f"{x[5]} ({x[6]})"} for x in shifts[:20]],
+                      "shilpa_check": {"pv": g_pv.get("SHILPAMED"), "blend": g_bl.get("SHILPAMED")},
+                  },
+              }
+
+              with open(os.path.join(OUT_DIR, "phase2_report.json"), "w", encoding="utf-8") as f:
+                  json.dump(res, f, indent=2)
+
+              L = []
+              L.append("# Phase 2 — Sustained 135-Day Backfill Stress Test & Preliminary Score Preview")
+              L.append("")
+              L.append(f"- Run at (IST): **{res['run_at_ist']}**")
+              L.append(f"- Universe size (from `data/latest.csv` on `main`): **{len(syms)}**")
+              L.append(f"- Collected **{n_days}** genuine trading days from **{res['oldest_day']}** to **{res['newest_day']}** in **{elapsed}s** total")
+              L.append(f"- Average fetch time per file: **{avg_ms} ms** (politeness sleep {SLEEP_BETWEEN}s between requests)")
+              L.append(f"- Fetch outcome counts: `{json.dumps(res['http_kind_counts'])}`")
+              L.append(f"- Non-trading weekdays skipped (holidays/stale copies/404s): **{len(skipped)}** → `{json.dumps([s['date']+'('+s['kind']+')' for s in skipped])}`")
+              L.append("")
+              L.append("## Coverage over 135 trading days")
+              L.append("")
+              L.append(f"- Buckets: `{json.dumps(hist_buckets)}`")
+              L.append(f"- `BE` (T2T) symbol-day pairs encountered: **{be_day_count}** (`DELIV_QTY` `'-'` filled with 100% of traded qty in DQ flow)")
+              L.append(f"- `RR` (REIT) symbol-day pairs encountered: **{rr_day_count}**")
+              L.append(f"- Symbols with fewer than 100 valid days (IPOs/renames/suspensions): **{len(low_cov_syms)}** → `{json.dumps(low_cov_syms[:35])}`")
+              L.append("")
+              L.append("## Corporate-action / split return check (from NSE PREV_CLOSE vs CLOSE_PRICE)")
+              L.append("")
+              L.append(f"- Moves `<= -20%` or `>= +30%` in one day across all 135 days × 731 stocks: **{len(big_moves)}**")
+              L.append(f"- Largest drops: `{json.dumps(big_moves[:12])}`")
+              L.append("")
+              sp = res["score_preview"]
+              L.append(f"## Preliminary score preview (EMA span {SPAN}, linear test K={K_TEST}, NO app files touched)")
+              L.append("")
+              L.append(f"- Spearman rank correlation **Flow_PV (price/volume only) vs Flow_DQ (delivery-weighted)**: **{sp['spearman_pv_vs_dq']}**")
+              L.append(f"- Spearman **Flow_PV vs Blend (65% PV + 35% DQ)**: **{sp['spearman_pv_vs_blend']}**")
+              L.append(f"- Flow_PV percentiles (p5..p95): `{json.dumps(sp['flow_pv_percentiles'])}`")
+              L.append(f"- Flow_DQ percentiles: `{json.dumps(sp['flow_dq_percentiles'])}`")
+              L.append(f"- Flow_Blend percentiles: `{json.dumps(sp['flow_blend_percentiles'])}`")
+              L.append(f"- With fixed linear K={K_TEST}:")
+              L.append(f"  - Grade letter changed (PV → Blend): **{letter_changed}/{len(common)}** stocks")
+              L.append(f"  - Letter band (A/B/C/D/E) changed: **{band_changed}/{len(common)}** stocks")
+              L.append(f"  - Median absolute score shift: **{median_abs_diff}** points (p90: **{sp['p90_abs_score_diff']}** points on -100..+100 scale)")
+              L.append(f"  - Band counts PV: `{json.dumps(sp['band_counts_pv'])}`")
+              L.append(f"  - Band counts Blend: `{json.dumps(sp['band_counts_blend'])}`")
+              L.append(f"  - Letter counts Blend: `{json.dumps(sp['letter_counts_blend'])}`")
+              L.append(f"  - SHILPAMED preview (illustrative K): PV=`{g_pv.get('SHILPAMED')}` Blend=`{g_bl.get('SHILPAMED')}`")
+              L.append(f"- Top examples where delivery changed A/B/C/D/E band: `{json.dumps(sp['top_band_shift_examples'][:12])}`")
+
+              md = "\n".join(L) + "\n"
+              with open(os.path.join(OUT_DIR, "phase2_report.md"), "w", encoding="utf-8") as f:
+                  f.write(md)
+              print(md)
+              return 0
+
+
+          if __name__ == "__main__":
+              try:
+                  raise SystemExit(main())
+              except SystemExit:
+                  raise
+              except Exception as e:
+                  import traceback
+                  tb = traceback.format_exc()
+                  with open(os.path.join(OUT_DIR, "phase2_report.md"), "w", encoding="utf-8") as f:
+                      f.write("# Phase 2 crashed\n\n```\n" + tb + "\n```\n")
+                  print(tb)
+                  raise SystemExit(0)
+          PROBE2_EOF
+          python "$RUNNER_TEMP/nse_probe_p2.py" || true
+
+      - name: Publish reports to separate branch (not main)
         if: always()
         run: |
           OUT="$RUNNER_TEMP/nse_probe_out"
           mkdir -p "$OUT"
-          if [ ! -f "$OUT/report.md" ]; then echo "No report produced" > "$OUT/report.md"; fi
-          if [ ! -f "$OUT/report.json" ]; then echo '{}' > "$OUT/report.json"; fi
+          if [ ! -f "$OUT/report.md" ]; then echo "No phase 1 report produced" > "$OUT/report.md"; fi
+          if [ ! -f "$OUT/phase2_report.md" ]; then echo "No phase 2 report produced" > "$OUT/phase2_report.md"; fi
           rm -rf "$RUNNER_TEMP/report_repo"
           mkdir -p "$RUNNER_TEMP/report_repo"
-          cp "$OUT/report.md" "$OUT/report.json" "$RUNNER_TEMP/report_repo/"
+          cp "$OUT"/* "$RUNNER_TEMP/report_repo/" 2>/dev/null || true
           cd "$RUNNER_TEMP/report_repo"
           git init -q
           git config user.name "scanner-bot"
           git config user.email "scanner-bot@users.noreply.github.com"
           git checkout -q -B probe-nse-delivery-results
-          git add report.md report.json
-          git commit -q -m "Isolated NSE delivery probe report (no main changes)"
+          git add .
+          git commit -q -m "Isolated NSE delivery probe reports (no main changes)"
           git push --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "probe-nse-delivery-results:probe-nse-delivery-results"
-          echo "Report branch URL: https://github.com/${{ github.repository }}/tree/probe-nse-delivery-results"
 
-      - name: Upload report artifact
+      - name: Upload report artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -529,4 +953,7 @@ jobs:
 
       - name: Write GitHub job summary
         if: always()
-        run: cat "$RUNNER_TEMP/nse_probe_out/report.md" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          cat "$RUNNER_TEMP/nse_probe_out/report.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/nse_probe_out/phase2_report.md" >> "$GITHUB_STEP_SUMMARY"
