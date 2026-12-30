@@ -665,6 +665,28 @@ jobs:
               n_days = len(days_data)
               dates_iso = [x[0] for x in days_data]
 
+              # Save compact raw panel for offline analysis (on test branch only)
+              panel_rows = []
+              for dt_s, best in days_data:
+                  for s in syms:
+                      r = best.get(s)
+                      if not r:
+                          continue
+                      panel_rows.append({
+                          "Date": dt_s,
+                          "Symbol": s,
+                          "Series": r.get("SERIES", ""),
+                          "Open": num(r.get("OPEN_PRICE")),
+                          "High": num(r.get("HIGH_PRICE")),
+                          "Low": num(r.get("LOW_PRICE")),
+                          "Close": num(r.get("CLOSE_PRICE")),
+                          "PrevClose": num(r.get("PREV_CLOSE")),
+                          "TradedQty": num(r.get("TTL_TRD_QNTY")),
+                          "DelivQtyRaw": num(r.get("DELIV_QTY")),
+                          "DelivPerRaw": num(r.get("DELIV_PER")),
+                      })
+              pd.DataFrame(panel_rows).to_csv(os.path.join(OUT_DIR, "delivery_135d.csv.gz"), index=False, compression="gzip")
+
               # Build per-symbol time series
               per_sym = {}
               be_day_count = 0
@@ -768,8 +790,8 @@ jobs:
               ser_pv = pd.Series({s: flows_pv[s] for s in common})
               ser_dq = pd.Series({s: flows_dq[s] for s in common})
               ser_bl = pd.Series({s: flows_blend[s] for s in common})
-              spearman_pv_dq = float(ser_pv.corr(ser_dq, method="spearman"))
-              spearman_pv_blend = float(ser_pv.corr(ser_bl, method="spearman"))
+              spearman_pv_dq = float(ser_pv.rank().corr(ser_dq.rank()))
+              spearman_pv_blend = float(ser_pv.rank().corr(ser_bl.rank()))
 
               # Percentiles of flows
               def pct_dict(s):
