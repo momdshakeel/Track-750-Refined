@@ -1117,6 +1117,13 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
 .ind #indbtn.on,.ind.open #indbtn{background:var(--soft)}
 .indpanel{display:none;position:absolute;left:0;top:calc(100% + 6px);z-index:20;width:min(430px,calc(100vw - 28px));max-height:60vh;overflow:auto;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);box-shadow:0 10px 24px rgba(0,0,0,.14)}
 .ind.open .indpanel{display:block}
+.atrext-help{margin:4px 0 6px;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--soft);font-size:11px;line-height:1.48;color:var(--fg)}
+.atrext-help .ah-h{font-weight:800;margin-bottom:4px}
+.atrext-help .ah-r{margin:4px 0}
+.atrext-help code{font:700 10.5px ui-monospace,Consolas,monospace;background:var(--bg);padding:1px 4px;border-radius:4px}
+.atrext-help b.g{color:#16a34a}
+.atrext-help b.r{color:#dc2626}
+.atrext-help .ah-dim{opacity:.78;font-size:10.5px}
 .indsec{margin-bottom:8px}.indsec:last-child{margin-bottom:0}
 .indsec .hd{font-size:10px;font-weight:800;opacity:.65;margin:0 0 6px;text-transform:uppercase;letter-spacing:.3px}
 .irow{display:flex;align-items:center;gap:8px;padding:4px 0;font-size:11px;flex-wrap:wrap}
@@ -1197,6 +1204,15 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
     <div class="irow"><label><input type="checkbox" id="i_vcp" checked><span class="sw" style="background:#0891b2"></span>VCP pivot boxes</label></div>
     <div class="irow"><label><input type="checkbox" id="i_base" checked><span class="sw" style="background:#3b82f6"></span>Base markers</label></div>
     <div class="irow"><label><input type="checkbox" id="i_darvas" checked><span class="sw" style="background:#8b5cf6"></span>Darvas boxes</label></div>
+    <div class="irow" style="gap:6px"><label style="flex:1"><input type="checkbox" id="i_atrext"><span class="sw" style="background:#059669"></span>ATR% extension from MA</label><button type="button" id="atrext_info" title="About ATR% Multiple from MA — click for uses" aria-label="About ATR% Multiple from MA" aria-expanded="false" style="width:18px;height:18px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font:700 10px Inter,system-ui,sans-serif;line-height:1;cursor:pointer;padding:0;flex:0 0 18px">i</button></div>
+    <div class="atrext-help" id="atrextHelp" style="display:none">
+      <div class="ah-h">ATR% Multiple from MA — how to use</div>
+      <div class="ah-r"><b>Formula (14 ATR, 50 SMA):</b><br><code>ATR Mult = % from MA ÷ ATR%</code><br><span class="ah-dim">i.e. ((Close − SMA50) / SMA50) ÷ (ATR14 / Close). ATR uses Wilder (RMA) smoothing.</span></div>
+      <div class="ah-r"><b>Labels on chart:</b><br><b class="g">Green number above bar</b> = <code>≥ 10×</code> above SMA50 (stretched up).<br><b class="r">Red number below bar</b> = <code>≤ −4×</code> below SMA50 (shows magnitude).</div>
+      <div class="ah-r"><b>Why use it:</b> Normalizes stretch by volatility, so you compare extension fairly across calm and volatile stocks — a +20% move on a quiet stock is far more extreme than on a high-ATR stock.</div>
+      <div class="ah-r"><b>Uses:</b><br>• <b>Book partial profits / trim:</b> 7–10×+ above MA is extended; &gt;10× is highly extended — avoid fresh late entries and consider scaling out.<br>• <b>Avoid chasing:</b> Skip entries at extreme multiples; wait for a pullback toward the MA or a new base.<br>• <b>Downside context:</b> −4× or lower flags an unusually sharp drop below the MA (context only, not an automatic buy).</div>
+      <div class="ah-dim">Tip: Hover any bar to see its exact ATR Mult, ATR% and % from MA in the info box. Extension ≠ immediate reversal — strong uptrends can stay extended, so use with Stage / RS / bases. Computed on the active timeframe (D/W/M). Stock thresholds 10×/4× (not ETF 7×).</div>
+    </div>
    </div>
    <div class="isep"></div>
    <div class="indsec">
@@ -1258,9 +1274,9 @@ const SMA_DEFAULTS=[
 const SMA_WIDTHS=['1','1.5','2','2.5','3','4','5'];
 const SMA_PATTERNS=[['solid','Solid'],['dash','Dashed'],['dot','Dotted']];
 let smaDefs=SMA_DEFAULTS.map(x=>Object.assign({},x));
-const on={vol:false,hve:true,rs:true,vcp:true,base:true,darvas:true,cross:true,ema1020:true,ema2050:true,ema50200:true,ad:false}; // HVE/HVY/HVQ default
+const on={vol:false,hve:true,rs:true,vcp:true,base:true,darvas:true,cross:true,ema1020:true,ema2050:true,ema50200:true,ad:false,atrext:false}; // HVE/HVY/HVQ default
 function activeSmas(){return smaDefs.filter(d=>d.on);}
-function indCount(){let n=activeSmas().length; if(on.cross)n++; if(on.ema1020)n++; if(on.ema2050)n++; if(on.ema50200)n++; if(on.rs)n++; if(on.vcp)n++; if(on.base)n++; if(on.darvas)n++; if(on.vol||on.hve)n++; if(on.ad)n++; return n;}
+function indCount(){let n=activeSmas().length; if(on.cross)n++; if(on.ema1020)n++; if(on.ema2050)n++; if(on.ema50200)n++; if(on.rs)n++; if(on.vcp)n++; if(on.base)n++; if(on.darvas)n++; if(on.vol||on.hve)n++; if(on.ad)n++; if(on.atrext)n++; return n;}
 function syncIndCount(){const el=$('indcount'); if(el) el.textContent='('+indCount()+')'; const b=$('indbtn'); if(b) b.classList.toggle('on',indCount()>0); }
 function smaDashValue(pattern){
   if(pattern==='dash') return [5,4];
@@ -1360,7 +1376,7 @@ function currentSettings(){
   return {
     tf:tf, rng:rng, chartType:chartType||'hlc', viewMode:viewMode||'range',
     barSpace:(Number.isFinite(Number(zbs))?Number(zbs):null),
-    on:{vol:!!on.vol,hve:!!on.hve,rs:!!on.rs,vcp:!!on.vcp,base:!!on.base,darvas:!!on.darvas,cross:!!on.cross,ema1020:!!on.ema1020,ema2050:!!on.ema2050,ema50200:!!on.ema50200,ad:!!on.ad},
+    on:{vol:!!on.vol,hve:!!on.hve,rs:!!on.rs,vcp:!!on.vcp,base:!!on.base,darvas:!!on.darvas,cross:!!on.cross,ema1020:!!on.ema1020,ema2050:!!on.ema2050,ema50200:!!on.ema50200,ad:!!on.ad,atrext:!!on.atrext},
     smaDefs:smaDefs.map(d=>({n:Number(d.n),on:!!d.on,color:d.color,width:Number(d.width)||1.5,pattern:d.pattern||'solid',id:d.id,builtin:!!d.builtin}))
   };
 }
@@ -1378,7 +1394,7 @@ function persistSettings(){ saveSettings(currentSettings()); }
     smaDefs=merged;
   }
   if(sv.on&&typeof sv.on==='object'){
-    ['vol','hve','rs','vcp','base','darvas','cross','ema1020','ema2050','ema50200','ad'].forEach(k=>{ if(typeof sv.on[k]==='boolean') on[k]=sv.on[k]; });
+    ['vol','hve','rs','vcp','base','darvas','cross','ema1020','ema2050','ema50200','ad','atrext'].forEach(k=>{ if(typeof sv.on[k]==='boolean') on[k]=sv.on[k]; });
     if(on.vol&&on.hve) on.hve=false;
   }
   if(['D','W','M'].includes(sv.tf)) tf=sv.tf;
@@ -1802,6 +1818,68 @@ function drawEmaCross(){
 }
 /* --- EMA CROSS MARKERS END --- */
 
+/* --- ATR% MULTIPLE FROM MA START (overlay labels + hover values, default OFF) --- */
+const ATREXT_CFG={atrLen:14,maLen:50,up:10,dn:4,maxLabels:500};
+let atrExtCache={key:'',rows:[]};
+function atrExtRows(){
+  const n=(data&&data.length)||0;
+  if(!n)return [];
+  const last=data[n-1]||{},first=data[0]||{};
+  const key=tf+'|'+n+'|'+(first.timestamp||'')+'|'+(last.timestamp||'')+'|'+(last.close||'');
+  if(atrExtCache.key===key)return atrExtCache.rows;
+  const A=ATREXT_CFG.atrLen,M=ATREXT_CFG.maLen;
+  const out=new Array(n).fill(null);
+  const tr=new Array(n).fill(0);
+  for(let i=0;i<n;i++){
+    const h=Number(data[i].high),l=Number(data[i].low);
+    if(i===0){tr[i]=Math.max(0,h-l);continue;}
+    const pc=Number(data[i-1].close);
+    tr[i]=Math.max(h-l,Math.abs(h-pc),Math.abs(l-pc));
+  }
+  const rma=new Array(n).fill(null);
+  for(let i=A-1;i<n;i++){
+    if(i===A-1){let s=0;for(let j=0;j<A;j++)s+=tr[j];rma[i]=s/A;}
+    else rma[i]=(rma[i-1]*(A-1)+tr[i])/A;
+  }
+  let cs=0;
+  for(let i=0;i<n;i++){
+    cs+=Number(data[i].close);
+    if(i>=M)cs-=Number(data[i-M].close);
+    if(i<M-1||rma[i]==null)continue;
+    const c=Number(data[i].close),ma=cs/M,atr=rma[i];
+    if(!Number.isFinite(c)||!Number.isFinite(ma)||ma===0||c===0)continue;
+    const atrPct=atr/c,gain=(c-ma)/ma;
+    const mult=atrPct!==0?gain/atrPct:0;
+    if(Number.isFinite(mult))out[i]={mult:mult,atrPct:atrPct*100,gainPct:gain*100,atr:atr,ma:ma};
+  }
+  atrExtCache={key:key,rows:out};
+  return out;
+}
+function drawAtrExt(){
+  if(!chart)return;
+  try{chart.removeOverlay({groupId:'mpAtrExt'});}catch(e){}
+  if(!on.atrext||!data||!data.length)return;
+  const rows=atrExtRows(),C=ATREXT_CFG,sig=[];
+  for(let i=0;i<data.length;i++){
+    const r=rows[i];if(!r)continue;
+    if(r.mult>=C.up)sig.push({i:i,above:true,text:String(Math.round(r.mult))});
+    else if(r.mult<=-C.dn)sig.push({i:i,above:false,text:String(Math.round(Math.abs(r.mult)))});
+  }
+  const list=sig.length>C.maxLabels?sig.slice(sig.length-C.maxLabels):sig;
+  list.forEach(s=>{
+    const bar=data[s.i];
+    if(!bar||!Number.isFinite(Number(bar.timestamp)))return;
+    const price=s.above?Number(bar.high):Number(bar.low);
+    if(!Number.isFinite(price))return;
+    try{
+      chart.createOverlay({name:'mpAtrExt',groupId:'mpAtrExt',lock:true,
+        points:[{timestamp:bar.timestamp,value:price}],
+        extendData:{above:s.above,text:s.text}});
+    }catch(e){}
+  });
+}
+/* --- ATR% MULTIPLE FROM MA END --- */
+
 /* ---------- hover info popup (per-candle, chip-aware) ---------- */
 const volFmt=v=>{
   const n=Number(v);
@@ -1873,6 +1951,16 @@ function showHinfo(i,x,y){
   if(on.ad){
     const c=adDailyResults(), r=(k.timestamp!=null?c.byTs.get(Number(k.timestamp)):null)||c.res[i];
     if(r&&r.score!=null){const col=r.bucket==='Good'?(dark?'#4ade80':'#15803d'):(r.bucket==='Fair'?(dark?'#fbbf24':'#b45309'):(dark?'#f87171':'#dc2626'));rows.push(['A/D (est.)',r.bucket+' · '+r.grade+' ('+r.score+')',col]);}
+  }
+  if(on.atrext){
+    const er=atrExtRows()[i];
+    if(er){
+      const cUp=dark?'#4ade80':'#16a34a',cDn=dark?'#f87171':'#dc2626',cMid=dark?'#cbd5e1':'#334155';
+      const mc=er.mult>=ATREXT_CFG.up?cUp:(er.mult<=-ATREXT_CFG.dn?cDn:cMid);
+      rows.push(['ATR Mult',(er.mult>=0?'+':'')+er.mult.toFixed(2)+'×',mc]);
+      rows.push(['ATR% (14)',er.atrPct.toFixed(2)+'%',cMid]);
+      rows.push(['% from MA 50',(er.gainPct>=0?'+':'')+er.gainPct.toFixed(2)+'%',er.gainPct>=0?cUp:cDn]);
+    }
   }
   if(!rows.length){hideHinfo();return;}
   const dt=k.timestamp?fmtTs(k.timestamp):(k.date?fmtISO(k.date):'');
@@ -1950,7 +2038,7 @@ function setTF(t){
     try{ if(on.ad) IND.ad(); else dropInd('ad'); }catch(e){}
     document.querySelectorAll('#vmode button').forEach(b=>b.classList.toggle('on', b.dataset.v===(on.hve?'hve':(on.vol?'vol':'off'))));
     syncSmas();
-    drawBases();drawVcp();drawDarvas();drawEmaCross();restoreDraw(readSaved());setDrawHidden(readHidden(),false);
+    drawBases();drawVcp();drawDarvas();drawEmaCross();drawAtrExt();restoreDraw(readSaved());setDrawHidden(readHidden(),false);
     const cur=serializeDraw();hist=[cur];future=[];lastSnap=JSON.stringify(cur);
     applyView();legend();hideHinfo();syncIndCount();
   },160);
@@ -2278,6 +2366,32 @@ function start(){
       ];
     }});}catch(e){}
   /* --- EMA CROSS MARKERS END --- */
+  /* --- ATR% MULTIPLE FROM MA START (rollback-safe overlay registration) --- */
+  try{klinecharts.registerOverlay({name:'mpAtrExt',totalStep:1,lock:true,needDefaultPointFigure:false,needDefaultXAxisFigure:false,needDefaultYAxisFigure:false,
+    createPointFigures:({coordinates,overlay})=>{
+      if(!coordinates||!coordinates[0])return [];
+      const d=overlay.extendData||{},above=d.above!==false,text=String(d.text||'');
+      const x=coordinates[0].x,y=coordinates[0].y;
+      if(!Number.isFinite(x)||!Number.isFinite(y))return [];
+      const col=above?(dark?'#4ade80':'#16a34a'):(dark?'#f87171':'#dc2626');
+      const chipBg=dark?'rgba(15,23,42,.92)':'rgba(255,255,255,.95)';
+      const th=15,tw=Math.max(16,text.length*6.4+8);
+      if(above){
+        const boxY=y-7-th,tipY=y-2,baseY=y-7;
+        return [
+          {type:'rect',attrs:{x:x-tw/2,y:boxY,width:tw,height:th},styles:{style:'stroke_fill',fillColor:chipBg,borderColor:col,borderSize:1,borderRadius:3}},
+          {type:'polygon',attrs:{coordinates:[{x:x,y:tipY},{x:x-3,y:baseY},{x:x+3,y:baseY}]},styles:{style:'fill',color:col,borderColor:col,borderSize:0}},
+          {type:'text',attrs:{x:x,y:boxY+th/2,text:text,align:'center',baseline:'middle'},styles:{color:col,size:10,weight:'bold',backgroundColor:'transparent',borderSize:0}}
+        ];
+      }
+      const tipY=y+2,baseY=y+7,boxY=baseY;
+      return [
+        {type:'rect',attrs:{x:x-tw/2,y:boxY,width:tw,height:th},styles:{style:'stroke_fill',fillColor:chipBg,borderColor:col,borderSize:1,borderRadius:3}},
+        {type:'polygon',attrs:{coordinates:[{x:x,y:tipY},{x:x-3,y:baseY},{x:x+3,y:baseY}]},styles:{style:'fill',color:col,borderColor:col,borderSize:0}},
+        {type:'text',attrs:{x:x,y:boxY+th/2,text:text,align:'center',baseline:'middle'},styles:{color:col,size:10,weight:'bold',backgroundColor:'transparent',borderSize:0}}
+      ];
+    }});}catch(e){}
+  /* --- ATR% MULTIPLE FROM MA END --- */
   chart=klinecharts.init('chart');chart.setTimezone('Asia/Kolkata');chart.setStyles(chartStyles());
   chart.setSymbol({ticker:P.symbol,pricePrecision:2,volumePrecision:0});chart.setPeriod({span:1,type:PERIOD[tf]});
   chart.setLocale('en-US');
@@ -2301,6 +2415,7 @@ function start(){
   const _ic=(id,v)=>{const e=$(id); if(e) e.checked=!!v;};
   _ic('i_cross',on.cross); _ic('i_rs',on.rs); _ic('i_vcp',on.vcp); _ic('i_base',on.base); _ic('i_darvas',on.darvas);
   _ic('i_ema1020',on.ema1020); _ic('i_ema2050',on.ema2050); _ic('i_ema50200',on.ema50200); _ic('i_ad',on.ad);
+  _ic('i_atrext',on.atrext);
   document.querySelectorAll('#vmode button').forEach(b=>b.classList.toggle('on', b.dataset.v===(on.hve?'hve':(on.vol?'vol':'off'))));
   syncIndCount();
   // --- INDICATOR MENU END ---
@@ -2345,6 +2460,14 @@ function start(){
   bindCheck('i_vcp','vcp',function(){ drawVcp(); });
   bindCheck('i_base','base',function(){ drawBases(); });
   bindCheck('i_darvas','darvas',function(){ drawDarvas(); });
+  bindCheck('i_atrext','atrext',function(){ drawAtrExt(); hideHinfo(); });
+  const _ai=$('atrext_info'); if(_ai) _ai.addEventListener('click',function(e){
+    e.stopPropagation(); e.preventDefault();
+    const h=$('atrextHelp'); if(!h) return;
+    const open=h.style.display==='none'||!h.style.display;
+    h.style.display=open?'block':'none';
+    _ai.setAttribute('aria-expanded',open?'true':'false');
+  });
   document.querySelectorAll('#vmode button').forEach(btn=>btn.addEventListener('click',function(){
     const v=this.dataset.v;
     on.vol = (v==='vol'); on.hve = (v==='hve');
@@ -2358,7 +2481,7 @@ function start(){
   $('chart').addEventListener('contextmenu',()=>setTimeout(commitDraw,60));
   setTimeout(()=>{
     if(on.cross&&!chart.getIndicators({name:'MP_SMA_CROSS'}).length)IND.cross();
-    drawBases();drawVcp();drawDarvas();drawEmaCross();restoreDraw(readSaved());setDrawHidden(readHidden(),false);
+    drawBases();drawVcp();drawDarvas();drawEmaCross();drawAtrExt();restoreDraw(readSaved());setDrawHidden(readHidden(),false);
     const cur=serializeDraw();hist=[cur];future=[];lastSnap=JSON.stringify(cur);
     applyView();legend();
   },250);
