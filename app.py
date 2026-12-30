@@ -1316,6 +1316,13 @@ def choose_table_columns(frame, defaults, key, label="Visible columns"):
             st.session_state[state_key] = [*st.session_state[state_key], *extra]
         st.session_state[mf_migration_key] = True
     # --- MF INFLOW PANEL END ---
+    # --- A/D RATING (est.) START (rollback-safe) ---
+    ad_migration_key = f"ad_rating_column_migrated_{key}"
+    if not st.session_state.get(ad_migration_key, False):
+        if "AD_Score" in default_keys and "AD_Score" not in st.session_state[state_key]:
+            st.session_state[state_key] = [*st.session_state[state_key], "AD_Score"]
+        st.session_state[ad_migration_key] = True
+    # --- A/D RATING (est.) END ---
     if not _view_row_columns["used"]:
         _view_row_columns["used"] = True
         column_panel = _popover(v_columns, "Customize columns", icon=":material/view_column:")
@@ -2239,7 +2246,7 @@ def _chart_info(symbol, row, bars, benchmark) -> dict:
     prior = bars[-2]["close"] if len(bars) > 1 else latest["close"]
     info = {"symbol": symbol, "company": "", "sector": "", "sectorBadge": "",
             "price": latest["close"], "change": (latest["close"] / prior - 1) * 100 if prior else 0.0,
-            "asOf": latest["date"], "rs": None, "rsChange": 0, "stage": "",
+            "asOf": latest["date"], "rs": None, "rsChange": 0, "stage": "", "adScore": None,
             "ttScore": None, "ttPass": False, "sectorStrength": None,
             "vcpPivot": None, "vcpContractions": "",
             "benchmark": {"^CRSLDX": "Nifty 500", "^NSEI": "Nifty 50"}.get(benchmark, "index")}
@@ -2253,6 +2260,8 @@ def _chart_info(symbol, row, bars, benchmark) -> dict:
         info["sectorStrength"] = None if strength is None else int(strength)
         rs, change = _num(row, "RS_Rating"), _num(row, "RS_Change", 0)
         info["rs"] = None if rs is None else int(rs)
+        ad_sc = _num(row, "AD_Score")
+        info["adScore"] = None if ad_sc is None else int(round(ad_sc))
         info["rsChange"] = int(change or 0)
         tt_score, tt_pass = _num(row, "TT_Score"), bool(row.get("TT_Pass", False))
         info["ttScore"] = None if tt_score is None else int(tt_score)
@@ -2273,6 +2282,19 @@ def _chart_info(symbol, row, bars, benchmark) -> dict:
         old, now = series[max(0, len(series) - 1 - lookback)], series[-1]
         periods.append([label, (now / old - 1) * 100 if old and now else None])
     info["rsPeriods"] = periods
+    # --- A/D RATING (est.) START (header fallback from already-loaded chart bars) ---
+    if info.get("adScore") is None and len(bars) >= 25:
+        try:
+            import ad_rating as _ad_rating
+            import pandas as _pd
+            _b = _pd.DataFrame(bars)
+            _s = _ad_rating.compute_ad_series(_b["close"], _b["high"], _b["low"], _b["volume"])
+            _v = _s.iloc[-1]
+            if _pd.notna(_v):
+                info["adScore"] = int(round(float(_v)))
+        except Exception:
+            pass
+    # --- A/D RATING (est.) END ---
     return info
 
 
@@ -2706,7 +2728,7 @@ def _render_top20_view():
         count=len(frame), title="Top 20", desc="Weekly & monthly shortlist · 20 names",
     )
     defaults = ["Symbol", "Confluence_Score", "Tier", "Filter_Count", "In_Filters",
-                "RS_Rating", "TT_Score", "Close", "Selection_Date", "Sector", "Company Name"]
+                "RS_Rating", "AD_Score", "TT_Score", "Close", "Selection_Date", "Sector", "Company Name"]
     defaults = [c for c in defaults if c in frame.columns]
     visible = choose_table_columns(frame, defaults, "mp_top20")
     if visible:

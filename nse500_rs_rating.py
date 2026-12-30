@@ -1022,6 +1022,14 @@ def build_table(prices, bench, meta, ohlcv=None, shares=None):
     if ohlcv is not None:
         out = out.join(pattern_table(prices, ohlcv, rs_now.index))
         out = out.join(liquidity_table(prices, ohlcv["Volume"], rs_now.index))
+        # --- A/D RATING (est.) START (rollback-safe) ---
+        try:
+            import ad_rating as _ad_rating
+            out = out.join(_ad_rating.ad_table(ohlcv, rs_now.index))
+        except Exception as _ad_exc:
+            print(f"WARNING: A/D Rating (est.) skipped: {_ad_exc}")
+            out["AD_Score"] = np.nan
+        # --- A/D RATING (est.) END ---
     if shares is not None:
         out["Market_Cap_Cr"] = market_cap_cr(prices, shares, out.index)
 
@@ -1060,7 +1068,7 @@ def build_table(prices, bench, meta, ohlcv=None, shares=None):
 
     front = ["Symbol", "Company Name", "Sector", "Sector_Rank", "Sector_Strength", "RS_Rating", "RS_Change",
              "Trend_State", "RS_Excess_3M_%", "RS_Excess_6M_%", "RS_Improving",
-             "Volume_Pressure_20D", "Up_Down_Vol_Ratio_20D", "Pct_Above_50SMA", "Extension_State",
+             "Volume_Pressure_20D", "AD_Score", "Up_Down_Vol_Ratio_20D", "Pct_Above_50SMA", "Extension_State",
              "Weighted_Return_%", "Stage", "TT_Score", "TT_Pass", "Stage1_Base", "VCP",
              "VCP_Setup", "VCP_Breakout", "VCP_Breakout_Days_Ago", "VCP_Breakout_Vol_x",
              "VCP_Breakout_Return_%",

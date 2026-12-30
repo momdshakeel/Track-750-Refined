@@ -568,6 +568,7 @@ SPEC = {
     "Pct_Above_50SMA": dict(t="Above 50 SMA", type="pct", pri=2),
     "Extension_State": dict(t="Extension", type="text", pri=3),
     "Volume_Pressure_20D": dict(t="20D volume pressure", type="text", pri=3),
+    "AD_Score": dict(t="A/D Rating (est.)", type="ad", pri=2),
     "Up_Down_Vol_Ratio_20D": dict(t="Up/down vol · 20D", type="mult", pri=3),
     "Pct_Above_52W_Low": dict(t="Above 52W low", type="pct", pri=3),
     "Weighted_Return_%": dict(t="Weighted return", type="spct", pri=3),
@@ -719,7 +720,7 @@ SPEC = {
     "Avg_Weighted_Return_%": dict(t="Avg return", type="spct", pri=3),
     "Top_Stocks": dict(t="Leaders", type="text", pri=2, left=True),
 }
-COLS_DEFAULT = ["Symbol", "Trend_State", "Company Name", "Sector", "Sector_Rank", "RS_Rating",
+COLS_DEFAULT = ["Symbol", "Trend_State", "Company Name", "Sector", "Sector_Rank", "RS_Rating", "AD_Score",
                 "Sector_Strength", "RS_Excess_3M_%", "RS_Excess_6M_%", "RS_Improving", "RS_Change",
                 "Stage", "TT_Score",
                 "Volume_Pressure_20D", "Up_Down_Vol_Ratio_20D", "Pct_Above_50SMA", "Extension_State",
@@ -886,6 +887,9 @@ td.clickable{cursor:pointer;text-decoration:underline dotted color-mix(in srgb,v
 td.clickable:hover{background:color-mix(in srgb,var(--accent) 10%,var(--bg))}
 /* --- MF INFLOW PANEL END --- */
 .txt{color:color-mix(in srgb,var(--fg) 85%,var(--bg))}
+.adpill{display:inline-block;padding:2px 9px;border-radius:999px;border:1px solid;font-weight:600;font-size:.78rem;line-height:1.35;white-space:nowrap;cursor:help}
+.adpill.g{color:#15803d;background:#dcfce7;border-color:#86efac}.adpill.f{color:#b45309;background:#fef3c7;border-color:#fcd34d}.adpill.p{color:#b91c1c;background:#fee2e2;border-color:#fca5a5}
+html.dark .adpill.g{color:#86efac;background:rgba(20,83,45,.45);border-color:#16a34a}html.dark .adpill.f{color:#fcd34d;background:rgba(120,53,15,.45);border-color:#d97706}html.dark .adpill.p{color:#fca5a5;background:rgba(127,29,29,.45);border-color:#ef4444}
 .empty{text-align:center;padding:36px 12px;opacity:.6}
 .searchbar{display:flex;align-items:center;gap:10px;margin:0 0 8px}
 .searchbar input{flex:1;min-width:0;padding:9px 12px;border:1px solid var(--line);border-radius:9px;
@@ -902,6 +906,8 @@ background:var(--bg);color:var(--fg);font:inherit;outline:none}
 const P=__PAYLOAD__;
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fx=(v,d)=>v==null?'<span class="faint">–</span>':Number(v).toFixed(d);
+function adGradeJS(sv){sv=Math.max(-100,Math.min(100,Math.round(Number(sv))));return sv>=55?'A+':sv>=45?'A':sv>=35?'A-':sv>=25?'B+':sv>=15?'B':sv>=5?'B-':sv>=0?'C+':sv>=-5?'C':sv>=-10?'C-':sv>=-15?'D+':sv>=-20?'D':sv>=-30?'D-':'E';}
+function adBucketJS(g){g=String(g||'');return (g[0]==='A'||g[0]==='B')?'Good':(g[0]==='C'?'Fair':'Poor');}
 const sg=(v,d,suf)=>v==null?'<span class="faint">–</span>':'<span class="'+(v>0?'up':v<0?'dn':'faint')+'">'+(v>0?'+':'')+Number(v).toFixed(d)+suf+'</span>';
 let sk=P.sort[0],sd=P.sort[1];
 const pc=c=>(c.pri==2?'p2':c.pri==3?'p3':'')+(c.left?' l':'');
@@ -937,6 +943,12 @@ function cell(c,r){
     case 'ago':return k+(v==null?'<span class="faint">–</span>':v==0?'<span class="up">today</span>':v+'d ago')+'</td>';
     case 'mult':return k+(v==null?'<span class="faint">–</span>':Number(v).toFixed(1)+'×')+'</td>';
     case 'bar':return k+'<div class="bar"><div class="t"><div class="f" style="width:'+Math.max(0,Math.min(99,v||0))+'%"></div></div><b>'+(v==null?'–':v)+'</b></div></td>';
+    case 'ad':{
+      if(v==null||v===''||!Number.isFinite(Number(v))) return k+'<span class="faint">–</span></td>';
+      const sv=Math.max(-100,Math.min(100,Math.round(Number(v))));
+      const g=adGradeJS(sv), bucket=adBucketJS(g), bc=bucket==='Good'?'g':(bucket==='Fair'?'f':'p');
+      const tip='A/D Rating (est.): '+bucket+' · '+g+' — score '+sv+' (-100 to +100). MarketPulse estimate from price and volume; not MarketSmith.';
+      return k+'<span class="adpill '+bc+'" title="'+esc(tip)+'">'+bucket+' · '+g+'</span></td>';}
     /* --- MASTER LIST START (rollback-safe) --- */
     case 'tier':{const q=String(v||'').toUpperCase(),cl=q==='A'?'ta':q==='B'?'tb':'tc';return k+'<span class="tierbadge '+cl+'">'+esc(q||'–')+'</span></td>';}
     case 'chips':{const parts=String(v||'').split(' · ').filter(Boolean);return k+'<span class="chipsx">'+parts.map((p,i)=>'<span class="chipx2'+(i===0?' key':'')+'">'+esc(p)+'</span>').join('')+'</span></td>';}
@@ -1194,6 +1206,7 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
      <button type="button" data-v="vol">Volume</button>
      <button type="button" data-v="hve" class="on">HVE/HVY/HVQ</button>
     </div>
+     <div class="irow" style="margin-top:6px"><label><input type="checkbox" id="i_ad"><span class="sw" style="background:#0d9488"></span>A/D Rating (est.) · 13W pane</label></div>
    </div>
   </div>
  </div>
@@ -1245,9 +1258,9 @@ const SMA_DEFAULTS=[
 const SMA_WIDTHS=['1','1.5','2','2.5','3','4','5'];
 const SMA_PATTERNS=[['solid','Solid'],['dash','Dashed'],['dot','Dotted']];
 let smaDefs=SMA_DEFAULTS.map(x=>Object.assign({},x));
-const on={vol:false,hve:true,rs:true,vcp:true,base:true,darvas:true,cross:true,ema1020:true,ema2050:true,ema50200:true}; // HVE/HVY/HVQ default
+const on={vol:false,hve:true,rs:true,vcp:true,base:true,darvas:true,cross:true,ema1020:true,ema2050:true,ema50200:true,ad:false}; // HVE/HVY/HVQ default
 function activeSmas(){return smaDefs.filter(d=>d.on);}
-function indCount(){let n=activeSmas().length; if(on.cross)n++; if(on.ema1020)n++; if(on.ema2050)n++; if(on.ema50200)n++; if(on.rs)n++; if(on.vcp)n++; if(on.base)n++; if(on.darvas)n++; if(on.vol||on.hve)n++; return n;}
+function indCount(){let n=activeSmas().length; if(on.cross)n++; if(on.ema1020)n++; if(on.ema2050)n++; if(on.ema50200)n++; if(on.rs)n++; if(on.vcp)n++; if(on.base)n++; if(on.darvas)n++; if(on.vol||on.hve)n++; if(on.ad)n++; return n;}
 function syncIndCount(){const el=$('indcount'); if(el) el.textContent='('+indCount()+')'; const b=$('indbtn'); if(b) b.classList.toggle('on',indCount()>0); }
 function smaDashValue(pattern){
   if(pattern==='dash') return [5,4];
@@ -1347,7 +1360,7 @@ function currentSettings(){
   return {
     tf:tf, rng:rng, chartType:chartType||'hlc', viewMode:viewMode||'range',
     barSpace:(Number.isFinite(Number(zbs))?Number(zbs):null),
-    on:{vol:!!on.vol,hve:!!on.hve,rs:!!on.rs,vcp:!!on.vcp,base:!!on.base,darvas:!!on.darvas,cross:!!on.cross,ema1020:!!on.ema1020,ema2050:!!on.ema2050,ema50200:!!on.ema50200},
+    on:{vol:!!on.vol,hve:!!on.hve,rs:!!on.rs,vcp:!!on.vcp,base:!!on.base,darvas:!!on.darvas,cross:!!on.cross,ema1020:!!on.ema1020,ema2050:!!on.ema2050,ema50200:!!on.ema50200,ad:!!on.ad},
     smaDefs:smaDefs.map(d=>({n:Number(d.n),on:!!d.on,color:d.color,width:Number(d.width)||1.5,pattern:d.pattern||'solid',id:d.id,builtin:!!d.builtin}))
   };
 }
@@ -1365,7 +1378,7 @@ function persistSettings(){ saveSettings(currentSettings()); }
     smaDefs=merged;
   }
   if(sv.on&&typeof sv.on==='object'){
-    ['vol','hve','rs','vcp','base','darvas','cross','ema1020','ema2050','ema50200'].forEach(k=>{ if(typeof sv.on[k]==='boolean') on[k]=sv.on[k]; });
+    ['vol','hve','rs','vcp','base','darvas','cross','ema1020','ema2050','ema50200','ad'].forEach(k=>{ if(typeof sv.on[k]==='boolean') on[k]=sv.on[k]; });
     if(on.vol&&on.hve) on.hve=false;
   }
   if(['D','W','M'].includes(sv.tf)) tf=sv.tf;
@@ -1378,6 +1391,66 @@ function persistSettings(){ saveSettings(currentSettings()); }
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=v=>v==null?'–':Number(v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const sgn=(v,d=1)=>(v>=0?'+':'−')+Math.abs(v).toFixed(d);
+function adGradeJS(sv){sv=Math.max(-100,Math.min(100,Math.round(Number(sv))));return sv>=55?'A+':sv>=45?'A':sv>=35?'A-':sv>=25?'B+':sv>=15?'B':sv>=5?'B-':sv>=0?'C+':sv>=-5?'C':sv>=-10?'C-':sv>=-15?'D+':sv>=-20?'D':sv>=-30?'D-':'E';}
+function adBucketJS(g){g=String(g||'');return (g[0]==='A'||g[0]==='B')?'Good':(g[0]==='C'?'Fair':'Poor');}
+function adRHE(x){const f=Math.floor(x),d=x-f;return d>0.5?f+1:d<0.5?f:(f%2===0?f:f+1);}
+let _adDailyCache=null;
+function adDailyResults(){
+  if(_adDailyCache&&_adDailyCache.bars===P.bars)return _adDailyCache;
+  const list=P.bars||[],n=list.length;
+  const c=new Float64Array(n),h=new Float64Array(n),l=new Float64Array(n),v=new Float64Array(n);
+  for(let i=0;i<n;i++){const b=list[i]||{};c[i]=Number(b.close);h[i]=Number(b.high);l[i]=Number(b.low);v[i]=Number(b.volume);}
+  const pRaw=new Float64Array(n).fill(NaN),pSm=new Float64Array(n).fill(NaN),wBase=new Float64Array(n).fill(NaN);
+  for(let i=0;i<n;i++){
+    if(i>0){const pc=c[i-1];if(Number.isFinite(pc)&&pc>0&&Number.isFinite(v[i])&&v[i]>0&&Number.isFinite(c[i])){
+      const inter=Math.max(-1,Math.min(1,((c[i]/pc)-1)/0.04));
+      const hl=h[i]-l[i];
+      const clv=(!Number.isFinite(hl)||hl===0)?0:Math.max(-1,Math.min(1,((c[i]-l[i])-(h[i]-c[i]))/hl));
+      pRaw[i]=0.5*inter+0.5*clv;
+    }}
+  }
+  let e=NaN;
+  for(let i=0;i<n;i++){const x=pRaw[i];if(Number.isNaN(x)){pSm[i]=e;}else{e=Number.isNaN(e)?x:(0.5*x+0.5*e);pSm[i]=e;}}
+  for(let i=0;i<n;i++){
+    let sum=0,cnt=0;
+    for(let j=Math.max(0,i-20);j<i;j++){const vv=v[j];if(!Number.isNaN(vv)){sum+=vv;cnt++;}}
+    const v20=cnt>=5?sum/cnt:NaN;
+    const rv=v[i]/v20;
+    if(!Number.isNaN(rv)&&Number.isFinite(rv)&&rv>0)wBase[i]=Math.pow(Math.min(rv,3),0.25);
+  }
+  const res=new Array(n),byTs=new Map();
+  for(let t=0;t<n;t++){
+    const t0=Math.max(0,t-62);
+    let den=0,num=0,cnt=0;
+    for(let idx=t0;idx<=t;idx++){
+      const p=pSm[idx],w=wBase[idx];
+      if(Number.isNaN(p)||Number.isNaN(w))continue;
+      cnt++;
+      const dec=Math.pow(0.5,(t-idx)/63);
+      den+=w*dec;num+=p*w*dec;
+    }
+    let sv=null;
+    if(cnt>=20&&den>0){
+      const fpv=num/den,diff=fpv-(-0.030);
+      const raw=(diff>=0?440:195)*diff;
+      sv=Math.max(-100,Math.min(100,adRHE(raw)));
+    }
+    const grade=sv==null?null:adGradeJS(sv),bucket=grade==null?null:adBucketJS(grade);
+    const item={score:sv,grade:grade,bucket:bucket};
+    res[t]=item;
+    const ts=list[t]&&list[t].timestamp;
+    if(ts!=null)byTs.set(Number(ts),item);
+  }
+  _adDailyCache={bars:P.bars,res:res,byTs:byTs};
+  return _adDailyCache;
+}
+function adForList(kLineDataList){
+  const c=adDailyResults();
+  return (kLineDataList||[]).map(k=>{
+    const r=(k&&k.timestamp!=null)?c.byTs.get(Number(k.timestamp)):null;
+    return r?{score:r.score,grade:r.grade,bucket:r.bucket}:{score:null};
+  });
+}
 /* Dates: weekday + DD-MM-YYYY (e.g. Mon 07-12-2026), always in IST. */
 const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const p2=n=>String(n).padStart(2,'0');
@@ -1394,6 +1467,7 @@ function header(){
   let r2='<div class="r"><span class="px">'+fmt(I.price).replace(/\.00$/,'')+'</span><span class="chg '+(up?'up':'dn')+'">'+sgn(I.change,2)+'%<span class="asof">'+(I.asOf?' on '+esc(fmtISO(I.asOf)):'')+'</span></span>';
   if(I.rs!=null)r2+='<span class="lab">RS</span><span class="pill solid" style="--c:#15803d">'+I.rs+'</span>'+(I.rsChange?'<span class="rsd '+(I.rsChange>0?'up':'dn')+'">'+(I.rsChange>0?'+':'')+I.rsChange+'</span>':'');
   if(I.ttScore!=null)r2+='<span class="pill'+(I.ttPass?' solid':'')+'" style="--c:'+(I.ttPass?'#059669':'#d97706')+'" title="Minervini Trend Template: 8 price/volume conditions. All 8 must pass.">TT '+I.ttScore+'/8'+(I.ttPass?' ✓':'')+'</span>';
+  if(I.adScore!=null&&Number.isFinite(Number(I.adScore))){const s=Math.round(Number(I.adScore)),g=adGradeJS(s),b=adBucketJS(g),c=b==='Good'?'#15803d':(b==='Fair'?'#b45309':'#dc2626');r2+='<span class="pill solid" style="--c:'+c+'" title="A/D Rating (est.): '+b+' · '+g+' (score '+s+' of -100 to +100). MarketPulse estimate from price/volume; not MarketSmith.">A/D (est.): '+b+' · '+g+' ('+s+')</span>';}
   if(st)r2+='<span class="pill solid" style="--c:'+sc+'">'+esc(st)+'</span>';
   if(I.vcpPivot!=null)r2+='<span class="pill" style="--c:#0891b2" title="VCP pivot from the scan: the high of the last tightening pullback. It can be lower than the chart Base history pivot, which is the broader base high.">'+
     '<span class="long">VCP pivot </span>'+fmt(I.vcpPivot).replace(/\.00$/,'')+(I.vcpContractions?'<span class="sn"> · '+esc(I.vcpContractions)+'</span>':'')+'</span>';
@@ -1482,11 +1556,14 @@ const IND={
   cross:()=>{chart.createIndicator({name:'MP_SMA_CROSS',paneId:'candle_pane',createTooltipDataSource:BLANK},true);},
   // --- HVE/HVY/HVQ VOLUME START (rollback-safe, additive) ---
   hve:()=>{chart.createIndicator({name:'MP_HVE_VOL',calcParams:[63,252,50],createTooltipDataSource:BLANK,
-        styles:{lines:[{color:pal.ema21,size:1.2,style:'solid',smooth:false,dashedValue:[2,2]}]}},false);sizePane('MP_HVE_VOL',78);}
+        styles:{lines:[{color:pal.ema21,size:1.2,style:'solid',smooth:false,dashedValue:[2,2]}]}},false);sizePane('MP_HVE_VOL',78);},
+  // --- A/D RATING (est.) START (optional pane, default OFF) ---
+  ad:()=>{try{chart.removeIndicator({name:'MP_AD_RATING'});}catch(e){}chart.createIndicator({name:'MP_AD_RATING',createTooltipDataSource:BLANK},false);sizePane('MP_AD_RATING',96);}
+  // --- A/D RATING (est.) END ---
   // --- HVE/HVY/HVQ VOLUME END ---
 };
 // --- HVE/HVY/HVQ VOLUME START (rollback-safe, additive) ---
-const DEL={vol:'VOL',rs:'MP_RS_LINE',cross:'MP_SMA_CROSS',hve:'MP_HVE_VOL'};
+const DEL={vol:'VOL',rs:'MP_RS_LINE',cross:'MP_SMA_CROSS',hve:'MP_HVE_VOL',ad:'MP_AD_RATING'};
 // --- HVE/HVY/HVQ VOLUME END ---
 // Legacy SMA hooks (kept for rollback safety; menu v1 uses applySmaDef/syncSmas)
 const MAS=[10,20,50,150,200];
@@ -1793,6 +1870,10 @@ function showHinfo(i,x,y){
     const vma = volMaValue(i);
     if(vma!=null) rows.push(['VOL MA 50', volFmt(vma), pal.ema21]);
   }
+  if(on.ad){
+    const c=adDailyResults(), r=(k.timestamp!=null?c.byTs.get(Number(k.timestamp)):null)||c.res[i];
+    if(r&&r.score!=null){const col=r.bucket==='Good'?(dark?'#4ade80':'#15803d'):(r.bucket==='Fair'?(dark?'#fbbf24':'#b45309'):(dark?'#f87171':'#dc2626'));rows.push(['A/D (est.)',r.bucket+' · '+r.grade+' ('+r.score+')',col]);}
+  }
   if(!rows.length){hideHinfo();return;}
   const dt=k.timestamp?fmtTs(k.timestamp):(k.date?fmtISO(k.date):'');
   let html='<div class="hd">'+esc(dt)+'</div>';
@@ -1866,6 +1947,7 @@ function setTF(t){
     try{ if(on.hve) IND.hve(); else dropInd('hve'); }catch(e){}
     try{ if(on.rs) IND.rs(); else dropInd('rs'); }catch(e){}
     try{ if(on.cross) IND.cross(); else dropInd('cross'); }catch(e){}
+    try{ if(on.ad) IND.ad(); else dropInd('ad'); }catch(e){}
     document.querySelectorAll('#vmode button').forEach(b=>b.classList.toggle('on', b.dataset.v===(on.hve?'hve':(on.vol?'vol':'off'))));
     syncSmas();
     drawBases();drawVcp();drawDarvas();drawEmaCross();restoreDraw(readSaved());setDrawHidden(readHidden(),false);
@@ -1943,6 +2025,19 @@ function start(){
     }
   });}catch(e){}
   /* --- HVE/HVY/HVQ VOLUME END --- */
+  // --- A/D RATING (est.) pane indicator (default OFF; pure browser calc on loaded OHLCV) ---
+  try{klinecharts.registerIndicator({name:'MP_AD_RATING',shortName:'A/D (est.)',series:'normal',precision:0,
+    calcParams:[],shouldOhlc:false,shouldFormatBigNumber:false,
+    figures:[
+      {key:'score',title:'A/D (est.): ',type:'bar',baseValue:0,
+       styles:({data})=>{const d=(data&&data.current)||{};return {style:'fill',color:d.barColor||'transparent'};}}
+    ],
+    calc:(kLineDataList)=>adForList(kLineDataList).map(r=>{
+      const b=r.bucket;
+      const bc=b==='Good'?(dark?'rgba(34,197,94,.8)':'rgba(22,163,74,.78)'):b==='Fair'?(dark?'rgba(245,158,11,.85)':'rgba(217,119,6,.78)'):(dark?'rgba(239,68,68,.8)':'rgba(220,38,38,.78)');
+      return {score:r.score,barColor:r.score==null?'transparent':bc};
+    })
+  });}catch(e){}
   try{klinecharts.registerIndicator({name:'MP_RS_LINE',shortName:'RS',series:'normal',precision:1,
     figures:[{key:'rs',title:'',type:'line',styles:()=>({color:dark?'#4ade80':'#15803d',size:1.6})},
              {key:'dot',title:'',type:'circle',
@@ -2202,9 +2297,10 @@ function start(){
   if(on.hve) IND.hve();
   if(on.rs) IND.rs();
   if(on.cross) { try{IND.cross();}catch(e){} }
+  if(on.ad) { try{IND.ad();}catch(e){} }
   const _ic=(id,v)=>{const e=$(id); if(e) e.checked=!!v;};
   _ic('i_cross',on.cross); _ic('i_rs',on.rs); _ic('i_vcp',on.vcp); _ic('i_base',on.base); _ic('i_darvas',on.darvas);
-  _ic('i_ema1020',on.ema1020); _ic('i_ema2050',on.ema2050); _ic('i_ema50200',on.ema50200);
+  _ic('i_ema1020',on.ema1020); _ic('i_ema2050',on.ema2050); _ic('i_ema50200',on.ema50200); _ic('i_ad',on.ad);
   document.querySelectorAll('#vmode button').forEach(b=>b.classList.toggle('on', b.dataset.v===(on.hve?'hve':(on.vol?'vol':'off'))));
   syncIndCount();
   // --- INDICATOR MENU END ---
@@ -2245,6 +2341,7 @@ function start(){
   bindCheck('i_ema2050','ema2050',function(){ drawEmaCross(); });
   bindCheck('i_ema50200','ema50200',function(){ drawEmaCross(); });
   bindCheck('i_rs','rs',function(){ if(on.rs) IND.rs(); else dropInd('rs'); hideHinfo(); });
+  bindCheck('i_ad','ad',function(){ try{if(on.ad) IND.ad(); else dropInd('ad');}catch(e){} hideHinfo(); try{chart.resize();}catch(e){} });
   bindCheck('i_vcp','vcp',function(){ drawVcp(); });
   bindCheck('i_base','base',function(){ drawBases(); });
   bindCheck('i_darvas','darvas',function(){ drawDarvas(); });
