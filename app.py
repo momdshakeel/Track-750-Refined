@@ -2946,8 +2946,7 @@ elif active_screen == "chart":
             info["vcpPivot"] = round(float(vcp_records[0].get("_pivot", 0) or 0), 2) or None
             info["vcpContractions"] = str(vcp_records[0].get("_pullbacks", "") or "")
         # --- VCP BOX END ---
-        range_default = {"1y": "1Y", "2y": "2Y", "5y": "5Y"}.get(chart_period, "2Y")
-        visible_window = range_default  # initial zoom; the chart has its own range buttons
+        visible_window = "1Y"  # default visible window 1Y; the chart has its own range buttons
         # --- FUNDAMENTALS PANEL START (rollback-safe) ---
         fp.render_launcher(chart_symbol, context="chart_explorer")
         # --- FUNDAMENTALS PANEL END ---

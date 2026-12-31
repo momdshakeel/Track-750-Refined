@@ -1214,6 +1214,13 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
       <div class="ah-dim">Tip: Hover any bar to see its exact ATR Mult, ATR% and % from MA in the info box. Extension ≠ immediate reversal — strong uptrends can stay extended, so use with Stage / RS / bases. Computed on the active timeframe (D/W/M). Stock thresholds 10×/4× (not ETF 7×).</div>
     </div>
    </div>
+<div class="isep"></div>
+   <div class="indsec" id="stageSec">
+    <div class="irow" style="gap:6px"><label style="flex:1"><input type="checkbox" id="i_stagec"><span class="sw" style="background:#2563eb"></span>Stage Dotted SMA 150</label><button type="button" id="stage_info" title="About Weinstein Stage (our Stage rule)" aria-label="About Weinstein Stage" aria-expanded="false" style="width:18px;height:18px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font:700 10px Inter,system-ui,sans-serif;line-height:1;cursor:pointer;padding:0;flex:0 0 18px">i</button></div>
+    <div class="atrext-help" id="stageHelp" style="display:none">
+<div class="ah-h">Our scanner Stage formula — applied to every day</div><div class="ah-r"><b>Reference MA:</b> 150-day SMA (~30-week MA). <b>Slope:</b> 150-SMA change over last <code>30</code> sessions; <code>±1%</code> = flat. <b>Prior slope:</b> 150-SMA change over the <code>80</code> sessions before that.</div><div class="ah-r"><b style="color:#16a34a">Stage 2 · Green:</b> Close &gt; SMA150 and slope &gt; +1%.<br><b style="color:#dc2626">Stage 4 · Red:</b> Close &lt; SMA150 and (slope &lt; −1% or Close &gt;20% below SMA150).<br><b style="color:#2563eb">Stage 1 · Blue:</b> otherwise, prior slope &lt; −1% (or prior flat &amp; price in lower 50% of 52w range).<br><b style="color:#d97706">Stage 3 · Orange:</b> otherwise, prior slope &gt; +1% (or prior flat &amp; price in upper 50% of 52w range).</div><div class="ah-r"><b>History &amp; warmup:</b> Each bar is classified using only data available on that day (no future leak). First ~260 sessions are warmup (<code>0</code>) and have no stage color. On <b>W/M</b> bars show the daily stage as of that bar’s last trading day — <b>D is cleanest</b>. Header <i>Stage</i> pill is from the saved scanner date; chart colors &amp; hover use each bar’s own date.</div><div class="ah-r"><b>Stage-colored Dotted SMA 150:</b><br><b>Candles keep their 100% original colors</b> (normal green/red bars or candles — never recolored by stage). The <b>SMA 150 dotted line</b> is what takes stage colors: <b style="color:#2563eb">Blue = S1 Basing</b>, <b style="color:#16a34a">Green = S2 Advancing</b>, <b style="color:#d97706">Orange = S3 Topping</b>, <b style="color:#dc2626">Red = S4 Declining</b> (stays purple only during the first ~260 warmup days). Small diamonds <b>on the dotted line</b> mark exact days the stage changed.</div><div class="ah-r"><b>Your indicators stay on across stocks:</b> When you first switch Stage ON, other overlays and extra SMAs are briefly paused for a clean view — then <b>any indicator, overlay, or SMA you turn on yourself stays ON when you change stock/symbol</b> (and on reload). Chart type (HLC / candles) is also kept, and candle colors stay original. Turning Stage OFF hides the dotted line and restores your prior settings. Hover any bar (or check top-left legend) for its Stage.</div><div class="ah-dim">Browser-only calculation on already-loaded chart bars. Never changes scanner Stage, scores, scans or portfolios. Default ON.</div>
+    </div>
+   </div>
    <div class="isep"></div>
    <div class="indsec">
     <div class="hd">Volume</div>
@@ -1274,9 +1281,9 @@ const SMA_DEFAULTS=[
 const SMA_WIDTHS=['1','1.5','2','2.5','3','4','5'];
 const SMA_PATTERNS=[['solid','Solid'],['dash','Dashed'],['dot','Dotted']];
 let smaDefs=SMA_DEFAULTS.map(x=>Object.assign({},x));
-const on={vol:false,hve:true,rs:true,vcp:true,base:true,darvas:true,cross:true,ema1020:true,ema2050:true,ema50200:true,ad:false,atrext:false}; // HVE/HVY/HVQ default
+const on={vol:false,hve:true,rs:true,vcp:true,base:true,darvas:true,cross:true,ema1020:true,ema2050:true,ema50200:true,ad:false,atrext:false,stagec:true}; // HVE/HVY/HVQ default
 function activeSmas(){return smaDefs.filter(d=>d.on);}
-function indCount(){let n=activeSmas().length; if(on.cross)n++; if(on.ema1020)n++; if(on.ema2050)n++; if(on.ema50200)n++; if(on.rs)n++; if(on.vcp)n++; if(on.base)n++; if(on.darvas)n++; if(on.vol||on.hve)n++; if(on.ad)n++; if(on.atrext)n++; return n;}
+function indCount(){let n=activeSmas().length; if(on.cross)n++; if(on.ema1020)n++; if(on.ema2050)n++; if(on.ema50200)n++; if(on.rs)n++; if(on.vcp)n++; if(on.base)n++; if(on.darvas)n++; if(on.vol||on.hve)n++; if(on.ad)n++; if(on.atrext)n++; if(on.stagec)n++; return n;}
 function syncIndCount(){const el=$('indcount'); if(el) el.textContent='('+indCount()+')'; const b=$('indbtn'); if(b) b.classList.toggle('on',indCount()>0); }
 function smaDashValue(pattern){
   if(pattern==='dash') return [5,4];
@@ -1371,13 +1378,14 @@ function normSmaDef(d,fallback){
   return {n:n,on:!!(d&&d.on),color:color,width:width,pattern:pattern,id:id,builtin:!!(d&&d.builtin)||!!(fallback&&fallback.builtin)};
 }
 function currentSettings(){
+  const _so=on, _sd=smaDefs;
   let bs=null; try{ bs=(chart&&chart.getBarSpace)?chart.getBarSpace().bar:null; }catch(e){}
   const zbs=(viewMode==='zoom'&&Number.isFinite(Number(savedBarSpace)))?Number(savedBarSpace):bs;
   return {
     tf:tf, rng:rng, chartType:chartType||'hlc', viewMode:viewMode||'range',
     barSpace:(Number.isFinite(Number(zbs))?Number(zbs):null),
-    on:{vol:!!on.vol,hve:!!on.hve,rs:!!on.rs,vcp:!!on.vcp,base:!!on.base,darvas:!!on.darvas,cross:!!on.cross,ema1020:!!on.ema1020,ema2050:!!on.ema2050,ema50200:!!on.ema50200,ad:!!on.ad,atrext:!!on.atrext},
-    smaDefs:smaDefs.map(d=>({n:Number(d.n),on:!!d.on,color:d.color,width:Number(d.width)||1.5,pattern:d.pattern||'solid',id:d.id,builtin:!!d.builtin}))
+    on:{vol:!!_so.vol,hve:!!_so.hve,rs:!!_so.rs,vcp:!!_so.vcp,base:!!_so.base,darvas:!!_so.darvas,cross:!!_so.cross,ema1020:!!_so.ema1020,ema2050:!!_so.ema2050,ema50200:!!_so.ema50200,ad:!!_so.ad,atrext:!!_so.atrext,stagec:!!on.stagec},
+    smaDefs:_sd.map(d=>({n:Number(d.n),on:!!d.on,color:d.color,width:Number(d.width)||1.5,pattern:d.pattern||'solid',id:d.id,builtin:!!d.builtin}))
   };
 }
 function persistSettings(){ saveSettings(currentSettings()); }
@@ -1394,13 +1402,13 @@ function persistSettings(){ saveSettings(currentSettings()); }
     smaDefs=merged;
   }
   if(sv.on&&typeof sv.on==='object'){
-    ['vol','hve','rs','vcp','base','darvas','cross','ema1020','ema2050','ema50200','ad','atrext'].forEach(k=>{ if(typeof sv.on[k]==='boolean') on[k]=sv.on[k]; });
+    ['vol','hve','rs','vcp','base','darvas','cross','ema1020','ema2050','ema50200','ad','atrext','stagec'].forEach(k=>{ if(typeof sv.on[k]==='boolean') on[k]=sv.on[k]; });
     if(on.vol&&on.hve) on.hve=false;
   }
   if(['D','W','M'].includes(sv.tf)) tf=sv.tf;
-  if(RLIST.includes(sv.rng)) rng=sv.rng;
+  rng='1Y'; // default visible window 1Y on fresh chart open (range buttons still work live)
   if(['candle_solid','candle_up_stroke','ohlc','hlc','area'].includes(sv.chartType)) chartType=sv.chartType;
-  if(sv.viewMode==='zoom'&&Number.isFinite(Number(sv.barSpace))){ viewMode='zoom'; savedBarSpace=Math.max(1,Math.min(50,Number(sv.barSpace))); }
+  viewMode='range'; savedBarSpace=null;
   data=aggregate(tf);
 })();
 /* --- PERSISTENT CHART SETTINGS END --- */
@@ -1494,6 +1502,232 @@ function header(){
   r2+='</div>';
   $('hd').innerHTML=r2;
 }
+
+/* --- STAGE DOTTED SMA 150 START (browser-only, additive — never touches scanner Stage) --- */
+
+/* --- STAGE DOTTED SMA 150 CORE (our scanner Stage formula, browser-only, additive) --- */
+const STAGE_NAMES_JS={1:'Stage 1 · Basing',2:'Stage 2 · Advancing',3:'Stage 3 · Topping',4:'Stage 4 · Declining'};
+const STAGE_WORD_JS={1:'Basing',2:'Advancing',3:'Topping',4:'Declining'};
+function stageColor(s){
+  const L={1:'#2563eb',2:'#16a34a',3:'#d97706',4:'#dc2626'},D={1:'#60a5fa',2:'#4ade80',3:'#fbbf24',4:'#f87171'};
+  return (dark?D:L)[s]||'#64748b';
+}
+function stageBandColor(s){return {1:'#2563eb',2:'#16a34a',3:'#d97706',4:'#dc2626'}[s]||'#64748b';}
+let _stageDailyCache=null;
+function stageDaily(){
+  const bars=P.bars||[];
+  if(_stageDailyCache&&_stageDailyCache.bars===bars&&_stageDailyCache.n===bars.length)return _stageDailyCache;
+  const n=bars.length,c=new Float64Array(n),sma=new Float64Array(n).fill(NaN);
+  for(let i=0;i<n;i++)c[i]=Number(bars[i].close);
+  for(let i=149;i<n;i++){let s=0;for(let j=i-149;j<=i;j++)s+=c[j];sma[i]=s/150;}
+  const st=new Uint8Array(n),byTs=new Map(),tsArr=new Float64Array(n);
+  const K=30,PRIOR=80,FLAT=0.01,S4D=0.20;
+  for(let i=0;i<n;i++){
+    tsArr[i]=bars[i]&&bars[i].timestamp!=null?Number(bars[i].timestamp):0;
+    const m0=sma[i],mk=i>=K?sma[i-K]:NaN,mp=i>=K+PRIOR?sma[i-K-PRIOR]:NaN;
+    if(!Number.isFinite(m0)||!Number.isFinite(mk)||!Number.isFinite(mp)){
+      st[i]=0;if(tsArr[i])byTs.set(tsArr[i],0);continue;
+    }
+    const slope=m0/mk-1,prior=mk/mp-1,dist=c[i]/m0-1;
+    let wmin=Infinity,wmax=-Infinity;
+    for(let j=Math.max(0,i-251);j<=i;j++){const v=c[j];if(v<wmin)wmin=v;if(v>wmax)wmax=v;}
+    const pos=wmax>wmin?(c[i]-wmin)/(wmax-wmin):NaN;
+    let v=3;
+    if(c[i]>m0&&slope>FLAT)v=2;
+    else if(c[i]<m0&&(slope<-FLAT||dist<-S4D))v=4;
+    else if(prior<-FLAT||(Math.abs(prior)<=FLAT&&pos<0.5))v=1;
+    st[i]=v;if(tsArr[i])byTs.set(tsArr[i],v);
+  }
+  _stageDailyCache={bars,n,st,byTs,ts:tsArr};
+  return _stageDailyCache;
+}
+function stageAtTs(ts){
+  const d=stageDaily();if(!d.n||ts==null||!Number.isFinite(Number(ts)))return 0;
+  const t=Number(ts);
+  if(d.byTs.has(t))return d.byTs.get(t);
+  let lo=0,hi=d.n-1,best=-1;
+  while(lo<=hi){const m=(lo+hi)>>1;if(d.ts[m]<=t){best=m;lo=m+1;}else hi=m-1;}
+  return best>=0?d.st[best]:0;
+}
+function stageForList(list){return (list||[]).map(k=>k&&k.timestamp!=null?stageAtTs(Number(k.timestamp)):0);}
+function stageLegendTag(k){
+  if(!k||typeof on==='undefined')return '';
+  const active=!!on.stagec;
+  if(!active)return '';
+  const s=k.timestamp!=null?stageAtTs(Number(k.timestamp)):0;
+  return s?'<span style="margin-left:8px;padding:1px 6px;border-radius:4px;font-weight:700;font-size:10.5px;color:#fff;background:'+stageBandColor(s)+'">'+STAGE_NAMES_JS[s]+'</span>':'<span style="margin-left:8px;opacity:.6;font-size:10.5px">Stage warmup</span>';
+}
+function stageHinfoRows(k){
+  if(!k||typeof on==='undefined'||!on.stagec)return [];
+  const s=k.timestamp!=null?stageAtTs(Number(k.timestamp)):0;
+  return [['Stage',s?STAGE_NAMES_JS[s]:'– (warmup)',s?stageColor(s):'#64748b']];
+}
+function wrapStageIndsForOrder(){
+  if(typeof IND==='undefined'||IND._stageWrapped)return;
+  IND._stageWrapped=true;
+  ['vol','hve','rs','ad'].forEach(k=>{
+    const orig=IND[k]; if(typeof orig!=='function')return;
+    IND[k]=function(){
+      try{dropInd(k);}catch(e){}
+      return orig.apply(this,arguments);
+    };
+  });
+}
+/* --- END WEINSTEIN STAGE HISTORY CORE --- */
+
+/* --- STAGE DOTTED SMA 150: original candles + stage-colored dotted SMA 150 (browser-only) --- */
+let _stagePrev=null;
+const STAGE_FOCUS_PAUSE=['vol','hve','rs','vcp','base','darvas','cross','ema1020','ema2050','ema50200','ad','atrext'];
+function stageSyncMenuChecks(){
+  const m={i_cross:'cross',i_ema1020:'ema1020',i_ema2050:'ema2050',i_ema50200:'ema50200',i_rs:'rs',i_vcp:'vcp',i_base:'base',i_darvas:'darvas',i_ad:'ad',i_atrext:'atrext',i_stagec:'stagec'};
+  Object.keys(m).forEach(id=>{const el=$(id);if(el)el.checked=!!on[m[id]];});
+  document.querySelectorAll('#vmode button').forEach(b=>b.classList.toggle('on',b.dataset.v===(on.hve?'hve':(on.vol?'vol':'off'))));
+}
+function wrapSma150ForStage(){
+  if(typeof applySmaDef!=='function'||window.__sma150Wrapped)return;
+  window.__sma150Wrapped=true;
+  const orig=applySmaDef;
+  applySmaDef=function(def){
+    if(on.stagec&&def&&Number(def.n)===150){
+      const id='sma_'+def.id;
+      try{chart.removeIndicator({id:id,paneId:'candle_pane'});}catch(e){}
+      try{chart.removeIndicator({name:'MA',id:id});}catch(e){}
+      return;
+    }
+    return orig.apply(this,arguments);
+  };
+}
+function applyStageCandles(){
+  if(!chart)return;
+  wrapSma150ForStage();
+  // Candles always keep their ORIGINAL up/down colors and native type (HLC or candle)
+  const hlc=chartType==='hlc';
+  try{chart.setStyles({candle:{type:hlc?'ohlc':chartType,bar:barStyle(hlc)}});}catch(e){}
+  try{chart.removeIndicator({name:'MP_HLC'});}catch(e){}
+  if(hlc){try{chart.createIndicator({name:'MP_HLC',paneId:'candle_pane',createTooltipDataSource:BLANK},true);}catch(e){}}
+  // Remove native MA line(s) for SMA 150 — drawn instead by our stage-colored dotted line indicator
+  try{smaDefs.forEach(d=>{if(Number(d.n)===150){chart.removeIndicator({id:'sma_'+d.id,paneId:'candle_pane'});chart.removeIndicator({name:'MA',id:'sma_'+d.id});}});}catch(e){}
+  try{(chart.getIndicators({name:'MA'})||[]).forEach(mi=>{if(mi.calcParams&&Number(mi.calcParams[0])===150){try{chart.removeIndicator({id:mi.id,paneId:mi.paneId});}catch(e){}}});}catch(e){}
+  try{chart.removeIndicator({name:'MP_STAGE_CANDLES'});}catch(e){}
+  if(!on.stagec)return;
+  try{chart.createIndicator({name:'MP_STAGE_CANDLES',paneId:'candle_pane',createTooltipDataSource:BLANK},true);}catch(e){}
+  try{chart.resize();}catch(e){}
+}
+function syncPaneIndsLive(){
+  ['vol','hve','rs','ad','cross'].forEach(k=>{try{dropInd(k);}catch(e){}});
+  try{chart.removeIndicator({name:'MP_AD_RATING'});}catch(e){}
+  try{ if(on.vol) IND.vol(); }catch(e){}
+  try{ if(on.hve) IND.hve(); }catch(e){}
+  try{ if(on.rs) IND.rs(); }catch(e){}
+  try{ if(on.cross) IND.cross(); }catch(e){}
+  try{ if(on.ad) IND.ad(); }catch(e){}
+}
+function enterStageFocus(save,preserve){
+  if(!chart)return;
+  wrapSma150ForStage();
+  on.stagec=true;
+  if(preserve){
+    // Symbol switch / reload while Stage Focus was already ON:
+    // keep every indicator and SMA the user has enabled — never re-pause them.
+    _stagePrev=null;
+    let has150=false;
+    smaDefs.forEach(d=>{if(Number(d.n)===150){has150=true;d.on=true;}});
+    if(!has150)smaDefs.push({n:150,on:true,color:'#8b5cf6',width:2.5,pattern:'dot',id:'sma150_stagefocus',builtin:false});
+  }else{
+    // Fresh Focus entry: snapshot prior settings, then give a clean Focus view.
+    _stagePrev={on:Object.assign({},on),smaDefs:smaDefs.map(d=>Object.assign({},d))};
+    STAGE_FOCUS_PAUSE.forEach(k=>{on[k]=false;});
+    let has150=false;
+    smaDefs.forEach(d=>{d.on=(Number(d.n)===150);if(d.on){has150=true;d.color='#8b5cf6';d.width=2.5;d.pattern='dot';}});
+    if(!has150)smaDefs.push({n:150,on:true,color:'#8b5cf6',width:2.5,pattern:'dot',id:'sma150_stagefocus',builtin:false});
+  }
+  syncPaneIndsLive();
+  try{chart.removeOverlay({groupId:'mpAtrExt'});}catch(e){}
+  renderSmaRows();syncSmas();
+  drawBases();drawVcp();drawDarvas();drawEmaCross();drawAtrExt();
+  if($('ctype')){$('ctype').disabled=false;$('ctype').title='Chart type — candles keep original colors';}
+  applyStageCandles();
+  stageSyncMenuChecks();legend();hideHinfo();syncIndCount();
+  try{chart.resize();}catch(e){}
+  persistSettings();
+}
+function exitStageFocus(save){
+  on.stagec=false;
+  if(_stagePrev){
+    Object.keys(_stagePrev.on).forEach(k=>{if(k!=='stagec')on[k]=_stagePrev.on[k];});
+    smaDefs=_stagePrev.smaDefs.map(d=>Object.assign({},d));
+    _stagePrev=null;
+  }else{
+    // Restore native SMA 150 default style if it still carries the Focus dot style
+    const fb=(typeof SMA_DEFAULTS!=='undefined'?SMA_DEFAULTS:[]).find(x=>Number(x.n)===150);
+    if(fb)smaDefs.forEach(d=>{if(Number(d.n)===150&&d.pattern==='dot'){d.color=fb.color;d.width=fb.width;d.pattern=fb.pattern;}});
+  }
+  try{chart.removeIndicator({name:'MP_STAGE_CANDLES'});}catch(e){}
+  syncPaneIndsLive();
+  renderSmaRows();syncSmas();
+  drawBases();drawVcp();drawDarvas();drawEmaCross();drawAtrExt();
+  if($('ctype')){$('ctype').disabled=false;$('ctype').title='Chart type';}
+  setType(chartType,false);
+  stageSyncMenuChecks();legend();hideHinfo();syncIndCount();
+  try{chart.resize();}catch(e){}
+  if(save)persistSettings();
+}
+const STAGE_CANDLES_REG=function(){
+  try{klinecharts.registerIndicator({name:'MP_STAGE_CANDLES',shortName:'Stage SMA150',series:'price',precision:2,figures:[],calc:l=>l.map(()=>({})),createTooltipDataSource:BLANK,
+    draw:({ctx,chart:c,xAxis,yAxis})=>{
+      const list=c.getDataList(),vr=c.getVisibleRange();if(!list.length||!vr)return false;
+      const st=stageForList(list),n=list.length;
+      const N=150,sma=new Float64Array(n).fill(NaN);let sum=0;
+      for(let i=0;i<n;i++){
+        sum+=Number(list[i].close)||0;
+        if(i>=N)sum-=Number(list[i-N].close)||0;
+        if(i>=N-1)sma[i]=sum/N;
+      }
+      const from=Math.max(0,vr.from-2),to=Math.min(n,vr.to+2);
+      const d150=(typeof smaDefs!=='undefined'?smaDefs:[]).find(d=>Number(d.n)===150);
+      const lineOn=!d150||!!d150.on;
+      const warmCol=dark?'#a78bfa':'#8b5cf6';
+      ctx.save();
+      ctx.lineCap='round';ctx.lineJoin='round';
+      if(lineOn){
+        // Round-cap micro-dashes -> crisp separated dots, continuous within each stage run
+        ctx.setLineDash([0.1,4.2]);
+        ctx.lineWidth=Math.max(1.5,Math.min(5,Number(d150&&d150.width)||2.5));
+        let i=Math.max(N-1,from);
+        while(i<to){
+          const s=st[i]||0;let j=i;
+          while(j+1<to&&(st[j+1]||0)===s)j++;
+          if(i<=j&&Number.isFinite(sma[i])&&Number.isFinite(sma[j])){
+            ctx.beginPath();
+            for(let q=i;q<=j;q++){
+              const px=xAxis.convertToPixel(q),py=yAxis.convertToPixel(sma[q]);
+              if(q===i)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+            }
+            ctx.strokeStyle=s?stageColor(s):warmCol;
+            ctx.stroke();
+          }
+          i=j+1;
+        }
+        ctx.setLineDash([]);
+      }
+      // Stage-change diamonds placed on the dotted SMA 150 line
+      for(let i=Math.max(1,from);i<to;i++){
+        const s=st[i],prev=st[i-1];
+        if(s>0&&prev>0&&s!==prev&&Number.isFinite(sma[i])){
+          const x=xAxis.convertToPixel(i),y=yAxis.convertToPixel(sma[i]);
+          const r=4.2;
+          ctx.beginPath();ctx.moveTo(x,y-r);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y);ctx.closePath();
+          ctx.fillStyle=stageColor(s);ctx.fill();
+          ctx.lineWidth=1.3;ctx.strokeStyle=dark?'#0b1220':'#ffffff';ctx.stroke();
+        }
+      }
+      ctx.restore();
+      return true;
+    }});}catch(e){}
+};
+/* --- END STAGE DOTTED SMA 150 --- */
+
+/* --- STAGE DOTTED SMA 150 END --- */
 
 /* ---------- theme ---------- */
 function rgb(s){const m=(s||'').match(/[\d.]+/g);return m&&m.length>=3?m.slice(0,3).map(Number):null}
@@ -1962,6 +2196,7 @@ function showHinfo(i,x,y){
       rows.push(['% from MA 50',(er.gainPct>=0?'+':'')+er.gainPct.toFixed(2)+'%',er.gainPct>=0?cUp:cDn]);
     }
   }
+  stageHinfoRows(k).forEach(r=>rows.push(r));
   if(!rows.length){hideHinfo();return;}
   const dt=k.timestamp?fmtTs(k.timestamp):(k.date?fmtISO(k.date):'');
   let html='<div class="hd">'+esc(dt)+'</div>';
@@ -1988,7 +2223,7 @@ function legend(i){
   const cl=d[d.length-1].close;
   const dt=k.timestamp?fmtTs(k.timestamp):(k.date?fmtISO(k.date):'');
   $('lg').innerHTML='<div><span class="dt">'+dt+'</span><span class="m">O</span> '+fmt(k.open)+'<span class="m">H</span> '+fmt(k.high)+'<span class="m">L</span> '+fmt(k.low)+
-    '<span class="m">C</span> '+fmt(k.close)+' <b class="'+c+'">'+sgn(chg,2)+'%</b></div>'+
+    '<span class="m">C</span> '+fmt(k.close)+' <b class="'+c+'">'+sgn(chg,2)+'%</b>'+stageLegendTag(k)+'</div>'+
     '<div class="hl">52w high '+fmt(hi).replace(/\.00$/,'')+' ('+sgn((cl/hi-1)*100,1)+'%) <span style="opacity:.6;font-weight:400">· low '+fmt(lo).replace(/\.00$/,'')+'</span></div>';
 }
 
@@ -2038,6 +2273,7 @@ function setTF(t){
     try{ if(on.ad) IND.ad(); else dropInd('ad'); }catch(e){}
     document.querySelectorAll('#vmode button').forEach(b=>b.classList.toggle('on', b.dataset.v===(on.hve?'hve':(on.vol?'vol':'off'))));
     syncSmas();
+    if(on.stagec){try{applyStageCandles();}catch(e){}}else if(chartType==='hlc'&&!chart.getIndicators({name:'MP_HLC'}).length){try{setType(chartType,false);}catch(e){}}
     drawBases();drawVcp();drawDarvas();drawEmaCross();drawAtrExt();restoreDraw(readSaved());setDrawHidden(readHidden(),false);
     const cur=serializeDraw();hist=[cur];future=[];lastSnap=JSON.stringify(cur);
     applyView();legend();hideHinfo();syncIndCount();
@@ -2052,7 +2288,7 @@ function start(){
   document.querySelectorAll('#tf button').forEach(b=>b.classList.toggle('on',b.dataset.t===tf));
   if(!window.klinecharts){$('chart').innerHTML='<div class="err">Chart library did not load. Check the network and reload.</div>';return;}
   try{const f=window.frameElement;if(f){const vh=window.parent.innerHeight||0;
-    if(vh){const h=Math.max(560,Math.min(Math.round(vh*(((window.parent.innerWidth)||innerWidth)<560?.95:.82)),P.height||760));f.style.height=h+'px';f.setAttribute('height',h);try{const w=f.parentElement,o=w.getBoundingClientRect().height;w.style.marginBottom=(h-o)+'px';}catch(e){}}}}catch(e){}
+    if(vh){const h=Math.max(880,Math.min(Math.round(vh*1.05),940));f.style.height=h+'px';f.setAttribute('height',h);try{const w=f.parentElement,o=w.getBoundingClientRect().height;w.style.marginBottom=(h-o)+'px';}catch(e){}}}}catch(e){}
   const bench=(I&&I.benchmark)||'index';
   /* --- HVE/HVY/HVQ VOLUME START (browser-only indicator, no impact on scans) --- */
   try{klinecharts.registerIndicator({name:'MP_HVE_VOL',shortName:'Vol M',series:'normal',precision:0,
@@ -2392,6 +2628,7 @@ function start(){
       ];
     }});}catch(e){}
   /* --- ATR% MULTIPLE FROM MA END --- */
+  STAGE_CANDLES_REG();
   chart=klinecharts.init('chart');chart.setTimezone('Asia/Kolkata');chart.setStyles(chartStyles());
   chart.setSymbol({ticker:P.symbol,pricePrecision:2,volumePrecision:0});chart.setPeriod({span:1,type:PERIOD[tf]});
   chart.setLocale('en-US');
@@ -2406,7 +2643,9 @@ function start(){
   chart.setDataLoader({getBars:({callback})=>callback(data)});
   // --- INDICATOR MENU START (rollback-safe) ---
   renderSmaRows();
+  wrapSma150ForStage();
   syncSmas();
+  wrapStageIndsForOrder();
   if(on.vol) IND.vol();
   if(on.hve) IND.hve();
   if(on.rs) IND.rs();
@@ -2416,10 +2655,12 @@ function start(){
   _ic('i_cross',on.cross); _ic('i_rs',on.rs); _ic('i_vcp',on.vcp); _ic('i_base',on.base); _ic('i_darvas',on.darvas);
   _ic('i_ema1020',on.ema1020); _ic('i_ema2050',on.ema2050); _ic('i_ema50200',on.ema50200); _ic('i_ad',on.ad);
   _ic('i_atrext',on.atrext);
+  _ic('i_stagec',on.stagec);
   document.querySelectorAll('#vmode button').forEach(b=>b.classList.toggle('on', b.dataset.v===(on.hve?'hve':(on.vol?'vol':'off'))));
   syncIndCount();
   // --- INDICATOR MENU END ---
   setType(chartType,false);
+  if(on.stagec){ try{ const _sv=loadSettings(); const _keep=!!(_sv&&_sv.on&&_sv.on.stagec===true); enterStageFocus(false,_keep); }catch(e){} }
   chart.subscribeAction('onCrosshairChange',c=>{
     if(!c||c.x==null){legend();hideHinfo();return;}
     let i;
@@ -2461,6 +2702,14 @@ function start(){
   bindCheck('i_base','base',function(){ drawBases(); });
   bindCheck('i_darvas','darvas',function(){ drawDarvas(); });
   bindCheck('i_atrext','atrext',function(){ drawAtrExt(); hideHinfo(); });
+  const _scb=$('i_stagec'); if(_scb) _scb.addEventListener('change',function(){ if(this.checked) enterStageFocus(true,false); else exitStageFocus(true); });
+  const _si=$('stage_info'); if(_si) _si.addEventListener('click',function(e){
+    e.stopPropagation(); e.preventDefault();
+    const h=$('stageHelp'); if(!h) return;
+    const open=h.style.display==='none'||!h.style.display;
+    h.style.display=open?'block':'none';
+    _si.setAttribute('aria-expanded',open?'true':'false');
+  });
   const _ai=$('atrext_info'); if(_ai) _ai.addEventListener('click',function(e){
     e.stopPropagation(); e.preventDefault();
     const h=$('atrextHelp'); if(!h) return;
