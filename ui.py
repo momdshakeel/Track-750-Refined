@@ -1218,7 +1218,7 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
    <div class="indsec" id="stageSec">
     <div class="irow" style="gap:6px"><label style="flex:1"><input type="checkbox" id="i_stagec"><span class="sw" style="background:#2563eb"></span>Stage Dotted SMA 150</label><button type="button" id="stage_info" title="About Weinstein Stage (our Stage rule)" aria-label="About Weinstein Stage" aria-expanded="false" style="width:18px;height:18px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--muted);font:700 10px Inter,system-ui,sans-serif;line-height:1;cursor:pointer;padding:0;flex:0 0 18px">i</button></div>
     <div class="atrext-help" id="stageHelp" style="display:none">
-<div class="ah-h">Our scanner Stage formula — applied to every day</div><div class="ah-r"><b>Reference MA:</b> 150-day SMA (~30-week MA). <b>Slope:</b> 150-SMA change over last <code>30</code> sessions; <code>±1%</code> = flat. <b>Prior slope:</b> 150-SMA change over the <code>80</code> sessions before that.</div><div class="ah-r"><b style="color:#16a34a">Stage 2 · Green:</b> Close &gt; SMA150 and slope &gt; +1%.<br><b style="color:#dc2626">Stage 4 · Red:</b> Close &lt; SMA150 and (slope &lt; −1% or Close &gt;20% below SMA150).<br><b style="color:#2563eb">Stage 1 · Blue:</b> otherwise, prior slope &lt; −1% (or prior flat &amp; price in lower 50% of 52w range).<br><b style="color:#d97706">Stage 3 · Orange:</b> otherwise, prior slope &gt; +1% (or prior flat &amp; price in upper 50% of 52w range).</div><div class="ah-r"><b>History &amp; warmup:</b> Each bar is classified using only data available on that day (no future leak). First ~260 sessions are warmup (<code>0</code>) and have no stage color. On <b>W/M</b> bars show the daily stage as of that bar’s last trading day — <b>D is cleanest</b>. Header <i>Stage</i> pill is from the saved scanner date; chart colors &amp; hover use each bar’s own date.</div><div class="ah-r"><b>Stage-colored Dotted SMA 150:</b><br><b>Candles keep their 100% original colors</b> (normal green/red bars or candles — never recolored by stage). The <b>SMA 150 dotted line</b> is what takes stage colors: <b style="color:#2563eb">Blue = S1 Basing</b>, <b style="color:#16a34a">Green = S2 Advancing</b>, <b style="color:#d97706">Orange = S3 Topping</b>, <b style="color:#dc2626">Red = S4 Declining</b> (stays purple only during the first ~260 warmup days). Small diamonds <b>on the dotted line</b> mark exact days the stage changed.</div><div class="ah-r"><b>Your indicators stay on across stocks:</b> When you first switch Stage ON, other overlays and extra SMAs are briefly paused for a clean view — then <b>any indicator, overlay, or SMA you turn on yourself stays ON when you change stock/symbol</b> (and on reload). Chart type (HLC / candles) is also kept, and candle colors stay original. Turning Stage OFF hides the dotted line and restores your prior settings. Hover any bar (or check top-left legend) for its Stage.</div><div class="ah-dim">Browser-only calculation on already-loaded chart bars. Never changes scanner Stage, scores, scans or portfolios. Default ON.</div>
+<div class="ah-h">Our scanner Stage formula — applied to every day</div><div class="ah-r"><b>Reference MA:</b> 150-day SMA (~30-week MA). <b>Slope:</b> 150-SMA change over last <code>30</code> sessions; <code>±1%</code> = flat. <b>Prior slope:</b> 150-SMA change over the <code>80</code> sessions before that.</div><div class="ah-r"><b style="color:#16a34a">Stage 2 · Green:</b> Close &gt; SMA150 and slope &gt; +1%.<br><b style="color:#dc2626">Stage 4 · Red:</b> Close &lt; SMA150 and (slope &lt; −1% or Close &gt;20% below SMA150).<br><b style="color:#2563eb">Stage 1 · Blue:</b> otherwise, prior slope &lt; −1% (or prior flat &amp; price in lower 50% of 52w range).<br><b style="color:#d97706">Stage 3 · Orange:</b> otherwise, prior slope &gt; +1% (or prior flat &amp; price in upper 50% of 52w range).</div><div class="ah-r"><b>History &amp; warmup:</b> Each bar is classified using only data available on that day (no future leak). First ~260 sessions are warmup (<code>0</code>) and have no stage color. On <b>W/M</b> bars show the daily stage as of that bar’s last trading day — <b>D is cleanest</b>. Header <i>Stage</i> pill is from the saved scanner date; chart colors &amp; hover use each bar’s own date.</div><div class="ah-r"><b>Stage-colored Dotted SMA 150:</b><br><b>Candles keep their 100% original colors</b> (normal green/red bars or candles — never recolored by stage). The <b>SMA 150 dotted line</b> is what takes stage colors: <b style="color:#2563eb">Blue = S1 Basing</b>, <b style="color:#16a34a">Green = S2 Advancing</b>, <b style="color:#d97706">Orange = S3 Topping</b>, <b style="color:#dc2626">Red = S4 Declining</b> (stays purple only during the first ~260 warmup days). Small diamonds <b>on the dotted line</b> mark exact days the stage changed.</div><div class="ah-r"><b>Default ON indicators:</b> SMA 10/20/50/200, EMA Cross 10/20, EMA Cross 20/50, EMA Cross 50/200, VCP Pivot Box, Darvas Box, Base Marker and Stage Dotted SMA 150 - with original candle colors and an auto-fit price scale (tight symmetric margins, never stretched down to 0). <b>Your indicators stay on across stocks:</b> <b>any indicator, overlay, or SMA you turn on or off stays that way when you change stock/symbol</b> (and on reload). Chart type (HLC / candles) is also kept, and candle colors stay original. Turning Stage OFF hides the dotted line and restores your prior settings. Hover any bar (or check top-left legend) for its Stage.</div><div class="ah-dim">Browser-only calculation on already-loaded chart bars. Never changes scanner Stage, scores, scans or portfolios. Default ON.</div>
     </div>
    </div>
    <div class="isep"></div>
@@ -1281,7 +1281,7 @@ const SMA_DEFAULTS=[
 const SMA_WIDTHS=['1','1.5','2','2.5','3','4','5'];
 const SMA_PATTERNS=[['solid','Solid'],['dash','Dashed'],['dot','Dotted']];
 let smaDefs=SMA_DEFAULTS.map(x=>Object.assign({},x));
-const on={vol:false,hve:true,rs:true,vcp:true,base:true,darvas:true,cross:true,ema1020:true,ema2050:true,ema50200:true,ad:false,atrext:false,stagec:true}; // HVE/HVY/HVQ default
+const on={vol:false,hve:false,rs:false,vcp:true,base:true,darvas:true,cross:false,ema1020:true,ema2050:true,ema50200:true,ad:false,atrext:false,stagec:true}; // default ON: SMA 10/20/50/200, EMA crosses, VCP, Darvas, Base, Stage SMA 150
 function activeSmas(){return smaDefs.filter(d=>d.on);}
 function indCount(){let n=activeSmas().length; if(on.cross)n++; if(on.ema1020)n++; if(on.ema2050)n++; if(on.ema50200)n++; if(on.rs)n++; if(on.vcp)n++; if(on.base)n++; if(on.darvas)n++; if(on.vol||on.hve)n++; if(on.ad)n++; if(on.atrext)n++; if(on.stagec)n++; return n;}
 function syncIndCount(){const el=$('indcount'); if(el) el.textContent='('+indCount()+')'; const b=$('indbtn'); if(b) b.classList.toggle('on',indCount()>0); }
@@ -1365,7 +1365,7 @@ let chart=null,tf='D',rng=RLIST.includes(P.range)?P.range:'1Y',chartType='hlc',v
 let drawHidden=false,activeTool=null,hist=[],future=[],lastSnap='';
 
 /* --- PERSISTENT CHART SETTINGS START (rollback-safe) --- */
-const SETTINGS_KEY='mpChartSettings:v1';
+const SETTINGS_KEY='mpChartSettings:v2';
 function loadSettings(){ try{ const v=JSON.parse(localStorage.getItem(SETTINGS_KEY)||'null'); return (v&&typeof v==='object')?v:{}; }catch(e){ return {}; } }
 function saveSettings(patch){ try{ const cur=loadSettings(); localStorage.setItem(SETTINGS_KEY, JSON.stringify(Object.assign({},cur,patch||{}))); }catch(e){} }
 function normSmaDef(d,fallback){
@@ -1577,7 +1577,33 @@ function wrapStageIndsForOrder(){
 
 /* --- STAGE DOTTED SMA 150: original candles + stage-colored dotted SMA 150 (browser-only) --- */
 let _stagePrev=null;
-const STAGE_FOCUS_PAUSE=['vol','hve','rs','vcp','base','darvas','cross','ema1020','ema2050','ema50200','ad','atrext'];
+const STAGE_FOCUS_PAUSE=['vol','hve','rs','cross','ad','atrext']; // extra panes/cross markers not in default ON set
+const STAGE_DEFAULT_OVERLAYS=['vcp','base','darvas','ema1020','ema2050','ema50200'];
+const STAGE_DEFAULT_SMAS=[10,20,50,150,200];
+function applyPriceAutoFit(){
+  if(!chart)return;
+  try{
+    chart.overrideYAxis({
+      paneId:'candle_pane',
+      gap:{top:18,bottom:18},
+      createRange:({defaultRange})=>{
+        const r=Object.assign({},defaultRange);
+        let from=r.realFrom,to=r.realTo;
+        if(!(Number.isFinite(from)||Number.isFinite(to))){return r;}
+        if(!(to>from)){to=from+1;}
+        const span=to-from;
+        let h=400;
+        try{const cp=chart.getDrawPaneById('candle_pane');const b=cp&&cp.getBounding();if(b&&b.height>0)h=b.height;}catch(e){}
+        const bottomRate=18/h;
+        // clamp so the post-gap bottom (from - span*bottomRate) is never negative
+        if(from<span*bottomRate){from=span*bottomRate;}
+        r.realFrom=from;r.realTo=to;r.realRange=to-from;r.range=to-from;
+        r.displayFrom=from;r.displayTo=to;r.displayRange=to-from;
+        return r;
+      }
+    });
+  }catch(e){}
+}
 function stageSyncMenuChecks(){
   const m={i_cross:'cross',i_ema1020:'ema1020',i_ema2050:'ema2050',i_ema50200:'ema50200',i_rs:'rs',i_vcp:'vcp',i_base:'base',i_darvas:'darvas',i_ad:'ad',i_atrext:'atrext',i_stagec:'stagec'};
   Object.keys(m).forEach(id=>{const el=$(id);if(el)el.checked=!!on[m[id]];});
@@ -1609,9 +1635,10 @@ function applyStageCandles(){
   try{smaDefs.forEach(d=>{if(Number(d.n)===150){chart.removeIndicator({id:'sma_'+d.id,paneId:'candle_pane'});chart.removeIndicator({name:'MA',id:'sma_'+d.id});}});}catch(e){}
   try{(chart.getIndicators({name:'MA'})||[]).forEach(mi=>{if(mi.calcParams&&Number(mi.calcParams[0])===150){try{chart.removeIndicator({id:mi.id,paneId:mi.paneId});}catch(e){}}});}catch(e){}
   try{chart.removeIndicator({name:'MP_STAGE_CANDLES'});}catch(e){}
-  if(!on.stagec)return;
+  if(!on.stagec){applyPriceAutoFit();return;}
   try{chart.createIndicator({name:'MP_STAGE_CANDLES',paneId:'candle_pane',createTooltipDataSource:BLANK},true);}catch(e){}
   try{chart.resize();}catch(e){}
+  applyPriceAutoFit();
 }
 function syncPaneIndsLive(){
   ['vol','hve','rs','ad','cross'].forEach(k=>{try{dropInd(k);}catch(e){}});
@@ -1634,12 +1661,13 @@ function enterStageFocus(save,preserve){
     smaDefs.forEach(d=>{if(Number(d.n)===150){has150=true;d.on=true;}});
     if(!has150)smaDefs.push({n:150,on:true,color:'#8b5cf6',width:2.5,pattern:'dot',id:'sma150_stagefocus',builtin:false});
   }else{
-    // Fresh Focus entry: snapshot prior settings, then give a clean Focus view.
+    // Fresh Focus entry: snapshot prior settings, then apply the default ON indicator set.
     _stagePrev={on:Object.assign({},on),smaDefs:smaDefs.map(d=>Object.assign({},d))};
     STAGE_FOCUS_PAUSE.forEach(k=>{on[k]=false;});
-    let has150=false;
-    smaDefs.forEach(d=>{d.on=(Number(d.n)===150);if(d.on){has150=true;d.color='#8b5cf6';d.width=2.5;d.pattern='dot';}});
-    if(!has150)smaDefs.push({n:150,on:true,color:'#8b5cf6',width:2.5,pattern:'dot',id:'sma150_stagefocus',builtin:false});
+    STAGE_DEFAULT_OVERLAYS.forEach(k=>{on[k]=true;});
+    smaDefs.forEach(d=>{d.on=STAGE_DEFAULT_SMAS.includes(Number(d.n));});
+    STAGE_DEFAULT_SMAS.forEach(n=>{if(!smaDefs.some(d=>Number(d.n)===n)){const fb=SMA_DEFAULTS.find(x=>Number(x.n)===n);if(fb)smaDefs.push(Object.assign({},fb));}});
+    smaDefs.forEach(d=>{if(Number(d.n)===150){d.color='#8b5cf6';d.width=2.5;d.pattern='dot';}});
   }
   syncPaneIndsLive();
   try{chart.removeOverlay({groupId:'mpAtrExt'});}catch(e){}
@@ -1670,6 +1698,7 @@ function exitStageFocus(save){
   setType(chartType,false);
   stageSyncMenuChecks();legend();hideHinfo();syncIndCount();
   try{chart.resize();}catch(e){}
+  applyPriceAutoFit();
   if(save)persistSettings();
 }
 const STAGE_CANDLES_REG=function(){
@@ -2276,7 +2305,7 @@ function setTF(t){
     if(on.stagec){try{applyStageCandles();}catch(e){}}else if(chartType==='hlc'&&!chart.getIndicators({name:'MP_HLC'}).length){try{setType(chartType,false);}catch(e){}}
     drawBases();drawVcp();drawDarvas();drawEmaCross();drawAtrExt();restoreDraw(readSaved());setDrawHidden(readHidden(),false);
     const cur=serializeDraw();hist=[cur];future=[];lastSnap=JSON.stringify(cur);
-    applyView();legend();hideHinfo();syncIndCount();
+    applyView();applyPriceAutoFit();legend();hideHinfo();syncIndCount();
   },160);
 }
 
@@ -2629,7 +2658,7 @@ function start(){
     }});}catch(e){}
   /* --- ATR% MULTIPLE FROM MA END --- */
   STAGE_CANDLES_REG();
-  chart=klinecharts.init('chart');chart.setTimezone('Asia/Kolkata');chart.setStyles(chartStyles());
+  chart=klinecharts.init('chart');chart.setTimezone('Asia/Kolkata');chart.setStyles(chartStyles());applyPriceAutoFit();
   chart.setSymbol({ticker:P.symbol,pricePrecision:2,volumePrecision:0});chart.setPeriod({span:1,type:PERIOD[tf]});
   chart.setLocale('en-US');
   chart.setFormatter({formatDate:({timestamp,template,type})=>{
