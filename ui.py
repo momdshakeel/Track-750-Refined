@@ -1080,6 +1080,7 @@ color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent)}
 .rsp .k{opacity:.6;margin-left:7px;margin-right:2px}
 #tb{display:flex;flex-direction:column;gap:4px}
 #bar,#chips{display:flex;align-items:center;gap:8px;overflow:visible;white-space:nowrap;position:relative;flex-wrap:wrap}
+#symlabel{font-weight:700;}
 @media(min-width:1000px){#tb{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 6px}#bar,#chips{display:contents}}
 .fsbtn{appearance:none;border:1px solid var(--line);background:transparent;color:var(--fg);font:inherit;font-size:11.5px;padding:5px 10px;border-radius:8px;cursor:pointer;white-space:nowrap;flex:none;margin-left:auto}
 .fsbtn:hover{background:var(--soft)}
@@ -1169,6 +1170,7 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
 <div id="hd"></div>
 <div id="tb">
 <div id="bar">
+<span id="symlabel"></span>
  <div class="seg" id="tf"><button type="button" data-t="D">D</button><button type="button" data-t="W">W</button><button type="button" data-t="M">M</button></div>
  <select id="ctype" title="Chart type"><option value="candle_solid">Candles</option><option value="candle_up_stroke">Hollow</option><option value="ohlc">OHLC bars</option><option value="hlc" selected>HLC bars</option><option value="area">Line</option></select>
  <div class="seg"><button type="button" id="zin" title="Zoom in">+</button><button type="button" id="zout" title="Zoom out">−</button></div>
@@ -1266,6 +1268,7 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
 <script src="__KLINE_SRC__"></script>
 <script>
 const P=__PAYLOAD__;
+var symLab=document.getElementById('symlabel');if(symLab&&P.symbol)symLab.textContent=P.symbol;
 const I=P.info||null;
 const $=id=>document.getElementById(id);
 const SPANS={D:{'3M':63,'6M':126,'1Y':252,'2Y':504,'5Y':1260},W:{'3M':13,'6M':26,'1Y':52,'2Y':104,'5Y':260},M:{'3M':3,'6M':6,'1Y':12,'2Y':24,'5Y':60}};
