@@ -2316,8 +2316,13 @@ function start(){
   if($('ctype')) $('ctype').value=chartType;
   document.querySelectorAll('#tf button').forEach(b=>b.classList.toggle('on',b.dataset.t===tf));
   if(!window.klinecharts){$('chart').innerHTML='<div class="err">Chart library did not load. Check the network and reload.</div>';return;}
-  try{const f=window.frameElement;if(f){const vh=window.parent.innerHeight||0;
-    if(vh){const h=Math.max(880,Math.min(Math.round(vh*1.05),940));f.style.height=h+'px';f.setAttribute('height',h);try{const w=f.parentElement,o=w.getBoundingClientRect().height;w.style.marginBottom=(h-o)+'px';}catch(e){}}}}catch(e){}
+  try{const f=window.frameElement;if(f){
+    const pf=(window.parent&&window.parent.frameElement)||null;
+    let avail=0;
+    try{const pr=pf&&pf.getBoundingClientRect?pf.getBoundingClientRect():{height:0};if(pr&&pr.height)avail=pr.height;}catch(e){}
+    if(!avail){avail=(window.parent&&window.parent.innerHeight)||window.innerHeight||0;}
+    if(avail){const h=Math.min(Math.max(Math.round(avail*1.05),480),940);f.style.height=h+'px';f.setAttribute('height',h);try{const w=f.parentElement,o=w.getBoundingClientRect().height;w.style.marginBottom=(h-o)+'';}catch(e){}}
+  }}catch(e){}
   const bench=(I&&I.benchmark)||'index';
   /* --- HVE/HVY/HVQ VOLUME START (browser-only indicator, no impact on scans) --- */
   try{klinecharts.registerIndicator({name:'MP_HVE_VOL',shortName:'Vol M',series:'normal',precision:0,
@@ -2813,7 +2818,7 @@ function fsApplyFrameSize(big){
       const baseH=parseInt(mpOldFrameH,10)||760;
       const avail=Math.round(ph-top-16);
       const target=Math.round(ph*0.92);
-      const h=Math.max(baseH, avail, target, 560);
+      const h=Math.max(baseH, avail, target, 480);
       f.style.height=h+'px'; f.setAttribute('height',String(h));
       if(w){ const o=w.getBoundingClientRect().height; w.style.marginBottom=Math.max(0,h-o)+'px'; }
       try{ f.scrollIntoView({block:'start',behavior:'instant'}); }catch(e){}
