@@ -2379,28 +2379,17 @@ def _show_symbol_chart_dialog(symbol: str) -> None:
         st.session_state["_chart_context_label"] = "All rated stocks"
     index = context.index(symbol)
     context_label = st.session_state.get("_chart_context_label") or "Rated stocks"
+    # Top row controls removed from view (prev/next/watchlist removed; symbol+fundamentals moved into chart toolbar).
+    # Keep hidden selectbox/launcher in DOM so chart toolbar icons can trigger them.
+    st.markdown("""<style>
+    div.st-key-chart-toolbar{position:absolute!important;left:-99999px!important;top:auto!important;width:1px!important;height:1px!important;overflow:hidden!important;opacity:0!important;pointer-events:auto!important;}
+    </style>""", unsafe_allow_html=True)
     with st.container(key="chart-toolbar"):
-        c_pick, c_prev, c_next, c_wl, c_fund = st.columns([4.0, 0.48, 0.48, 0.48, 0.56], gap="small", vertical_alignment="center")
-        with c_pick:
-            st.selectbox("Switch stock", rated_symbols, key="_chart_symbol_pick",
-                         format_func=_chart_option, label_visibility="collapsed",
-                         placeholder="Search symbol/company...", on_change=_chart_pick_changed)
-        with c_prev:
-            st.button("<", key="chart_prev", use_container_width=True, disabled=index <= 0,
-                      on_click=_chart_step, args=(-1,), help=f"Previous stock in {context_label}")
-        with c_next:
-            st.button(">", key="chart_next", use_container_width=True,
-                      disabled=index >= len(context) - 1,
-                      on_click=_chart_step, args=(1,), help=f"Next stock in {context_label}")
-        with c_wl:
-            _in_wl = wl.is_saved(symbol, st.session_state.get("watchlist_symbols"))
-            st.button("?" if _in_wl else "?", key=f"chart_wl_{symbol}",
-                      use_container_width=True,
-                      help=("Remove from watchlist" if _in_wl else "Add to watchlist"),
-                      on_click=_toggle_watchlist_symbol, args=(symbol,))
-        with c_fund:
-            fp.render_launcher(symbol, context="chart_dialog", inline=True)
-    st.caption(f"{context_label} | {index + 1} of {len(context)}")
+        st.selectbox("Switch stock", rated_symbols, key="_chart_symbol_pick",
+                     format_func=_chart_option, label_visibility="collapsed",
+                     placeholder="Search symbol/company...", on_change=_chart_pick_changed)
+        fp.render_launcher(symbol, context="chart_dialog", inline=True)
+    # (prev/next/watchlist removed per toolbar redesign)
     # --- CHART STOCK SWITCHER END ---
 
     period = "5y"  # fetched once; D/W/M and the range buttons work in the browser
