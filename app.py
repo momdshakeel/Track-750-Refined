@@ -24,7 +24,6 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 import numpy as np
 import streamlit as st
-import streamlit.components.v1 as components
 import altair as alt
 import requests
 
@@ -2345,14 +2344,6 @@ def _chart_step(delta: int) -> None:
         st.session_state["_chart_symbol_pick"] = symbol
 
 
-def _chart_prev(context=None) -> None:
-    _chart_step(-1)
-
-
-def _chart_next(context=None) -> None:
-    _chart_step(1)
-
-
 def _toggle_watchlist_symbol(symbol: str) -> None:
     items, added = wl.toggle_symbol(symbol)
     st.session_state["watchlist_symbols"] = items
@@ -2388,46 +2379,65 @@ def _show_symbol_chart_dialog(symbol: str) -> None:
         st.session_state["_chart_context_label"] = "All rated stocks"
     index = context.index(symbol)
     context_label = st.session_state.get("_chart_context_label") or "Rated stocks"
-    # Top row controls removed from view; symbol+fundamentals moved into chart toolbar.
-    # Keep selectbox/launcher + hidden prev/next in DOM so chart toolbar icons / keyboard can trigger them.
+    # Hidden launchers: chart toolbar icons trigger these (no visible search/header row).
     st.markdown("""<style>
-    /* Hidden launchers (symbol/fundamentals triggered by chart toolbar icons). No extra visible search header. */
     div.st-key-chart-toolbar:not(.mp-show){position:fixed!important;left:-99999px!important;top:0!important;width:520px!important;height:auto!important;overflow:hidden!important;opacity:0!important;pointer-events:auto!important;z-index:1!important;}
     div.st-key-chart-toolbar.mp-show{position:fixed!important;left:50%!important;top:72px!important;transform:translateX(-50%)!important;width:min(520px,92vw)!important;height:auto!important;overflow:visible!important;opacity:1!important;pointer-events:auto!important;margin:0 !important;padding:10px 12px !important;z-index:1000002!important;background:#fff!important;border:1px solid #d6deea!important;border-radius:12px!important;box-shadow:0 10px 28px rgba(15,23,42,.18)!important;}
     div.st-key-chart-toolbar.mp-show [data-testid="stSelectbox"]{max-width:none!important;}
-    /* Hide nav/fund launchers in symbol picker popup (triggered by chart icons). */
+    div.st-key-chart-toolbar.mp-show [class*="st-key-chart_wl_"],
     div.st-key-chart-toolbar.mp-show [class*="st-key-mpf_open_"]{display:none!important;}
     div.st-key-chart-toolbar div.st-key-chart-nav{display:none !important;}
     </style>""", unsafe_allow_html=True)
     with st.container(key="chart-toolbar"):
-        st.selectbox("Switch stock", rated_symbols, key="_chart_symbol_pick",
-                     format_func=_chart_option, label_visibility="collapsed",
-                     placeholder="Search symbol/company...", on_change=_chart_pick_changed)
-        fp.render_launcher(symbol, context="chart_dialog", inline=True)
-        with st.container(key="chart-nav"):
-            nav_cols = st.columns(2)
-            with nav_cols[0]:
-                st.button("< Prev", key="chart_prev", width="stretch",
-                          disabled=(index == 0), on_click=_chart_prev, kwargs={"context": context})
-            with nav_cols[1]:
-                st.button("Next >", key="chart_next", width="stretch",
-                          disabled=(index >= len(context) - 1), on_click=_chart_next, kwargs={"context": context})
-    # compact searchable switcher above chart; nav/fundamentals triggered programmatically too
-    # Bridge: chart iframe posts messages / keyboard nav triggers hidden prev-next buttons.
+        c_pick, c_prev, c_next, c_wl, c_fund = st.columns([4.0, 0.48, 0.48, 0.48, 0.56], gap="small", vertical_alignment="center")
+        with c_pick:
+            st.selectbox("Switch stock", rated_symbols, key="_chart_symbol_pick",
+                         format_func=_chart_option, label_visibility="collapsed",
+                         placeholder="Search symbol/company...", on_change=_chart_pick_changed)
+        with c_prev:
+            st.button("<", key="chart_prev", use_container_width=True, disabled=index <= 0,
+                      on_click=_chart_step, args=(-1,), help=f"Previous stock in {context_label}")
+        with c_next:
+            st.button(">", key="chart_next", use_container_width=True,
+                      disabled=index >= len(context) - 1,
+                      on_click=_chart_step, args=(1,), help=f"Next stock in {context_label}")
+        with c_wl:
+            _in_wl = wl.is_saved(symbol, st.session_state.get("watchlist_symbols"))
+            st.button("★" if _in_wl else "☆", key=f"chart_wl_{symbol}",
+                      use_container_width=True,
+                      help=("Remove from watchlist" if _in_wl else "Add to watchlist"),
+                      on_click=_toggle_watchlist_symbol, args=(symbol,))
+        with c_fund:
+            fp.render_launcher(symbol, context="chart_dialog", inline=True)
+    # Bridge: chart iframe toolbar icons / keyboard -> hidden controls
     components.html("""
     <script>
     (function(){
       const P = window.parent;
+      function realClick(el){
+        if(!el) return false;
+        const r = el.getBoundingClientRect();
+        const x = r.left + Math.min(10, Math.max(0, r.width/2));
+        const y = r.top + Math.min(10, Math.max(0, r.height/2));
+        const opts = {bubbles:true,cancelable:true,view:P,clientX:x,clientY:y,button:0,buttons:1};
+        try{ el.dispatchEvent(new PointerEvent('pointerdown', opts)); }catch(e){}
+        try{ el.dispatchEvent(new MouseEvent('mousedown', opts)); }catch(e){}
+        try{ el.dispatchEvent(new PointerEvent('pointerup', {...opts,buttons:0})); }catch(e){}
+        try{ el.dispatchEvent(new MouseEvent('mouseup', {...opts,buttons:0})); }catch(e){}
+        try{ el.dispatchEvent(new MouseEvent('click', {...opts,buttons:0})); }catch(e){}
+        try{ el.click(); }catch(e){}
+        return true;
+      }
       function clickNav(which){
         try{
           const doc = P.document;
-          const btns = [...doc.querySelectorAll('div.st-key-chart-nav button')];
+          const btns = [...doc.querySelectorAll('div.st-key-chart-toolbar button')];
           const wantPrev = which === 'prev';
           const btn = btns.find(b=>{
             const t=(b.innerText||b.getAttribute('aria-label')||'').replace(/[ \t\n\r]+/g,' ').trim().toLowerCase();
             return wantPrev ? (t.includes('prev') || t==='<' || t==='‹') : (t.includes('next') || t==='>' || t==='›');
           });
-          if(btn){ btn.click(); return true; }
+          if(btn){ realClick(btn); return true; }
         }catch(e){}
         return false;
       }
@@ -2440,57 +2450,38 @@ def _show_symbol_chart_dialog(symbol: str) -> None:
             bar.classList.add('mp-show'); bar.classList.remove('mp-hidden');
             bar.style.cssText = 'position:fixed!important;left:50%!important;top:72px!important;transform:translateX(-50%)!important;width:min(520px,92vw)!important;height:auto!important;overflow:visible!important;opacity:1!important;pointer-events:auto!important;margin:0!important;padding:10px 12px!important;z-index:1000002!important;background:#fff!important;border:1px solid #d6deea!important;border-radius:12px!important;box-shadow:0 10px 28px rgba(15,23,42,.18)!important;display:block!important;';
           }
-          // Find the Switch stock combobox specifically
-          const combo = (bar && bar.querySelector('input[role="combobox"]'))
-            || dialog.querySelector('[aria-label="Switch stock"] input[role="combobox"]')
-            || [...dialog.querySelectorAll('input[role="combobox"]')].find(i=> (i.getAttribute('aria-label')||'').toLowerCase().includes('switch stock'))
-            || dialog.querySelector('input[role="combobox"]');
-          // Find the Open button associated with switch stock (inside same toolbar/dialog area)
-          const scope = (bar && bar.contains(combo)) ? bar : (combo ? combo.closest('[data-testid="stSelectbox"]')?.parentElement || dialog : dialog);
-          const openBtn = [...(scope||dialog).querySelectorAll('button')].find(b=>{
+          const scope = bar || dialog;
+          const openBtn = [...scope.querySelectorAll('button'), ...dialog.querySelectorAll('button')].find(b=>{
             const t=(b.getAttribute('aria-label')||b.innerText||'').replace(/[ \t\n\r]+/g,' ').trim().toLowerCase();
-            if(t !== 'open') return false;
             const r=b.getBoundingClientRect();
-            return r.width>0 && r.height>0;
-          }) || [...dialog.querySelectorAll('button')].find(b=>{
-            const t=(b.getAttribute('aria-label')||b.innerText||'').replace(/[ \t\n\r]+/g,' ').trim().toLowerCase();
-            return t==='open' && b.getBoundingClientRect().width>0;
+            return t==='open' && r.width>0 && r.height>0;
           });
-          if(openBtn){ realClick(openBtn); setTimeout(()=>{ try{ if(combo){ combo.focus(); combo.click(); } }catch(e){} }, 120); return true; }
-          if(combo){ realClick(combo); combo.focus(); combo.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true})); return true; }
-          return false;
-        }catch(e){ return false; }
+          const inp = scope.querySelector('input[role="combobox"]') || dialog.querySelector('input[role="combobox"]');
+          if(openBtn){ realClick(openBtn); setTimeout(()=>{ try{ if(inp){ inp.focus(); inp.click(); inp.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true})); } }catch(e){} }, 120); return true; }
+          if(inp){ realClick(inp); inp.focus(); inp.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true})); return true; }
+        }catch(e){}
+        return false;
       }
-      P.__mpChartBridgeVersion = 5;
       function clickFundamental(){
         try{
           const doc = P.document;
           const dialog = doc.querySelector('[data-testid="stDialog"]') || doc;
-          // Click visible Fundamentals button in chart dialog
           const btns = [...dialog.querySelectorAll('button')].filter(b=>{
             const t=(b.innerText||b.getAttribute('aria-label')||b.title||'').replace(/[ \t\n\r]+/g,' ').trim().toLowerCase();
             if(!t.includes('fundamental')) return false;
             if(b.closest('div.st-key-chart-nav')) return false;
-            const r=b.getBoundingClientRect();
-            return r.width>0 && r.height>0;
+            return true;
           });
-          // prefer explicit "Fundamentals" text button
-          const btn = btns.find(b=>((b.innerText||b.getAttribute('aria-label')||'').replace(/[ \t\n\r]+/g,' ').trim().toLowerCase())==='fundamentals') || btns[0];
-          if(btn){ return realClick(btn); }
-          // fallback: click fundamentals launcher even if hidden offscreen
-          const any = [...dialog.querySelectorAll('button')].find(b=>{
-            const t=(b.innerText||b.getAttribute('aria-label')||b.title||'').replace(/[ \t\n\r]+/g,' ').trim().toLowerCase();
-            return t.includes('fundamental') && !b.closest('div.st-key-chart-nav');
-          });
-          if(any){ try{ any.click(); }catch(e){} return true; }
+          const visible = btns.find(b=>{ const r=b.getBoundingClientRect(); return r.width>0 && r.height>0; });
+          const btn = visible || btns[0];
+          if(btn){ try{ btn.click(); }catch(e){} return true; }
         }catch(e){}
         return false;
       }
-      // Expose direct-call hooks for chart iframe (same-origin).
       P.__mpChartFocusSymbol = focusSymbol;
       P.__mpChartOpenFundamentals = clickFundamental;
       P.__mpChartNav = clickNav;
-      // Always (re)bind latest handlers so old bridge versions don't block fixes.
+      P.__mpChartBridgeVersion = 6;
       if (P.__mpChartBridgeHandler) P.removeEventListener('message', P.__mpChartBridgeHandler);
       P.__mpChartBridgeHandler = (ev)=>{
         const d = ev && ev.data || {};
@@ -2501,12 +2492,11 @@ def _show_symbol_chart_dialog(symbol: str) -> None:
         if(d.action === 'fundamentals') clickFundamental();
       };
       P.addEventListener('message', P.__mpChartBridgeHandler);
-      // keep toolbar hidden by default (only shown when symbol icon asks)
       try{
         const bar=P.document.querySelector('div.st-key-chart-toolbar');
         if(bar && !bar.classList.contains('mp-show')) {
           bar.classList.add('mp-hidden');
-          bar.style.position='fixed'; bar.style.left='-99999px'; bar.style.top='0'; bar.style.width='1px'; bar.style.height='1px'; bar.style.opacity='0'; bar.style.overflow='hidden'; bar.style.pointerEvents='auto';
+          bar.style.position='fixed'; bar.style.left='-99999px'; bar.style.top='0'; bar.style.width='520px'; bar.style.height='auto'; bar.style.opacity='0'; bar.style.overflow='hidden'; bar.style.pointerEvents='auto';
         }
       }catch(e){}
       if (!P.__mpChartBridgeKeyInstalled) {
@@ -2524,6 +2514,7 @@ def _show_symbol_chart_dialog(symbol: str) -> None:
     })();
     </script>
     """, height=0)
+    st.caption(f"{context_label} | {index + 1} of {len(context)}")
     # --- CHART STOCK SWITCHER END ---
 
     period = "5y"  # fetched once; D/W/M and the range buttons work in the browser

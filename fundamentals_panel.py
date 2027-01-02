@@ -70,7 +70,7 @@ def render_launcher(symbol: str, context: str = "chart", inline: bool = False) -
 
     def _btn():
         st.button(
-            "Fundamentals",
+            "Fundamentals snapshot",
             icon=":material/bar_chart:",
             help=_HELP_TEXT,
             key=key,

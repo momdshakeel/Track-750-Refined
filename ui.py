@@ -993,14 +993,7 @@ function sync(){
 }
 sync();setInterval(sync,2000);draw();
 
-  // toolbar icon actions (fundamentals/symbol switch/keyboard nav)
-  (function(){
-    const $=id=>document.getElementById(id);
-    function post(msg){ try{ window.parent.postMessage(msg,'*'); }catch(e){} try{ window.top.postMessage(msg,'*'); }catch(e){} }
-    function getDocs(){ return [window.parent&&window.parent.document, window.top&&window.top.document].filter(Boolean); }
-
-
-  // toolbar icon actions (fundamentals/symbol switch/keyboard nav)
+  // toolbar icon actions (symbol search / fundamentals / keyboard nav)
   (function(){
     const $=id=>document.getElementById(id);
     function post(msg){ try{ window.parent.postMessage(msg,'*'); }catch(e){} try{ window.top.postMessage(msg,'*'); }catch(e){} }
@@ -1049,17 +1042,18 @@ sync();setInterval(sync,2000);draw();
       }
       return false;
     }
-    function callParent(fnName, fallbackAction){
+    function callParent(fnName, arg, fallbackAction){
       for(const w of [window.parent, window.top].filter(Boolean)){
-        try{ if(typeof w[fnName] === 'function'){ const r = w[fnName](fallbackAction==='prev'?'prev':fallbackAction==='next'?'next':undefined); if(r!==false) return true; } }catch(e){}
+        try{ if(typeof w[fnName] === 'function'){ const r = w[fnName](arg); if(r!==false) return true; } }catch(e){}
       }
-      post({type:'mpChartAction', action:fallbackAction});
+      if(fallbackAction) post({type:'mpChartAction', action:fallbackAction});
       return false;
     }
     const fundBtn=$('fundbtn');
-    if(fundBtn) fundBtn.onclick=()=>{ callParent('__mpChartOpenFundamentals','fundamentals'); setTimeout(()=>{ try{ clickFundamental(); }catch(e){} }, 150); };
+    if(fundBtn) fundBtn.onclick=()=>{ callParent('__mpChartOpenFundamentals', undefined, 'fundamentals'); setTimeout(()=>{ try{ clickFundamental(); }catch(e){} }, 150); };
     const symBtn=$('symlabel');
-    if(symBtn) symBtn.onclick=()=>{ callParent('__mpChartFocusSymbol','symbol'); setTimeout(()=>{ try{ revealSymbolPicker(); }catch(e){} }, 150); };
+    if(symBtn) symBtn.onclick=()=>{ callParent('__mpChartFocusSymbol', undefined, 'symbol'); setTimeout(()=>{ try{ revealSymbolPicker(); }catch(e){} }, 150); };
+    if(symBtn) symBtn.onkeydown=(e)=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); symBtn.click(); } };
     window.addEventListener('keydown', (e)=>{
       if(e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target;
@@ -1145,30 +1139,31 @@ body{display:flex;flex-direction:column;gap:4px}
 .sym{font:800 24px/1.05 Georgia,"Times New Roman",serif;letter-spacing:.01em}
 .co{font-size:14px;font-weight:600}
 .sub{opacity:.62;font-size:12px}
-.pill{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap;
+.pill{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;
 color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent)}
 .pill.solid{color:#fff;background:var(--c)}
-.px{font:700 18px/1.1 system-ui,sans-serif}
-.chg{font-weight:700;font-size:11px}
+.px{font:700 24px/1 system-ui,sans-serif}
+.chg{font-weight:700;font-size:13px}
 .up{color:var(--up)}.dn{color:var(--dn)}
 .lab{font-weight:700;opacity:.8}
 .rsd{font-weight:700;font-size:12px}
-.rsp{display:inline-flex;align-items:baseline;flex-wrap:wrap;font-size:10px;opacity:.9;margin-left:4px}
+.rsp{display:inline-flex;align-items:baseline;flex-wrap:wrap;font-size:11.5px;opacity:.95;margin-left:6px}
 .rsp b{font-weight:700}
 .rsp .k{opacity:.6;margin-left:7px;margin-right:2px}
 #tb{display:flex;flex-direction:column;gap:4px}
-#bar,#chips{display:flex;align-items:center;gap:4px;overflow:visible;white-space:nowrap;position:relative;flex-wrap:wrap}
-#symlabel{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:12px;color:#102a4b;border:1px solid var(--line);background:#fff;border-radius:8px;padding:3px 8px;height:26px;flex:none;cursor:pointer;max-width:180px}
-#symlabel:hover{background:var(--soft)}
-#symlabel svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;opacity:.85}
-#symtxt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#tb{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 6px;min-width:0}
-#bar,#chips{display:contents}
-.fsbtn{appearance:none;border:1px solid var(--line);background:transparent;color:var(--fg);padding:0 7px;border-radius:8px;cursor:pointer;white-space:nowrap;flex:none;margin-left:auto;height:26px;min-width:28px;display:inline-flex;align-items:center;justify-content:center;line-height:1}
-.fsbtn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
-.iconbtn{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);background:#fff;color:#334155;border-radius:8px;padding:0 7px;cursor:pointer;flex:none;height:26px;min-width:28px;line-height:1}
-.iconbtn:hover{background:#f7faff}
-.fsbtn:hover{background:var(--soft)}
+#bar,#chips{display:flex;align-items:center;gap:6px;overflow:visible;white-space:nowrap;position:relative;flex-wrap:wrap}
+#symlabel{font-weight:700;}
+.tb-sym{appearance:none;border:0;background:transparent;color:var(--fg);font:inherit;font-size:13px;font-weight:700;padding:5px 4px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.tb-sym:hover{background:var(--soft)}
+.tb-sym svg{width:15px;height:15px;opacity:.75;flex:0 0 auto}
+#symtxt{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(min-width:1000px){#tb{flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 6px}#bar,#chips{display:contents}}
+.ibtn{appearance:none;border:1px solid var(--line);background:transparent;color:var(--fg);font:inherit;font-size:12px;padding:5px 8px;border-radius:8px;cursor:pointer;white-space:nowrap;flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:30px}
+.ibtn:hover{background:var(--soft)}
+.ibtn svg{width:15px;height:15px;display:block}
+.fx{font:700 13px/1 Georgia,'Times New Roman',serif;letter-spacing:-.2px}
+.fx sub{font-size:9px;vertical-align:-0.2em;line-height:0}
+.fsbtn{margin-left:auto}
 html:fullscreen,html:-webkit-full-screen{background:var(--bg)}
 html:fullscreen body,html:-webkit-full-screen body,body.mp-expanded{height:100vh;overflow:auto;padding:8px 10px}
 html:fullscreen #hd,html:fullscreen #tb,html:fullscreen #ft,html:-webkit-full-screen #hd,html:-webkit-full-screen #tb,html:-webkit-full-screen #ft,body.mp-expanded #hd,body.mp-expanded #tb,body.mp-expanded #ft{flex:none}
@@ -1187,11 +1182,11 @@ html:fullscreen #wrap,html:-webkit-full-screen #wrap,body.mp-expanded #wrap{flex
 .tools button.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .tools .tsep{width:100%;height:1px;background:var(--line);margin:2px 0;flex:none}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
-.seg button{border:0;background:transparent;color:inherit;font:inherit;font-weight:600;font-size:11px;padding:3px 8px;cursor:pointer;min-width:26px;line-height:1.2}
+.seg button{border:0;background:transparent;color:inherit;font:inherit;font-weight:600;padding:5px 10px;cursor:pointer;min-width:34px}
 .seg button+button{border-left:1px solid var(--line)}
 .seg button.on{background:var(--fg);color:var(--bg)}
 #rng button.on{background:var(--soft);color:inherit;box-shadow:inset 0 -2px 0 var(--accent)}
-select{flex:none;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font:inherit;font-weight:600;font-size:11px;padding:3px 6px;height:26px;line-height:1.2}
+select{flex:none;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font:inherit;font-weight:600;padding:5px 8px}
 select option{color:#111;background:#fff}
 .chip{flex:none;display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;
 background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px;cursor:pointer;opacity:.55}
@@ -1199,9 +1194,7 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
 .chip i.b{height:9px;width:9px;border-radius:2px}
 .chip.on{opacity:1;background:var(--soft)}
 .ind{position:relative;flex:none}
-.ind #indbtn{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);background:var(--soft);color:#334155;border-radius:8px;padding:0 7px;cursor:pointer;white-space:nowrap;height:26px;min-width:28px;line-height:1}
-.ind #indbtn .fx{font:700 13px/1 Georgia,"Times New Roman",serif;letter-spacing:-.2px;color:#1f3f6b}
-.ind #indbtn .fx sub{font-size:.72em;line-height:0;vertical-align:-.25em;font-weight:700}
+.ind #indbtn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:transparent;color:inherit;border-radius:8px;font:inherit;font-size:11px;font-weight:700;padding:5px 10px;cursor:pointer;white-space:nowrap}
 .ind #indbtn.on,.ind.open #indbtn{background:var(--soft)}
 .indpanel{display:none;position:absolute;left:0;top:calc(100% + 6px);z-index:20;width:min(430px,calc(100vw - 28px));max-height:60vh;overflow:auto;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);box-shadow:0 10px 24px rgba(0,0,0,.14)}
 .ind.open .indpanel{display:block}
@@ -1257,12 +1250,15 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
 <div id="hd"></div>
 <div id="tb">
 <div id="bar">
- <button type="button" id="symlabel" title="Search / switch symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><line x1="15.5" y1="15.5" x2="20" y2="20"/></svg><span id="symtxt"></span></button>
+ <button type="button" id="symlabel" class="tb-sym" title="Search / switch symbol" aria-label="Search symbol">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.65" y2="16.65"></line></svg>
+  <span id="symtxt"></span>
+ </button>
  <div class="seg" id="tf"><button type="button" data-t="D">D</button><button type="button" data-t="W">W</button><button type="button" data-t="M">M</button></div>
  <select id="ctype" title="Chart type"><option value="candle_solid">Candles</option><option value="candle_up_stroke">Hollow</option><option value="ohlc">OHLC bars</option><option value="hlc" selected>HLC bars</option><option value="area">Line</option></select>
  <div class="seg" id="rng"></div>
  <div class="ind" id="indwrap">
-  <button type="button" id="indbtn" class="on" aria-expanded="false" title="Indicators (0)"><span class="fx" aria-hidden="true">f<sub>x</sub></span></button>
+  <button type="button" id="indbtn" class="on ibtn" aria-expanded="false" title="Indicators"><span class="fx">f<sub>x</sub></span></button>
   <div class="indpanel" id="indpanel">
    <div class="indsec">
     <div class="hd">Moving averages</div>
@@ -1319,10 +1315,12 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
    </div>
   </div>
  </div>
- <button type="button" id="fundbtn" class="iconbtn" title="Fundamentals" aria-label="Fundamentals"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block"><path d="M4 20h16"/><path d="M7 16V9"/><path d="M12 16V5"/><path d="M17 16v-7"/></svg></button>
-</div>
-<div id="chips">
- <button type="button" id="fsbtn" class="fsbtn" aria-pressed="false" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5"/><path d="M16 3h5v5"/><path d="M8 21H3v-5"/><path d="M16 21h5v-5"/></svg></button>
+ <button type="button" id="fundbtn" class="ibtn" title="Fundamentals" aria-label="Fundamentals">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19h16"></path><path d="M7 16V9"></path><path d="M12 16V5"></path><path d="M17 16v-7"></path></svg>
+ </button>
+ <button type="button" id="fsbtn" class="ibtn fsbtn" title="Full screen" aria-label="Full screen" aria-pressed="false">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"></path><path d="M16 3h3a2 2 0 0 1 2 2v3"></path><path d="M8 21H5a2 2 0 0 1-2-2v-3"></path><path d="M16 21h3a2 2 0 0 0 2-2v-3"></path></svg>
+ </button>
 </div>
 </div>
 <div id="wrap">
@@ -1355,7 +1353,7 @@ background:transparent;color:inherit;font:inherit;font-size:11px;padding:3px 7px
 <script src="__KLINE_SRC__"></script>
 <script>
 const P=__PAYLOAD__;
-  var symTxt=document.getElementById('symtxt'); if(symTxt&&P.symbol) symTxt.textContent=P.symbol;
+var symTxt=document.getElementById('symtxt')||document.getElementById('symlabel');if(symTxt&&P.symbol)symTxt.textContent=P.symbol;
 const I=P.info||null;
 const $=id=>document.getElementById(id);
 const SPANS={D:{'3M':63,'6M':126,'1Y':252,'2Y':504,'5Y':1260},W:{'3M':13,'6M':26,'1Y':52,'2Y':104,'5Y':260},M:{'3M':3,'6M':6,'1Y':12,'2Y':24,'5Y':60}};
@@ -1374,7 +1372,7 @@ let smaDefs=SMA_DEFAULTS.map(x=>Object.assign({},x));
 const on={vol:false,hve:false,rs:false,vcp:true,base:true,darvas:true,cross:false,ema1020:true,ema2050:true,ema50200:true,ad:false,atrext:false,stagec:true}; // default ON: SMA 10/20/50/200, EMA crosses, VCP, Darvas, Base, Stage SMA 150
 function activeSmas(){return smaDefs.filter(d=>d.on);}
 function indCount(){let n=activeSmas().length; if(on.cross)n++; if(on.ema1020)n++; if(on.ema2050)n++; if(on.ema50200)n++; if(on.rs)n++; if(on.vcp)n++; if(on.base)n++; if(on.darvas)n++; if(on.vol||on.hve)n++; if(on.ad)n++; if(on.atrext)n++; if(on.stagec)n++; return n;}
-function syncIndCount(){const n=indCount(); const el=$('indcount'); if(el) el.textContent='('+n+')'; const b=$('indbtn'); if(b){ b.classList.toggle('on',n>0); b.title='Indicators ('+n+')'; b.setAttribute('aria-label','Indicators ('+n+')'); } }
+function syncIndCount(){const el=$('indcount'); if(el) el.textContent='('+indCount()+')'; const b=$('indbtn'); if(b) b.classList.toggle('on',indCount()>0); }
 function smaDashValue(pattern){
   if(pattern==='dash') return [5,4];
   if(pattern==='dot') return [1,3];   // KLineChart supports solid/dashed; dotted is a dash pattern
@@ -2878,17 +2876,16 @@ function setType(v,save){
   if(save) persistSettings();
 }
 $('ctype').onchange=e=>setType(e.target.value,true);
-const _zin=$('zin'); if(_zin) _zin.onclick=()=>{if(!chart)return;const b=chart.getBarSpace().bar||6;setZoom(b*1.3,true);};
-const _zout=$('zout'); if(_zout) _zout.onclick=()=>{if(!chart)return;const b=chart.getBarSpace().bar||6;setZoom(b/1.3,true);};
+$('zin').onclick=()=>{if(!chart)return;const b=chart.getBarSpace().bar||6;setZoom(b*1.3,true);};
+$('zout').onclick=()=>{if(!chart)return;const b=chart.getBarSpace().bar||6;setZoom(b/1.3,true);};
 
 /* --- FULL SCREEN TOGGLE START (rollback-safe) --- */
 let mpExpanded=false,mpOldFrameH=null,mpOldFrameMargin=null;
 function fsSyncLabel(){
   const b=$('fsbtn'); if(!b)return;
-  const txt=mpExpanded?'Normal size':'Full screen';
-  b.title = mpExpanded ? 'Exit full screen' : 'Full screen';
+  const txt=mpExpanded?'Exit full screen':'Full screen';
+  b.title = txt;
   b.setAttribute('aria-label', txt);
-  // keep icon SVG (do not replace with text)
   b.setAttribute('aria-pressed',mpExpanded?'true':'false');
 }
 function fsAfter(){ try{ if(chart) chart.resize(); }catch(e){} applyView(); }
