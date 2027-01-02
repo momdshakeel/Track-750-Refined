@@ -998,70 +998,76 @@ sync();setInterval(sync,2000);draw();
     const $=id=>document.getElementById(id);
     function post(msg){ try{ window.parent.postMessage(msg,'*'); }catch(e){} try{ window.top.postMessage(msg,'*'); }catch(e){} }
     function getDocs(){ return [window.parent&&window.parent.document, window.top&&window.top.document].filter(Boolean); }
-    function clickInParent(matchers){
-      for(const d of getDocs()){
-        for(const fn of matchers){
-          let el=null; try{ el = fn(d); }catch(e){}
-          if(el){ try{ el.scrollIntoView({block:'center'}); }catch(e){} try{ el.click(); }catch(e){} try{ el.focus && el.focus(); }catch(e){} return true; }
-        }
-      }
-      return false;
-    }
+
+
+  // toolbar icon actions (fundamentals/symbol switch/keyboard nav)
+  (function(){
+    const $=id=>document.getElementById(id);
+    function post(msg){ try{ window.parent.postMessage(msg,'*'); }catch(e){} try{ window.top.postMessage(msg,'*'); }catch(e){} }
+    function getDocs(){ return [window.parent&&window.parent.document, window.top&&window.top.document].filter(Boolean); }
     function revealSymbolPicker(){
       for(const d of getDocs()){
         try{
+          const dialog = d.querySelector('[data-testid="stDialog"]') || d;
           const bar = d.querySelector('div.st-key-chart-toolbar');
-          if(bar){ bar.classList.remove('mp-chart-toolbar-hidden'); bar.style.position='relative'; bar.style.left='auto'; bar.style.width='auto'; bar.style.height='auto'; bar.style.opacity='1'; bar.style.overflow='visible'; }
-          const scope = bar || d.querySelector('[data-testid="stDialog"]') || d;
-          const candidates = [
-            ...scope.querySelectorAll('[data-baseweb="select"] [aria-label="Open"], [data-baseweb="select"] [aria-label="open"]'),
-            ...scope.querySelectorAll('[data-testid="stSelectbox"] [aria-label="Open"]'),
-            ...scope.querySelectorAll('div.st-key-chart-toolbar [data-baseweb="select"] svg'),
-            ...scope.querySelectorAll('div.st-key-chart-toolbar [data-baseweb="select"] input'),
-            ...scope.querySelectorAll('div.st-key-chart-toolbar input[role="combobox"]'),
-            ...scope.querySelectorAll('div.st-key-chart-toolbar [data-baseweb="select"]'),
-          ];
-          for(const el of candidates){
-            if(!el) continue;
-            const target = (el.closest && (el.closest('[role="button"]') || el.closest('[data-baseweb="select"]'))) || el;
-            try{ target.scrollIntoView({block:'center'}); }catch(e){}
-            try{ target.dispatchEvent(new MouseEvent('mousedown', {bubbles:true,cancelable:true,view:d.defaultView})); }catch(e){}
-            try{ target.dispatchEvent(new MouseEvent('mouseup', {bubbles:true,cancelable:true,view:d.defaultView})); }catch(e){}
-            try{ target.click(); }catch(e){}
-            try{ if(target.focus) target.focus(); }catch(e){}
+          if(bar){
+            bar.classList.add('mp-show'); bar.classList.remove('mp-hidden');
+            bar.style.cssText = 'position:fixed!important;left:50%!important;top:72px!important;transform:translateX(-50%)!important;width:min(520px,92vw)!important;height:auto!important;overflow:visible!important;opacity:1!important;pointer-events:auto!important;margin:0!important;padding:10px 12px!important;z-index:1000002!important;background:#fff!important;border:1px solid #d6deea!important;border-radius:12px!important;box-shadow:0 10px 28px rgba(15,23,42,.18)!important;display:block!important;';
+          }
+          const scope = bar || dialog;
+          const btns = [...scope.querySelectorAll('button'), ...dialog.querySelectorAll('button')];
+          const openBtn = btns.find(b=>{
+            const t=(b.getAttribute('aria-label')||b.innerText||'').replace(/\s+/g,' ').trim().toLowerCase();
+            const r=b.getBoundingClientRect();
+            return t==='open' && r.width>0 && r.height>0;
+          });
+          const inp = scope.querySelector('input[role="combobox"]') || dialog.querySelector('input[role="combobox"]');
+          if(openBtn){
+            openBtn.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,view:d.defaultView}));
+            openBtn.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,cancelable:true,view:d.defaultView}));
+            openBtn.click();
+            setTimeout(()=>{ try{ if(inp){ inp.focus(); inp.click(); inp.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true})); } }catch(e){} }, 120);
             return true;
           }
+          if(inp){ inp.focus(); inp.click(); inp.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true})); return true; }
         }catch(e){}
       }
       return false;
     }
-    const fundBtn=$('fundbtn');
-    if(fundBtn) fundBtn.onclick=()=>{ 
-      post({type:'mpChartAction', action:'fundamentals'});
-      clickInParent([
-        d=>{ const btns=[...d.querySelectorAll('button')]; return btns.find(x=>{const t=(x.innerText||x.getAttribute('aria-label')||x.title||'').toLowerCase(); return t.includes('fundamental') && !x.closest('[aria-hidden="true"]');}); },
-        d=>d.querySelector('[data-testid="stBaseButton-secondary"]')
-      ]);
-    };
-    const symBtn=$('symlabel');
-    if(symBtn) symBtn.onclick=()=>{ 
-      post({type:'mpChartAction', action:'symbol'});
-      revealSymbolPicker();
-    };
-    // Keyboard left/right to change symbol (when chart dialog is open)
-    function nav(action){
-      post({type:'mpChartAction', action});
-      const wantPrev = action==='prev';
-      clickInParent([
-        d=>{ const btns=[...d.querySelectorAll('div.st-key-chart-nav button, div.st-key-chart-toolbar button, button')]; return btns.find(b=>{const t=(b.innerText||b.getAttribute('aria-label')||'').replace(/\s+/g,' ').trim().toLowerCase(); if(wantPrev) return t==='<' || t==='‹' || t.includes('prev'); return t==='>' || t==='›' || t.includes('next'); }); }
-      ]);
+    function clickFundamental(){
+      for(const d of getDocs()){
+        try{
+          const dialog = d.querySelector('[data-testid="stDialog"]') || d;
+          const btns = [...dialog.querySelectorAll('button')];
+          const btn = btns.find(b=>{
+            const t=(b.innerText||b.getAttribute('aria-label')||b.title||'').replace(/\s+/g,' ').trim().toLowerCase();
+            if(b.closest('div.st-key-chart-nav')) return false;
+            return t.includes('fundamental');
+          });
+          if(btn){ btn.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,view:d.defaultView})); btn.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,cancelable:true,view:d.defaultView})); btn.click(); return true; }
+        }catch(e){}
+      }
+      return false;
     }
-    document.addEventListener('keydown', (e)=>{
-      if(e.altKey || e.ctrlKey || e.metaKey) return;
-      const tag=((e.target&&e.target.tagName)||'').toLowerCase();
-      if(tag==='input' || tag==='textarea' || tag==='select' || (e.target&&e.target.isContentEditable)) return;
-      if(e.key==='ArrowLeft') nav('prev');
-      if(e.key==='ArrowRight') nav('next');
+    function callParent(fnName, fallbackAction){
+      for(const w of [window.parent, window.top].filter(Boolean)){
+        try{ if(typeof w[fnName] === 'function'){ const r = w[fnName](fallbackAction==='prev'?'prev':fallbackAction==='next'?'next':undefined); if(r!==false) return true; } }catch(e){}
+      }
+      post({type:'mpChartAction', action:fallbackAction});
+      return false;
+    }
+    const fundBtn=$('fundbtn');
+    if(fundBtn) fundBtn.onclick=()=>{ callParent('__mpChartOpenFundamentals','fundamentals'); setTimeout(()=>{ try{ clickFundamental(); }catch(e){} }, 150); };
+    const symBtn=$('symlabel');
+    if(symBtn) symBtn.onclick=()=>{ callParent('__mpChartFocusSymbol','symbol'); setTimeout(()=>{ try{ revealSymbolPicker(); }catch(e){} }, 150); };
+    window.addEventListener('keydown', (e)=>{
+      if(e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target;
+      const tag = (t && t.tagName || '').toLowerCase();
+      const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || (t && t.isContentEditable);
+      if(typing) return;
+      if(e.key === 'ArrowLeft'){ e.preventDefault(); post({type:'mpChartAction', action:'prev'}); for(const w of [window.parent,window.top]){ try{ if(typeof w.__mpChartNav==='function') w.__mpChartNav('prev'); }catch(e){} } }
+      if(e.key === 'ArrowRight'){ e.preventDefault(); post({type:'mpChartAction', action:'next'}); for(const w of [window.parent,window.top]){ try{ if(typeof w.__mpChartNav==='function') w.__mpChartNav('next'); }catch(e){} } }
     });
   })();
 </script></body></html>"""
